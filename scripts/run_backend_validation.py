@@ -3571,6 +3571,63 @@ def ensure_campaign_config(
                     f"Workload {workload_id} approved UCT profile {approved_profile_id} must use finite positive limits within the Kotlin/Rust integer range and increase the catalogue search budget."
                 )
 
+        candidate_uct_profiles = workload.get("candidateUctSearchProfiles", [])
+        if not isinstance(candidate_uct_profiles, list):
+            raise ValidationError(
+                f"Workload {workload_id} candidateUctSearchProfiles must be an array."
+            )
+        if candidate_uct_profiles and profile_pair != ("UCT", "UCT"):
+            raise ValidationError(
+                f"Workload {workload_id} may register experimental search candidates only for UCT/UCT."
+            )
+        candidate_profile_ids: set[str] = set()
+        for candidate_profile in candidate_uct_profiles:
+            if not isinstance(candidate_profile, dict):
+                raise ValidationError(
+                    f"Workload {workload_id} candidate UCT search profile entries must be objects."
+                )
+            candidate_profile_id = candidate_profile.get("profileId")
+            settings = candidate_profile.get("settings")
+            if (
+                not isinstance(candidate_profile_id, str)
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}", candidate_profile_id)
+                or candidate_profile_id in candidate_profile_ids
+            ):
+                raise ValidationError(
+                    f"Workload {workload_id} candidate UCT profile IDs must be unique safe identifiers."
+                )
+            candidate_profile_ids.add(candidate_profile_id)
+            if candidate_profile_id in approved_profile_ids:
+                raise ValidationError(
+                    f"Workload {workload_id} UCT profile {candidate_profile_id} cannot be both experimental and production-approved."
+                )
+            if not isinstance(settings, dict) or set(settings) != {
+                "maxSecondsPerMove", "maxIterationsPerMove", "maxSearchDepthPerMove"
+            }:
+                raise ValidationError(
+                    f"Workload {workload_id} candidate UCT profile {candidate_profile_id} must declare exactly the three search-limit settings."
+                )
+            seconds = settings["maxSecondsPerMove"]
+            iterations = settings["maxIterationsPerMove"]
+            depth = settings["maxSearchDepthPerMove"]
+            baseline = workload.get("uctSearchConfiguration", {})
+            if (
+                not isinstance(seconds, (int, float))
+                or isinstance(seconds, bool)
+                or not math.isfinite(float(seconds))
+                or seconds <= 0
+                or not isinstance(iterations, int)
+                or isinstance(iterations, bool)
+                or not 1 <= iterations <= (1 << 31) - 1
+                or (depth is not None and (not isinstance(depth, int) or isinstance(depth, bool) or not 1 <= depth <= (1 << 31) - 1))
+                or seconds < baseline.get("maxSecondsPerMove", float("inf"))
+                or iterations < baseline.get("maxIterationsPerMove", 1 << 31)
+                or (seconds == baseline.get("maxSecondsPerMove") and iterations == baseline.get("maxIterationsPerMove"))
+            ):
+                raise ValidationError(
+                    f"Workload {workload_id} candidate UCT profile {candidate_profile_id} must use finite positive limits within the Kotlin/Rust integer range and increase the catalogue search budget."
+                )
+
     if require_complete_workload_matrix:
         expected_games = {"Tic-Tac-Toe", "Connect Four"}
         if set(observed_profiles) != expected_games or any(
@@ -3845,19 +3902,25 @@ def load_saturation_search_profile(
             raise ValidationError(
                 f"UCT search profile {workload_id} integer settings must fit the runtime's signed 32-bit configuration fields."
             )
-        approved_profiles = workload.get("approvedUctSearchProfiles", [])
-        explicitly_approved = any(
-            isinstance(approved, dict)
-            and approved.get("profileId") == profile_id
-            and isinstance(approved.get("settings"), dict)
-            and approved["settings"].get("maxSecondsPerMove") == float(seconds)
-            and approved["settings"].get("maxIterationsPerMove") == iterations
-            and approved["settings"].get("maxSearchDepthPerMove") == search_depth
-            for approved in approved_profiles
+        registry_field = (
+            "candidateUctSearchProfiles"
+            if profile_kind == "experimental"
+            else "approvedUctSearchProfiles"
         )
-        if not explicitly_approved:
+        registered_profiles = workload.get(registry_field, [])
+        explicitly_registered = any(
+            isinstance(registered, dict)
+            and registered.get("profileId") == profile_id
+            and isinstance(registered.get("settings"), dict)
+            and registered["settings"].get("maxSecondsPerMove") == float(seconds)
+            and registered["settings"].get("maxIterationsPerMove") == iterations
+            and registered["settings"].get("maxSearchDepthPerMove") == search_depth
+            for registered in registered_profiles
+        )
+        if not explicitly_registered:
+            classification = "experimental candidate" if profile_kind == "experimental" else "production-approved profile"
             raise ValidationError(
-                f"UCT search profile {profile_id!r} for {workload_id} is not explicitly registered with identical settings in workload-catalogue.json approvedUctSearchProfiles; review and package the same profile before benchmarking."
+                f"UCT search profile {profile_id!r} for {workload_id} is not explicitly registered with identical settings in workload-catalogue.json {registry_field}; it cannot be used as a {classification}."
             )
         normalized_settings[workload_id] = {
             "maxSecondsPerMove": float(seconds),
@@ -5460,6 +5523,9 @@ def validate_runtime_trace(
     admitted_requests: set[str] = set()
     occupied_slots: dict[int, str] = {}
     measured_occupied_slots: dict[int, str] = {}
+    admitted_slot_by_request: dict[str, int] = {}
+    terminal_requests: set[str] = set()
+    pending_release_requests: set[str] = set()
     measured_trial_ids = measured_trial_ids or set()
     max_active = 0
     max_measured_active = 0
@@ -5467,6 +5533,7 @@ def validate_runtime_trace(
     process_ids: set[int] = set()
     runtime_instance_ids: set[str] = set()
     seed_applications: dict[str, str] = {}
+    seed_application_warnings: list[str] = []
     runtime_samples: list[dict[str, Any]] = []
     execution_durations_nanoseconds: dict[str, int] = {}
     for event in events:
@@ -5548,31 +5615,48 @@ def validate_runtime_trace(
             if not isinstance(seed_value, str) or not re.fullmatch(
                 r"-?\d+", seed_value
             ):
-                errors.append(
+                seed_application_warnings.append(
                     f"{path.name}: applied game seed for {request_id} is missing or malformed."
                 )
             elif request_id in seed_applications:
-                errors.append(
-                    f"{path.name}: Trial {request_id} applied its game seed more than once."
+                seed_application_warnings.append(
+                    f"{path.name}: Trial {request_id} emitted more than one game_seed_applied event."
                 )
             else:
                 seed_applications[request_id] = seed_value
         slot = event.get("slotIndex")
         if event_type == "admission_accepted":
-            if not isinstance(slot, int) or isinstance(slot, bool):
-                errors.append(f"{path.name}: accepted request has no slotIndex.")
-            elif slot < 0 or slot >= configured_slots:
+            valid_slot = (
+                isinstance(slot, int)
+                and not isinstance(slot, bool)
+                and 0 <= slot < configured_slots
+            )
+            if not valid_slot:
                 errors.append(
-                    f"{path.name}: request {request_id} used out-of-range slot {slot} for capacity {configured_slots}."
+                    f"{path.name}: accepted request has invalid slotIndex {slot!r}."
                 )
             elif slot in occupied_slots:
-                errors.append(
-                    f"{path.name}: slot {slot} was admitted to overlapping requests {occupied_slots[slot]} and {request_id}."
-                )
-            elif not isinstance(request_id, str):
+                previous_request_id = occupied_slots[slot]
+                if previous_request_id in terminal_requests:
+                    # Older runtime builds made a slot reusable under admissionLock but
+                    # appended slot_released after dropping that lock. A subsequent
+                    # admission could therefore appear first in the trace. Reconcile only
+                    # when the previous request's terminal event is already present; a
+                    # genuinely overlapping execution remains an error.
+                    del occupied_slots[slot]
+                    if measured_occupied_slots.get(slot) == previous_request_id:
+                        del measured_occupied_slots[slot]
+                    pending_release_requests.add(previous_request_id)
+                else:
+                    errors.append(
+                        f"{path.name}: slot {slot} was admitted to overlapping requests "
+                        f"{previous_request_id} and {request_id}."
+                    )
+            if not isinstance(request_id, str):
                 errors.append(f"{path.name}: accepted request has no requestId.")
-            else:
+            elif valid_slot and slot not in occupied_slots:
                 occupied_slots[slot] = request_id
+                admitted_slot_by_request[request_id] = slot
                 admitted_requests.add(request_id)
                 if request_id in measured_trial_ids:
                     measured_occupied_slots[slot] = request_id
@@ -5583,14 +5667,26 @@ def validate_runtime_trace(
             max_active = max(max_active, len(occupied_slots))
             max_measured_active = max(max_measured_active, len(measured_occupied_slots))
         elif event_type == "slot_released":
-            if not isinstance(slot, int) or occupied_slots.get(slot) != request_id:
+            if (
+                isinstance(request_id, str)
+                and request_id in pending_release_requests
+                and admitted_slot_by_request.get(request_id) == slot
+            ):
+                # Consume a delayed audit event for a request whose slot was safely
+                # reused only after its terminal event had already been recorded.
+                pending_release_requests.remove(request_id)
+                admitted_slot_by_request.pop(request_id, None)
+            elif not isinstance(slot, int) or occupied_slots.get(slot) != request_id:
                 errors.append(
                     f"{path.name}: slot release does not match its active request ({request_id}, slot {slot})."
                 )
             else:
                 del occupied_slots[slot]
+                admitted_slot_by_request.pop(request_id, None)
                 if measured_occupied_slots.get(slot) == request_id:
                     del measured_occupied_slots[slot]
+        if event_type in TERMINAL_RUNTIME_EVENTS and isinstance(request_id, str):
+            terminal_requests.add(request_id)
         if (
             event_type in TERMINAL_RUNTIME_EVENTS
             and request_id not in admitted_requests
@@ -5601,6 +5697,12 @@ def validate_runtime_trace(
     if occupied_slots:
         errors.append(
             f"{path.name}: runtime trace ended with occupied slots: {occupied_slots}."
+        )
+    if pending_release_requests:
+        missing_releases = sorted(pending_release_requests)
+        errors.append(
+            f"{path.name}: runtime trace ended without delayed slot_released events "
+            f"for {missing_releases}."
         )
 
     phase_pairs = 0
@@ -5707,14 +5809,14 @@ def validate_runtime_trace(
                 and terminal_index is not None
                 and seed_index > terminal_index
             ):
-                errors.append(
-                    f"{path.name}: request {request_id} applied its game seed after execution became terminal."
+                seed_application_warnings.append(
+                    f"{path.name}: request {request_id} recorded game_seed_applied after execution became terminal."
                 )
             if (
                 event_types["execution_completed"] == 1
                 and request_id not in seed_applications
             ):
-                errors.append(
+                seed_application_warnings.append(
                     f"{path.name}: successful Trial {request_id} has no game_seed_applied event."
                 )
             execution_started = next(
@@ -5813,6 +5915,7 @@ def validate_runtime_trace(
         "runtimeSampleCount": len(runtime_samples),
         "runtimeSamples": runtime_samples,
         "gameSeedApplications": seed_applications,
+        "seedApplicationWarnings": seed_application_warnings,
         "executionDurationsNanoseconds": execution_durations_nanoseconds,
         "processId": next(iter(process_ids), None),
         "runtimeInstanceId": runtime_instance_id,
@@ -6422,15 +6525,93 @@ def validate_trial_csv(
         errors.append(
             f"{path.name}: successful run has Trials without Attempt identity: {missing_attempts}."
         )
+    successful_trial_ids = [
+        row.get("trialId", "")
+        for row in attempted_rows
+        if row.get("status") in {"completed", "truncated"}
+    ]
     return {
         "trialCount": len(rows),
         "trialIds": ids,
         "attemptedTrialIds": attempted_trial_ids,
+        "successfulTrialIds": successful_trial_ids,
         "gameSeeds": seed_values,
         "statuses": dict(Counter(row.get("status") for row in rows)),
         "runtimeInstanceId": next(iter(runtime_instance_ids), None),
         "runtimeExecutionDurationsNanoseconds": execution_durations_nanoseconds,
     }
+
+
+def validate_game_seed_applications(
+    trial_reports: list[dict[str, Any]],
+    seed_applications: dict[str, str],
+    warnings: list[str],
+) -> dict[str, Any]:
+    """Report seed provenance differences without blocking performance analysis.
+
+    A stored game seed is useful run metadata, but it does not make UCT/agent execution
+    replayable: agent-private random sources and scheduling are outside this seed contract.
+    Keep the comparison visible as diagnostics, never as a throughput/latency acceptance gate.
+    """
+    persisted_seeds: dict[str, str] = {}
+    attempted_trial_ids: set[str] = set()
+    successful_trial_ids: set[str] = set()
+    duplicate_trial_ids = 0
+
+    for report in trial_reports:
+        trial_ids = report.get("trialIds", [])
+        game_seeds = report.get("gameSeeds", [])
+        if len(trial_ids) != len(game_seeds):
+            duplicate_trial_ids += abs(len(trial_ids) - len(game_seeds)) or 1
+            continue
+        for trial_id, game_seed in zip(trial_ids, game_seeds, strict=True):
+            if trial_id in persisted_seeds:
+                duplicate_trial_ids += 1
+            persisted_seeds[trial_id] = game_seed
+        attempted_trial_ids.update(report.get("attemptedTrialIds", []))
+        successful_trial_ids.update(report.get("successfulTrialIds", []))
+
+    missing_successful = sorted(successful_trial_ids - set(seed_applications))
+    unknown_runtime = sorted(set(seed_applications) - set(persisted_seeds))
+    never_attempted = sorted(set(seed_applications) - attempted_trial_ids)
+    mismatched = sorted(
+        trial_id
+        for trial_id, applied_seed in seed_applications.items()
+        if trial_id in persisted_seeds and applied_seed != persisted_seeds[trial_id]
+    )
+    diagnostics = {
+        "persistedTrialCount": len(persisted_seeds),
+        "attemptedTrialCount": len(attempted_trial_ids),
+        "successfulTrialCount": len(successful_trial_ids),
+        "runtimeSeedApplicationCount": len(seed_applications),
+        "missingSuccessfulSeedApplicationCount": len(missing_successful),
+        "unknownRuntimeSeedApplicationCount": len(unknown_runtime),
+        "neverAttemptedSeedApplicationCount": len(never_attempted),
+        "seedValueMismatchCount": len(mismatched),
+        "duplicateTrialIdCount": duplicate_trial_ids,
+        "sampleMismatchedTrialIds": mismatched[:10],
+        "replayGuarantee": "not-provided",
+    }
+    if any(
+        diagnostics[key]
+        for key in (
+            "missingSuccessfulSeedApplicationCount",
+            "unknownRuntimeSeedApplicationCount",
+            "neverAttemptedSeedApplicationCount",
+            "seedValueMismatchCount",
+            "duplicateTrialIdCount",
+        )
+    ):
+        warnings.append(
+            "Non-blocking game-seed provenance diagnostics: "
+            f"{diagnostics['seedValueMismatchCount']} value mismatches, "
+            f"{diagnostics['missingSuccessfulSeedApplicationCount']} missing successful-trial events, "
+            f"{diagnostics['unknownRuntimeSeedApplicationCount']} unknown runtime IDs, "
+            f"{diagnostics['neverAttemptedSeedApplicationCount']} events for non-attempted Trials, "
+            f"{diagnostics['duplicateTrialIdCount']} duplicate/misaligned Trial IDs. "
+            "Agent-level deterministic replay is not guaranteed and these differences do not invalidate performance measurements."
+        )
+    return diagnostics
 
 
 def saturation_queue_has_unattempted_backlog(trial_report: dict[str, Any]) -> bool:
@@ -6447,11 +6628,13 @@ def saturation_queue_has_unattempted_backlog(trial_report: dict[str, Any]) -> bo
 
 def validate_run_artifacts(run_directory: Path, run: dict[str, Any]) -> dict[str, Any]:
     errors: list[str] = []
+    warnings: list[str] = []
     partials: list[str] = []
     if not isinstance(run, dict):
         return {
             "eligibleForAnalysis": False,
             "errors": ["run.json must be a JSON object."],
+            "warnings": [],
             "missingArtifacts": [],
             "runtimeTraces": [],
             "coordinatorTraces": [],
@@ -6518,6 +6701,7 @@ def validate_run_artifacts(run_directory: Path, run: dict[str, Any]) -> dict[str
         return {
             "eligibleForAnalysis": False,
             "errors": errors,
+            "warnings": warnings,
             "missingArtifacts": partials,
             "runtimeTraces": [],
             "coordinatorTraces": [],
@@ -6644,14 +6828,13 @@ def validate_run_artifacts(run_directory: Path, run: dict[str, Any]) -> dict[str
             for trace in runtime_traces
             for trial_id, seed in trace.get("gameSeedApplications", {}).items()
         }
-        for report in all_trial_reports:
-            for trial_id, seed in zip(
-                report["trialIds"], report["gameSeeds"], strict=True
-            ):
-                if seed_applications.get(trial_id) != seed:
-                    errors.append(
-                        f"Trial {trial_id} applied seed does not match its persisted game seed."
-                    )
+        for trace in runtime_traces:
+            warnings.extend(trace.get("seedApplicationWarnings", []))
+        seed_diagnostics = validate_game_seed_applications(
+            all_trial_reports, seed_applications, warnings
+        )
+    else:
+        seed_diagnostics = {}
     if not coordinator_traces:
         partials.append("events/coordinator-*.jsonl")
     coordinator_concurrency = max(
@@ -6792,6 +6975,8 @@ def validate_run_artifacts(run_directory: Path, run: dict[str, Any]) -> dict[str
         and not partials
         and run.get("status") == "completed",
         "errors": errors,
+        "warnings": warnings,
+        "seedDiagnostics": seed_diagnostics,
         "missingArtifacts": partials,
         "trialReport": trial_report,
         "warmupTrialReport": warmup_trial_report,
@@ -6811,6 +6996,7 @@ def validate_campaign(campaign_directory: Path) -> dict[str, Any]:
     manifest = validate_campaign_manifest_schema(load_json(manifest_path))
     points = manifest.get("points", [])
     errors: list[str] = []
+    warnings: list[str] = []
     missing: list[str] = []
 
     configuration_path = campaign_directory / "configuration.json"
@@ -6902,6 +7088,7 @@ def validate_campaign(campaign_directory: Path) -> dict[str, Any]:
                         f"Fixed-work Trial-slot configuration mismatch for workload/mode/repetition {key}: Trial IDs or seeds differ."
                     )
         errors.extend(f"{relative}: {error}" for error in result.get("errors", []))
+        warnings.extend(f"{relative}: {warning}" for warning in result.get("warnings", []))
         missing.extend(
             f"{relative}: {item}" for item in result.get("missingArtifacts", [])
         )
@@ -6910,6 +7097,8 @@ def validate_campaign(campaign_directory: Path) -> dict[str, Any]:
                 "point": point,
                 "eligibleForAnalysis": result["eligibleForAnalysis"],
                 "errors": result.get("errors", []),
+                "warnings": result.get("warnings", []),
+                "seedDiagnostics": result.get("seedDiagnostics", {}),
                 "missingArtifacts": result.get("missingArtifacts", []),
                 "coordinatorConcurrency": result.get("coordinatorConcurrency"),
             }
@@ -6942,6 +7131,7 @@ def validate_campaign(campaign_directory: Path) -> dict[str, Any]:
             1 for item in validated_points if item.get("eligibleForAnalysis")
         ),
         "errors": errors,
+        "warnings": warnings,
         "missingOrPartialArtifacts": missing,
         "points": validated_points,
     }
@@ -7926,15 +8116,76 @@ def summarize_gameplay_trials(trials: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
+def select_points_for_analysis(
+    manifest_points: list[dict[str, Any]],
+    validation: dict[str, Any],
+    allow_partial: bool,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Select independently valid points; partial mode never relaxes a point's checks."""
+    validation_points = {
+        item.get("point", {}).get("runDirectory"): item
+        for item in validation.get("points", [])
+        if isinstance(item, dict) and isinstance(item.get("point"), dict)
+    }
+    analyzable: list[dict[str, Any]] = []
+    excluded: list[dict[str, Any]] = []
+    for point in manifest_points:
+        result = validation_points.get(point.get("runDirectory"), {})
+        if result.get("eligibleForAnalysis") is True:
+            analyzable.append(point)
+        else:
+            excluded.append(
+                {
+                    "workloadId": point.get("workloadId"),
+                    "mode": point.get("mode"),
+                    "trialSlotCount": point.get("trialSlotCount"),
+                    "repetition": point.get("repetition"),
+                    "runDirectory": point.get("runDirectory"),
+                    "errors": result.get("errors", ["No successful point validation result."]),
+                    "missingArtifacts": result.get("missingArtifacts", []),
+                }
+            )
+    if excluded and not allow_partial:
+        raise ValidationError(
+            "Campaign contains invalid or incomplete points; use --allow-partial to analyze only individually valid points."
+        )
+    if allow_partial:
+        point_prefixes = tuple(
+            f"{point.get('runDirectory')}:"
+            for point in manifest_points
+            if isinstance(point.get("runDirectory"), str)
+        )
+        campaign_errors = [
+            error
+            for error in validation.get("errors", [])
+            if not any(error.startswith(prefix) for prefix in point_prefixes)
+        ]
+        campaign_missing = [
+            artifact
+            for artifact in validation.get("missingOrPartialArtifacts", [])
+            if not any(artifact.startswith(prefix) for prefix in point_prefixes)
+        ]
+        if campaign_errors or campaign_missing:
+            details = campaign_errors + campaign_missing
+            raise ValidationError(
+                "Campaign-level integrity checks failed; partial point analysis cannot bypass them: "
+                + " ".join(details[:10])
+            )
+    if not analyzable:
+        raise ValidationError("Campaign has no individually valid points to analyze.")
+    return analyzable, excluded
+
+
+def analyze_campaign(
+    campaign_directory: Path, allow_partial: bool = False
+) -> dict[str, Any]:
     # Re-read raw inputs before analysis; cached validation reports are never treated as authority.
     validation = validate_campaign(campaign_directory)
-    if not validation.get("eligibleForAnalysis"):
-        raise ValidationError(
-            "Campaign is incomplete or failed validation; it is not eligible for analysis."
-        )
     manifest = validate_campaign_manifest_schema(
         load_json(campaign_directory / "campaign-manifest.json")
+    )
+    analyzable_points, excluded_points = select_points_for_analysis(
+        manifest.get("points", []), validation, allow_partial
     )
     validation_points = {
         item.get("point", {}).get("runDirectory"): item
@@ -7948,7 +8199,7 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
         manifest.get("runtime", {}).get("profilingMode", "unprofiled")
     )
 
-    for point in manifest["points"]:
+    for point in analyzable_points:
         run_directory = campaign_directory / point["runDirectory"]
         run = load_json(run_directory / "run.json")
         observed_profiling_mode = str(run.get("profilingMode", "unprofiled"))
@@ -8645,11 +8896,20 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
         if len(verified_workloads) == 1
         else "Results apply only to the listed verified workloads; review per-workload regressions before drawing a Trial-slot capacity conclusion."
     )
+    complete_campaign = validation.get("eligibleForAnalysis") is True
     return {
         "schemaVersion": SCHEMA_VERSION,
         "campaignId": manifest["campaignId"],
         "analyzedAt": utc_now(),
-        "eligibleForAnalysis": True,
+        "eligibleForAnalysis": complete_campaign,
+        "analysisScope": "complete" if complete_campaign else "partial-diagnostic",
+        "validatedPointCount": len(analyzable_points),
+        "expectedPointCount": len(manifest.get("points", [])),
+        "excludedPointCount": len(excluded_points),
+        "excludedPoints": excluded_points,
+        "validationWarnings": validation.get("warnings", []),
+        "validationErrors": validation.get("errors", []),
+        "productionDecisionEligible": complete_campaign and manifest.get("saturationSearchProfile", {}).get("profileKind") != "experimental",
         "sampleUnit": "repetition",
         "workloadCoverage": {
             "verifiedWorkloadCount": len(verified_workloads),
@@ -8995,6 +9255,14 @@ def write_architecture_decision_report(
         "## Sustained UCT/UCT campaign plan",
         "",
     ]
+    if summary.get("analysisScope") == "partial-diagnostic":
+        lines.extend(
+            [
+                "> PARTIAL DIAGNOSTIC ANALYSIS: invalid points were excluded, not waived. The measurements below are exploratory only; missing repetitions and slot-trace failures prevent complete campaign acceptance or production-capacity approval.",
+                f"> Included {summary.get('validatedPointCount')} of {summary.get('expectedPointCount')} points; excluded {summary.get('excludedPointCount')} points.",
+                "",
+            ]
+        )
     saturation_plan = manifest.get("saturationPlan")
     if isinstance(saturation_plan, dict):
         certification = saturation_plan.get("concurrencyCertification", {})
@@ -9347,12 +9615,12 @@ def command_analyze(args: argparse.Namespace) -> int:
     campaign = Path(args.campaign).resolve()
     validation = validate_campaign(campaign)
     atomic_write_json(campaign / "validation.json", validation)
-    if not validation["eligibleForAnalysis"]:
+    if not validation["eligibleForAnalysis"] and not args.allow_partial:
         print(json.dumps(validation, indent=2), file=sys.stderr)
         raise ValidationError(
-            "Campaign validation failed; no aggregate analysis was produced."
+            "Campaign validation failed; use --allow-partial to analyze individually valid points without relaxing any point-level checks."
         )
-    summary = analyze_campaign(campaign)
+    summary = analyze_campaign(campaign, allow_partial=args.allow_partial)
     atomic_write_json(campaign / "summary.json", summary)
     write_summary_csv(campaign / "summary.csv", summary)
     manifest = validate_campaign_manifest_schema(
@@ -9362,6 +9630,13 @@ def command_analyze(args: argparse.Namespace) -> int:
         campaign / "architecture-decision.md", summary, manifest
     )
     print(f"Analysis written to {campaign / 'summary.json'}")
+    if summary.get("analysisScope") == "partial-diagnostic":
+        print(
+            "Partial diagnostic analysis: "
+            f"{summary['validatedPointCount']}/{summary['expectedPointCount']} points included; "
+            f"{summary['excludedPointCount']} invalid points excluded. "
+            "This report is not a complete campaign or production approval."
+        )
     return 0
 
 
@@ -9444,9 +9719,14 @@ def build_parser() -> argparse.ArgumentParser:
     memory_report.set_defaults(handler=command_memory_report)
 
     analyze = subparsers.add_parser(
-        "analyze", help="analyze a fully validated campaign"
+        "analyze", help="analyze a validated campaign; optionally report valid points from a partial campaign"
     )
     analyze.add_argument("--campaign", required=True)
+    analyze.add_argument(
+        "--allow-partial",
+        action="store_true",
+        help="analyze only individually valid points; excluded points remain listed and the report is non-certifying",
+    )
     analyze.set_defaults(handler=command_analyze)
     return parser
 

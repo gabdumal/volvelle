@@ -8,7 +8,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Catalogue, fixture, and production-executor contract checks for the workload matrix. */
 class IntegrationTestOfLudiiWorkloadMatrix :
@@ -146,9 +146,8 @@ class IntegrationTestOfLudiiWorkloadMatrix :
             val canonical = requestForWorkloadProfile(profile, "unlisted-uct", 101L)
             val unlistedRequest = canonical.copy(contentOfSource = "${canonical.contentOfSource}\n")
             val releaseFirstPlayback = CountDownLatch(1)
-            val firstPlaybackClaimed = AtomicBoolean(false)
-            val firstPlaybackIsWaiting = AtomicBoolean(false)
-            val simultaneousPlaybackObserved = AtomicBoolean(false)
+            val playbackArrivalCount = AtomicInteger(0)
+            val simultaneousPlaybackObserved = AtomicInteger(0)
             val observer =
                 object : ObserverOfLudiiTrialExecution {
                     override fun record(
@@ -158,14 +157,15 @@ class IntegrationTestOfLudiiWorkloadMatrix :
 
                     override fun phaseStarted(phase: PhaseOfLudiiTrialExecution) {
                         if (phase == PhaseOfLudiiTrialExecution.PLAYBACK) {
-                            if (firstPlaybackClaimed.compareAndSet(false, true)) {
-                                firstPlaybackIsWaiting.set(true)
-                                releaseFirstPlayback.await(10, TimeUnit.SECONDS)
-                                firstPlaybackIsWaiting.set(false)
-                            } else {
-                                if (firstPlaybackIsWaiting.get()) {
-                                    simultaneousPlaybackObserved.set(true)
-                                }
+                            val arrival = playbackArrivalCount.incrementAndGet()
+                            if (arrival == 1) {
+                                // Hold the first real UCT Trial in playback until the second
+                                // Trial reaches the same phase. A generous bound absorbs cold
+                                // agent initialization without confusing startup latency with
+                                // a concurrency failure.
+                                releaseFirstPlayback.await(60, TimeUnit.SECONDS)
+                            } else if (arrival == 2) {
+                                simultaneousPlaybackObserved.incrementAndGet()
                                 releaseFirstPlayback.countDown()
                             }
                         }
@@ -208,9 +208,10 @@ class IntegrationTestOfLudiiWorkloadMatrix :
                     .get(90, TimeUnit.SECONDS)
                     .outcome
                     .let { it is OutcomeOfLudiiTrialExecution.Completed } shouldBe true
-                simultaneousPlaybackObserved.get() shouldBe true
+                simultaneousPlaybackObserved.get() shouldBe 1
                 service.snapshot().activeSlotCount shouldBe 0
             } finally {
+                releaseFirstPlayback.countDown()
                 service.shutdown() shouldBe true
             }
         }

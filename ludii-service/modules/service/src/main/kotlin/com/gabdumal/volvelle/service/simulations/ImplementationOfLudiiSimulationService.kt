@@ -309,23 +309,22 @@ class ImplementationOfLudiiSimulationService private constructor(
     }
 
     private fun releaseAdmission(accepted: AcceptedRequest) {
-        var wasReleased = false
         synchronized(admissionLock) {
             val requestId = accepted.request.idOfTrial
             if (inFlight.remove(requestId) === accepted.task) {
                 if (activeExclusiveRequestId == requestId) {
                     activeExclusiveRequestId = null
                 }
+                // Record release before publishing the slot as reusable. Admission events are
+                // written under this same lock, so the append-only trace cannot show a new
+                // request occupying the slot before its previous release event.
+                tracer.record(
+                    accepted.request,
+                    "slot_released",
+                    slotIndex = accepted.slotIndex,
+                )
                 availableSlotIndices.add(accepted.slotIndex)
-                wasReleased = true
             }
-        }
-        if (wasReleased) {
-            tracer.record(
-                accepted.request,
-                "slot_released",
-                slotIndex = accepted.slotIndex,
-            )
         }
     }
 

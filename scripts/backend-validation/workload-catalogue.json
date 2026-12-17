@@ -322,7 +322,7 @@
       "maximumConcurrentTrials": 8,
       "memoryCalibrationKinds": ["uct-containing"],
       "certificationMaximumConcurrentTrials": 16,
-      "approvedUctSearchProfiles": [
+      "candidateUctSearchProfiles": [
         {
           "profileId": "experimental-uct-8s-256",
           "settings": {
@@ -669,7 +669,7 @@
       "maximumConcurrentTrials": 8,
       "memoryCalibrationKinds": ["uct-containing"],
       "certificationMaximumConcurrentTrials": 16,
-      "approvedUctSearchProfiles": [
+      "candidateUctSearchProfiles": [
         {
           "profileId": "experimental-uct-8s-256",
           "settings": {

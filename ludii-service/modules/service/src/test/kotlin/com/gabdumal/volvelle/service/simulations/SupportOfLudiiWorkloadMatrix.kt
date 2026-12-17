@@ -380,11 +380,31 @@ internal fun assertExactlyOneSlotRelease(
                 .findFirst()
                 .orElseThrow { IllegalStateException("The runtime did not produce its test trace.") }
         }
+    val events =
+        Files.readAllLines(tracePath).map { line ->
+            JsonParser.parseString(line).asJsonObject
+        }
+    val occupiedSlots = mutableMapOf<Int, String>()
+    events.forEach { event ->
+        when (event.get("eventType").asString) {
+            "admission_accepted" -> {
+                val slotIndex = event.get("slotIndex").asInt
+                val requestId = event.get("requestId").asString
+                val previousRequestId = occupiedSlots.putIfAbsent(slotIndex, requestId)
+                previousRequestId shouldBe null
+            }
+            "slot_released" -> {
+                val slotIndex = event.get("slotIndex").asInt
+                val requestId = event.get("requestId").asString
+                occupiedSlots.remove(slotIndex) shouldBe requestId
+            }
+        }
+    }
+    occupiedSlots.isEmpty() shouldBe true
+
     val releaseCounts =
-        Files
-            .readAllLines(tracePath)
-            .mapNotNull { line ->
-                val event = JsonParser.parseString(line).asJsonObject
+        events
+            .mapNotNull { event ->
                 if (event.get("eventType").asString != "slot_released") {
                     null
                 } else {

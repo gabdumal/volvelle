@@ -60,12 +60,13 @@ class ExecutorOfLudiiTrial(
 
     fun execute(
         request: RequestToExecuteLudiiTrial,
-        observerForExecution: ObserverOfLudiiTrialExecution? = observer,
+        observerForExecution: ObserverOfLudiiTrialExecution? = null,
         checkpoint: () -> Unit = {},
     ): ResponseOfLudiiTrialExecution =
         try {
             checkpoint()
-            ResponseOfLudiiTrialExecution(executeOne(request, observerForExecution, checkpoint))
+            val effectiveObserver = combineObservers(observer, observerForExecution)
+            ResponseOfLudiiTrialExecution(executeOne(request, effectiveObserver, checkpoint))
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: IllegalArgumentException) {
@@ -76,6 +77,36 @@ class ExecutorOfLudiiTrial(
             failedResponse(failure)
         } catch (failure: ExceptionOfSourceMaterialization) {
             failedResponse(failure)
+        }
+
+    /**
+     * Keep executor-level instrumentation active when a runtime service supplies its own
+     * observer. The service observer records authoritative lifecycle events; the executor
+     * observer may provide test probes or local phase metrics. Supplying both must not silently
+     * disable either observer.
+     */
+    private fun combineObservers(
+        configured: ObserverOfLudiiTrialExecution?,
+        supplied: ObserverOfLudiiTrialExecution?,
+    ): ObserverOfLudiiTrialExecution? =
+        when {
+            configured == null -> supplied
+            supplied == null || configured === supplied -> configured
+            else ->
+                object : ObserverOfLudiiTrialExecution {
+                    override fun record(
+                        phase: PhaseOfLudiiTrialExecution,
+                        durationNanoseconds: Long,
+                    ) {
+                        configured.record(phase, durationNanoseconds)
+                        supplied.record(phase, durationNanoseconds)
+                    }
+
+                    override fun phaseStarted(phase: PhaseOfLudiiTrialExecution) {
+                        configured.phaseStarted(phase)
+                        supplied.phaseStarted(phase)
+                    }
+                }
         }
 
     private fun executeOne(

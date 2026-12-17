@@ -3431,6 +3431,20 @@ class TestSustainedSaturationCampaign(unittest.TestCase):
                 validation.load_saturation_search_profile(
                     path, Path(temporary), [self.workload]
                 )
+            candidate_only_workload = json.loads(json.dumps(self.workload))
+            candidate_only_workload["approvedUctSearchProfiles"] = []
+            candidate_only_workload["candidateUctSearchProfiles"] = [
+                {
+                    "profileId": "production-deep-uct",
+                    "settings": profile["settingsByWorkload"][self.workload["id"]],
+                }
+            ]
+            with self.assertRaisesRegex(
+                validation.ValidationError, "approvedUctSearchProfiles"
+            ):
+                validation.load_saturation_search_profile(
+                    path, Path(temporary), [candidate_only_workload]
+                )
             approved_workload = json.loads(json.dumps(self.workload))
             approved_workload["approvedUctSearchProfiles"] = [
                 {
@@ -3483,9 +3497,10 @@ class TestSustainedSaturationCampaign(unittest.TestCase):
             }
             validation.atomic_write_json(path, profile)
             approved_workload = json.loads(json.dumps(self.workload))
-            approved_workload["approvedUctSearchProfiles"] = [
+            approved_workload["candidateUctSearchProfiles"] = [
                 {"profileId": profile["profileId"], "settings": settings}
             ]
+            approved_workload["approvedUctSearchProfiles"] = []
 
             loaded = validation.load_saturation_search_profile(
                 path, Path(temporary), [approved_workload]
@@ -3786,6 +3801,67 @@ class TestArchitectureApprovalGate(unittest.TestCase):
         self.assertIn("approvedAt", result)
 
 
+class TestRuntimeGameSeedApplicationValidation(unittest.TestCase):
+    def test_pending_backlog_does_not_require_runtime_seed_events(self) -> None:
+        reports = [
+            {
+                "trialIds": ["completed-trial", "queued-trial"],
+                "gameSeeds": ["123", "456"],
+                "attemptedTrialIds": ["completed-trial"],
+                "successfulTrialIds": ["completed-trial"],
+            }
+        ]
+        warnings: list[str] = []
+
+        diagnostics = validation.validate_game_seed_applications(
+            reports, {"completed-trial": "123"}, warnings
+        )
+
+        self.assertEqual(warnings, [])
+        self.assertEqual(diagnostics["missingSuccessfulSeedApplicationCount"], 0)
+        self.assertEqual(diagnostics["persistedTrialCount"], 2)
+
+    def test_seed_mismatch_is_reported_but_does_not_block_performance_analysis(self) -> None:
+        reports = [
+            {
+                "trialIds": ["completed-trial", "queued-trial"],
+                "gameSeeds": ["123", "456"],
+                "attemptedTrialIds": ["completed-trial"],
+                "successfulTrialIds": ["completed-trial"],
+            }
+        ]
+        warnings: list[str] = []
+
+        diagnostics = validation.validate_game_seed_applications(
+            reports, {"completed-trial": "999"}, warnings
+        )
+
+        self.assertEqual(diagnostics["seedValueMismatchCount"], 1)
+        self.assertEqual(diagnostics["sampleMismatchedTrialIds"], ["completed-trial"])
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("do not invalidate performance measurements", warnings[0])
+
+    def test_missing_or_unexpected_seed_events_are_diagnostics_not_acceptance_failures(self) -> None:
+        reports = [
+            {
+                "trialIds": ["completed-trial", "queued-trial"],
+                "gameSeeds": ["123", "456"],
+                "attemptedTrialIds": ["completed-trial"],
+                "successfulTrialIds": ["completed-trial"],
+            }
+        ]
+        warnings: list[str] = []
+
+        diagnostics = validation.validate_game_seed_applications(
+            reports, {"queued-trial": "456", "unknown-trial": "789"}, warnings
+        )
+
+        self.assertEqual(diagnostics["missingSuccessfulSeedApplicationCount"], 1)
+        self.assertEqual(diagnostics["neverAttemptedSeedApplicationCount"], 2)
+        self.assertEqual(diagnostics["unknownRuntimeSeedApplicationCount"], 1)
+        self.assertEqual(len(warnings), 1)
+
+
 class TestBackendValidationTrace(unittest.TestCase):
     def test_valid_runtime_lifecycle_passes(self) -> None:
         events = [
@@ -3810,6 +3886,45 @@ class TestBackendValidationTrace(unittest.TestCase):
         self.assertEqual(report["executionDurationsNanoseconds"], {"trial-1": 400})
         self.assertEqual(report["maximumActiveSlots"], 1)
         self.assertEqual(report["phasePairs"], 1)
+
+    def test_runtime_trace_reconciles_delayed_release_after_terminal_before_slot_reuse(
+        self,
+    ) -> None:
+        def second_event(
+            sequence: int, event_type: str, *, slot: int | None = None
+        ) -> dict[str, object]:
+            return {
+                **runtime_event(sequence, event_type, slot=slot),
+                "requestId": "trial-2",
+                "trialId": "trial-2",
+            }
+        events = [
+            runtime_event(1, "request_received", slot=None),
+            runtime_event(2, "admission_accepted"),
+            runtime_event(3, "execution_started"),
+            {**runtime_event(4, "game_seed_applied"), "outcome": "123"},
+            runtime_event(5, "execution_completed"),
+            second_event(6, "request_received"),
+            second_event(7, "admission_accepted", slot=0),
+            second_event(8, "execution_started"),
+            {**second_event(9, "game_seed_applied"), "outcome": "456"},
+            runtime_event(10, "slot_released"),
+            runtime_event(11, "response_completed"),
+            second_event(12, "execution_completed"),
+            second_event(13, "slot_released", slot=0),
+            second_event(14, "response_completed"),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "runtime-41.jsonl"
+            path.write_text(
+                "".join(json.dumps(event) + "\n" for event in events),
+                encoding="utf-8",
+            )
+            errors: list[str] = []
+            report = validation.validate_runtime_trace(path, 1, errors)
+
+        self.assertEqual(errors, [])
+        self.assertEqual(report["maximumActiveSlots"], 1)
 
     def test_runtime_trace_rejects_multiple_runtime_generations(self) -> None:
         events = [
@@ -4111,6 +4226,51 @@ class TestBackendValidationTrace(unittest.TestCase):
             report = validation.validate_run_artifacts(run_directory, run)
         self.assertFalse(report["eligibleForAnalysis"])
         self.assertGreater(len(report["missingArtifacts"]), 0)
+
+
+class TestPartialCampaignAnalysisSelection(unittest.TestCase):
+    def test_partial_analysis_includes_only_individually_valid_points(self) -> None:
+        points = [
+            {"workloadId": "game-a", "mode": "saturation", "trialSlotCount": 1, "repetition": 1, "runDirectory": "runs/a"},
+            {"workloadId": "game-a", "mode": "saturation", "trialSlotCount": 2, "repetition": 1, "runDirectory": "runs/b"},
+        ]
+        validation_report = {
+            "eligibleForAnalysis": False,
+            "points": [
+                {"point": points[0], "eligibleForAnalysis": True, "errors": [], "missingArtifacts": []},
+                {"point": points[1], "eligibleForAnalysis": False, "errors": ["slot overlap"], "missingArtifacts": []},
+            ],
+        }
+
+        selected, excluded = validation.select_points_for_analysis(
+            points, validation_report, allow_partial=True
+        )
+
+        self.assertEqual(selected, [points[0]])
+        self.assertEqual(len(excluded), 1)
+        self.assertEqual(excluded[0]["errors"], ["slot overlap"])
+
+    def test_partial_analysis_does_not_bypass_campaign_level_integrity_errors(self) -> None:
+        points = [{"runDirectory": "runs/a"}]
+        invalid_report = {
+            "eligibleForAnalysis": False,
+            "errors": ["configuration.json: fingerprint mismatch"],
+            "missingOrPartialArtifacts": [],
+            "points": [{"point": points[0], "eligibleForAnalysis": True, "errors": [], "missingArtifacts": []}],
+        }
+        with self.assertRaisesRegex(validation.ValidationError, "Campaign-level integrity checks failed"):
+            validation.select_points_for_analysis(points, invalid_report, allow_partial=True)
+
+    def test_partial_analysis_is_opt_in_and_never_accepts_zero_valid_points(self) -> None:
+        points = [{"runDirectory": "runs/a"}]
+        invalid_report = {
+            "eligibleForAnalysis": False,
+            "points": [{"point": points[0], "eligibleForAnalysis": False, "errors": ["slot overlap"]}],
+        }
+        with self.assertRaisesRegex(validation.ValidationError, "use --allow-partial"):
+            validation.select_points_for_analysis(points, invalid_report, allow_partial=False)
+        with self.assertRaisesRegex(validation.ValidationError, "no individually valid points"):
+            validation.select_points_for_analysis(points, invalid_report, allow_partial=True)
 
 
 class TestCgroupSampling(unittest.TestCase):
