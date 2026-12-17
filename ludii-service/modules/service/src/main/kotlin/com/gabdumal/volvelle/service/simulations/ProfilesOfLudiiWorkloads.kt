@@ -18,6 +18,14 @@ internal data class AssignmentOfLudiiWorkloadProfile(
     val configuration: ConfigurationOfAgentForTrial,
 )
 
+/** Explicitly reviewed deeper UCT limits allowed to retain same-JVM Trial concurrency. */
+internal data class ApprovedUctSearchProfileOfLudiiWorkload(
+    val profileId: String,
+    val maxSecondsPerMove: Double,
+    val maxIterationsPerMove: Int,
+    val maxSearchDepthPerMove: Int?,
+)
+
 /** A reviewed workload definition from scripts/backend-validation/workload-catalogue.json. */
 internal data class ProfileOfLudiiWorkload(
     val id: String,
@@ -34,6 +42,7 @@ internal data class ProfileOfLudiiWorkload(
     val maxTurnsPerPlayer: Int,
     val maxPossibleMoves: Long,
     val assignments: List<AssignmentOfLudiiWorkloadProfile>,
+    val approvedUctSearchProfiles: List<ApprovedUctSearchProfileOfLudiiWorkload> = emptyList(),
 ) {
     val fixtureResource: String
         get() = "/" + sourcePath.substringAfter("src/main/resources/")
@@ -86,8 +95,30 @@ internal data class ProfileOfLudiiWorkload(
     private fun matchesAgentAssignments(request: RequestToExecuteLudiiTrial): Boolean {
         val actualAssignments = request.assignments.sortedBy(AgentForTrial::numberOfPlayer)
         val expectedAssignments = assignments.sortedBy(AssignmentOfLudiiWorkloadProfile::numberOfPlayer)
-        return expectedAssignments.indices.all { index ->
-            matchesAgentAssignment(actualAssignments[index], expectedAssignments[index])
+        if (expectedAssignments.indices.all { index ->
+                matchesAgentAssignment(actualAssignments[index], expectedAssignments[index])
+            }
+        ) {
+            return true
+        }
+        if (agentNamesByPlayer != listOf("UCT", "UCT")) return false
+        return approvedUctSearchProfiles.any { approved ->
+            approved.profileId.isNotBlank() &&
+                expectedAssignments.indices.all { index ->
+                    val actual = actualAssignments[index]
+                    val expected = expectedAssignments[index]
+                    matchesAgentIdentity(actual, expected) &&
+                        if (expected.registeredAgentName == "UCT") {
+                            actual.configuration ==
+                                expected.configuration.copy(
+                                    maxSecondsPerMove = approved.maxSecondsPerMove,
+                                    maxIterationsPerMove = approved.maxIterationsPerMove,
+                                    maxSearchDepthPerMove = approved.maxSearchDepthPerMove,
+                                )
+                        } else {
+                            actual.configuration == expected.configuration
+                        }
+                }
         }
     }
 
@@ -187,6 +218,27 @@ internal object ProfilesOfLudiiWorkloads {
                 maxTurnsPerPlayer = workload.get("maxTurnsPerPlayer").asInt,
                 maxPossibleMoves = workload.get("maxPossibleMoves").asLong,
                 assignments = assignments,
+                approvedUctSearchProfiles =
+                    workload.getAsJsonArray("approvedUctSearchProfiles")?.map { approvedElement ->
+                        val approved = approvedElement.asJsonObject
+                        val settings = approved.getAsJsonObject("settings")
+                        val profileId = approved.get("profileId").asString
+                        val seconds = settings.get("maxSecondsPerMove").asDouble
+                        val iterations = settings.get("maxIterationsPerMove").asInt
+                        val depth = settings.get("maxSearchDepthPerMove").asNullableInt()
+                        require(profileId.isNotBlank() && seconds.isFinite() && seconds > 0.0 && iterations > 0) {
+                            "Invalid approved UCT search profile for workload ${workload.get("id").asString}."
+                        }
+                        require(depth == null || depth > 0) {
+                            "Invalid approved UCT search depth for workload ${workload.get("id").asString}."
+                        }
+                        ApprovedUctSearchProfileOfLudiiWorkload(
+                            profileId = profileId,
+                            maxSecondsPerMove = seconds,
+                            maxIterationsPerMove = iterations,
+                            maxSearchDepthPerMove = depth,
+                        )
+                    } ?: emptyList(),
             )
         }
     }

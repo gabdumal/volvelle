@@ -1160,7 +1160,7 @@ fn parse_finite_cgroup_limit(contents: &str) -> Option<u64> {
     (limit_bytes < (1_u64 << 60)).then_some(limit_bytes)
 }
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(all(target_os = "linux", test))]
 fn path_of_cgroup_v2(contents: &str) -> Option<&str> {
     contents.lines().find_map(|line| {
         let (hierarchy, group_path) = line.split_once("::")?;
@@ -1168,7 +1168,7 @@ fn path_of_cgroup_v2(contents: &str) -> Option<&str> {
     })
 }
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(all(target_os = "linux", test))]
 fn path_of_cgroup_v1_memory(contents: &str) -> Option<&str> {
     contents.lines().find_map(|line| {
         let (hierarchy, rest) = line.split_once(':')?;
@@ -1715,6 +1715,7 @@ mod tests {
         fs::remove_dir_all(cgroup_mount).expect("cgroup fixture should be removed");
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn cgroup_paths_resolve_v2_and_memory_controller_v1_entries() {
         let v2 = "0::/user.slice/user-1000.slice/session-2.scope\n";

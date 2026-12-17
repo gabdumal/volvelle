@@ -62,6 +62,7 @@ struct ConfigurationOfBackendValidationRun {
     trial_seeds: Vec<i64>,
     warmup_trial_seeds: Vec<i64>,
     mode: String,
+    saturation_minimum_duration_fraction: f64,
     repetition: u32,
     runtime_process_count: usize,
     trial_slot_count: usize,
@@ -72,6 +73,8 @@ struct ConfigurationOfBackendValidationRun {
     expected_java_version: String,
     expected_ludii_version: String,
     abort_file: PathBuf,
+    measurement_stop_file: PathBuf,
+    saturation_duration_seconds: Option<u64>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -137,6 +140,7 @@ struct ResultOfBackendValidationRun {
     measurement_elapsed_nanoseconds: Option<u128>,
     elapsed_nanoseconds: u128,
     abort_requested: bool,
+    saturation_duration_reached: bool,
 }
 
 struct RuntimeProcessOfBackendValidation {
@@ -428,6 +432,18 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
         "a validation run must request at least one Trial slot",
     );
     assert!(
+        configuration.mode != "saturation"
+            || configuration
+                .saturation_duration_seconds
+                .is_some_and(|duration| duration > 0),
+        "saturation runs must declare a positive steady-state measurement duration",
+    );
+    assert!(
+        configuration.mode != "saturation"
+            || (0.5..=1.0).contains(&configuration.saturation_minimum_duration_fraction),
+        "saturation runs must declare a minimum measurement fraction between 0.5 and 1.0",
+    );
+    assert!(
         configuration.workload.maximum_concurrent_trials > 0,
         "the workload must declare a positive verified concurrency ceiling",
     );
@@ -520,6 +536,7 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
     let mut measurement_started_at_unix_milliseconds = None;
     let mut measurement_finished_at_unix_milliseconds = None;
     let mut measurement_elapsed_nanoseconds = None;
+    let mut saturation_duration_reached = false;
     let mut completed_trials = 0;
     let mut runtime_instance_id: Option<String> = None;
     let mut abort_requested = false;
@@ -550,8 +567,12 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
             &coordinator,
             id_of_warmup_simulation,
             &configuration.abort_file,
+            None,
+            Instant::now(),
+            None,
         )
-        .await;
+        .await
+        .0;
         abort_requested = warmup_simulation.status() == StatusOfSimulation::Paused
             || configuration.abort_file.exists();
         simulation_status = format!("{:?}", warmup_simulation.status());
@@ -601,17 +622,24 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
         });
         let measurement_started = Instant::now();
         coordinator.notify_queue_changed();
-        let measured_simulation = wait_for_simulation(
-            &database,
-            &coordinator,
-            id_of_simulation,
-            &configuration.abort_file,
-        )
-        .await;
-        abort_requested = measured_simulation.status() == StatusOfSimulation::Paused
-            || configuration.abort_file.exists();
+        let (measured_simulation, measured_elapsed_nanoseconds, duration_reached) =
+            wait_for_simulation(
+                &database,
+                &coordinator,
+                id_of_simulation,
+                &configuration.abort_file,
+                (configuration.mode == "saturation")
+                    .then_some(configuration.measurement_stop_file.as_path()),
+                measurement_started,
+                Some(id_of_simulation),
+            )
+            .await;
+        saturation_duration_reached = duration_reached;
+        abort_requested = !saturation_duration_reached
+            && (measured_simulation.status() == StatusOfSimulation::Paused
+                || configuration.abort_file.exists());
         simulation_status = format!("{:?}", measured_simulation.status());
-        if !abort_requested {
+        if !abort_requested && !saturation_duration_reached {
             assert_eq!(
                 measured_simulation.status(),
                 StatusOfSimulation::Completed,
@@ -637,28 +665,29 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
             );
             runtime_instance_id = Some(measured_runtime_instance_id);
         }
-        if !abort_requested {
+        if !abort_requested && !saturation_duration_reached {
             assert_eq!(completed_trials, configuration.count_of_trials);
         }
-        measurement_finished_at_unix_milliseconds = Some(unix_time_milliseconds());
-        measurement_elapsed_nanoseconds = Some(measurement_started.elapsed().as_nanos());
-        record_coordinator_event(CoordinatorTraceEvent {
-            event_type: "measurement_completed",
-            simulation_id: Some(&id_of_simulation.to_string()),
-            trial_id: None,
-            trial_index: None,
-            attempt_id: None,
-            runtime_instance_id: None,
-            slot_index: None,
-            outcome: Some(if abort_requested {
-                "aborted"
-            } else {
-                "completed"
-            }),
-        });
+        let measurement_started_unix_milliseconds =
+            measurement_started_at_unix_milliseconds.unwrap_or_else(unix_time_milliseconds);
+        measurement_finished_at_unix_milliseconds = Some(
+            measurement_started_unix_milliseconds
+                .saturating_add(measured_elapsed_nanoseconds / 1_000_000),
+        );
+        measurement_elapsed_nanoseconds = Some(measured_elapsed_nanoseconds);
+        if saturation_duration_reached {
+            assert!(
+                configuration.saturation_duration_seconds.is_some(),
+                "a planned saturation stop must declare its target duration",
+            );
+            assert!(
+                completed_trials < configuration.count_of_trials,
+                "a planned saturation stop must leave queued Trials unconsumed",
+            );
+        }
     }
 
-    if !abort_requested {
+    if !abort_requested && !saturation_duration_reached {
         coordinator.shutdown_all().await;
     }
 
@@ -707,6 +736,7 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
         measurement_elapsed_nanoseconds,
         elapsed_nanoseconds: started_at.elapsed().as_nanos(),
         abort_requested,
+        saturation_duration_reached,
     };
     let result_path = configuration.run_directory.join("driver-result.json");
     fs::write(
@@ -734,20 +764,75 @@ async fn wait_for_simulation(
     coordinator: &CoordinatorOfSimulations,
     id_of_simulation: IdOfSimulation,
     abort_file: &std::path::Path,
-) -> crate::features::simulations::model::Simulation {
+    measurement_stop_file: Option<&std::path::Path>,
+    measurement_started: Instant,
+    measured_simulation_id: Option<IdOfSimulation>,
+) -> (crate::features::simulations::model::Simulation, u128, bool) {
     tokio::time::timeout(Duration::from_secs(86_400), async {
         loop {
             if abort_file.exists() {
+                let elapsed = measurement_started.elapsed().as_nanos();
+                if let Some(id) = measured_simulation_id {
+                    record_coordinator_event(CoordinatorTraceEvent {
+                        event_type: "measurement_completed",
+                        simulation_id: Some(&id.to_string()),
+                        trial_id: None,
+                        trial_index: None,
+                        attempt_id: None,
+                        runtime_instance_id: None,
+                        slot_index: None,
+                        outcome: Some("aborted"),
+                    });
+                }
                 coordinator.shutdown_all().await;
-                break operations::get_simulation(database, id_of_simulation)
+                let simulation = operations::get_simulation(database, id_of_simulation)
                     .await
                     .expect("the aborting Simulation must remain readable");
+                break (simulation, elapsed, false);
+            }
+            if measurement_stop_file.is_some_and(|path| path.exists()) {
+                let elapsed = measurement_started.elapsed().as_nanos();
+                if let Some(id) = measured_simulation_id {
+                    record_coordinator_event(CoordinatorTraceEvent {
+                        event_type: "measurement_completed",
+                        simulation_id: Some(&id.to_string()),
+                        trial_id: None,
+                        trial_index: None,
+                        attempt_id: None,
+                        runtime_instance_id: None,
+                        slot_index: None,
+                        outcome: Some("duration_reached"),
+                    });
+                }
+                coordinator.shutdown_all().await;
+                let simulation = operations::get_simulation(database, id_of_simulation)
+                    .await
+                    .expect("the duration-stopped Simulation must remain readable");
+                break (simulation, elapsed, true);
             }
             let simulation = operations::get_simulation(database, id_of_simulation)
                 .await
                 .expect("the running Simulation must remain readable");
             if simulation.status().is_terminal() {
-                break simulation;
+                let elapsed = measurement_started.elapsed().as_nanos();
+                if let Some(id) = measured_simulation_id {
+                    let outcome = if simulation.status() == StatusOfSimulation::Completed {
+                        "completed"
+                    } else {
+                        "failed"
+                    };
+                    record_coordinator_event(CoordinatorTraceEvent {
+                        event_type: "measurement_completed",
+                        simulation_id: Some(&id.to_string()),
+                        trial_id: None,
+                        trial_index: None,
+                        attempt_id: None,
+                        runtime_instance_id: None,
+                        slot_index: None,
+                        outcome: Some(outcome),
+                    });
+                }
+                break (simulation, elapsed, false);
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

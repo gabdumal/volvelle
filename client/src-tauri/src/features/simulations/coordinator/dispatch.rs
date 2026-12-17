@@ -636,6 +636,17 @@ fn execution_concurrency_limit(
 pub(super) fn maximum_concurrent_trials_for_workload(
     configuration: &ConfigurationOfSimulation,
 ) -> usize {
+    let Ok(campaign) = serde_json::from_str::<serde_json::Value>(CANONICAL_WORKLOAD_CATALOGUE)
+    else {
+        return 1;
+    };
+    maximum_concurrent_trials_for_workload_in_catalogue(configuration, &campaign)
+}
+
+fn maximum_concurrent_trials_for_workload_in_catalogue(
+    configuration: &ConfigurationOfSimulation,
+    campaign: &serde_json::Value,
+) -> usize {
     if configuration.assignments.len() != 2
         || configuration.assignments.iter().any(|assignment| {
             assignment.slot_of_agent != assignment.number_of_player
@@ -651,10 +662,6 @@ pub(super) fn maximum_concurrent_trials_for_workload(
         return 1;
     }
 
-    let Ok(campaign) = serde_json::from_str::<serde_json::Value>(CANONICAL_WORKLOAD_CATALOGUE)
-    else {
-        return 1;
-    };
     let Ok(selections) = serde_json::to_value(&configuration.variant.selections) else {
         return 1;
     };
@@ -703,36 +710,37 @@ pub(super) fn maximum_concurrent_trials_for_workload(
             let expected_assignments = profile
                 .get("assignments")
                 .and_then(serde_json::Value::as_array)?;
-            if expected_assignments.len() != configuration.assignments.len() {
-                return None;
-            }
-
             let mut actual_assignments = configuration.assignments.iter().collect::<Vec<_>>();
             actual_assignments.sort_by_key(|assignment| assignment.number_of_player);
-            let assignments_match =
-                expected_assignments
+
+            let baseline_matches =
+                agent_assignments_match(expected_assignments, &actual_assignments, None);
+            let approved_deep_profile_matches = !baseline_matches
+                && actual_assignments
                     .iter()
-                    .zip(actual_assignments)
-                    .all(|(expected, actual)| {
-                        expected
-                            .get("numberOfPlayer")
-                            .and_then(serde_json::Value::as_u64)
-                            == Some(u64::from(actual.number_of_player))
-                            && expected
-                                .get("registeredAgentName")
+                    .all(|assignment| assignment.registered_agent_name == "UCT")
+                && profile
+                    .get("approvedUctSearchProfiles")
+                    .and_then(serde_json::Value::as_array)
+                    .is_some_and(|approved_profiles| {
+                        approved_profiles.iter().any(|approved_profile| {
+                            approved_profile
+                                .get("profileId")
                                 .and_then(serde_json::Value::as_str)
-                                == Some(actual.registered_agent_name.as_str())
-                            && expected
-                                .get("configuration")
-                                .is_some_and(|expected_configuration| {
-                                    serde_json::to_value(&actual.configuration).is_ok_and(
-                                        |actual_configuration| {
-                                            expected_configuration == &actual_configuration
-                                        },
-                                    )
-                                })
+                                .is_some_and(|profile_id| !profile_id.trim().is_empty())
+                                && approved_profile
+                                    .get("settings")
+                                    .filter(|settings| settings.is_object())
+                                    .is_some_and(|settings| {
+                                        agent_assignments_match(
+                                            expected_assignments,
+                                            &actual_assignments,
+                                            Some(settings),
+                                        )
+                                    })
+                        })
                     });
-            if !assignments_match {
+            if !baseline_matches && !approved_deep_profile_matches {
                 return None;
             }
 
@@ -746,6 +754,51 @@ pub(super) fn maximum_concurrent_trials_for_workload(
             )
         })
         .unwrap_or(1)
+}
+
+fn agent_assignments_match(
+    expected_assignments: &[serde_json::Value],
+    actual_assignments: &[&super::super::model::AssignmentOfAgentToPlayer],
+    approved_uct_settings: Option<&serde_json::Value>,
+) -> bool {
+    expected_assignments.len() == actual_assignments.len()
+        && expected_assignments
+            .iter()
+            .zip(actual_assignments)
+            .all(|(expected, actual)| {
+                let identity_matches = expected
+                    .get("numberOfPlayer")
+                    .and_then(serde_json::Value::as_u64)
+                    == Some(u64::from(actual.number_of_player))
+                    && expected
+                        .get("registeredAgentName")
+                        .and_then(serde_json::Value::as_str)
+                        == Some(actual.registered_agent_name.as_str());
+                if !identity_matches {
+                    return false;
+                }
+                let Some(expected_configuration) = expected.get("configuration") else {
+                    return false;
+                };
+                let mut expected_configuration = expected_configuration.clone();
+                if actual.registered_agent_name == "UCT"
+                    && let Some(settings) = approved_uct_settings
+                {
+                    for key in [
+                        "maxSecondsPerMove",
+                        "maxIterationsPerMove",
+                        "maxSearchDepthPerMove",
+                    ] {
+                        let Some(value) = settings.get(key) else {
+                            return false;
+                        };
+                        expected_configuration[key] = value.clone();
+                    }
+                }
+                serde_json::to_value(&actual.configuration).is_ok_and(|actual_configuration| {
+                    expected_configuration == actual_configuration
+                })
+            })
 }
 
 #[cfg(test)]
@@ -763,7 +816,8 @@ mod tests {
     };
 
     use super::{
-        execution_concurrency_limit, maximum_concurrent_trials_for_workload, request_of_trial,
+        execution_concurrency_limit, maximum_concurrent_trials_for_workload,
+        maximum_concurrent_trials_for_workload_in_catalogue, request_of_trial,
     };
 
     const CANONICAL_WORKLOAD_CATALOGUE: &str = include_str!(concat!(
@@ -980,5 +1034,67 @@ mod tests {
         duplicate.assignments[1].number_of_player = duplicate.assignments[0].number_of_player;
         duplicate.assignments[1].slot_of_agent = duplicate.assignments[0].slot_of_agent;
         assert_eq!(maximum_concurrent_trials_for_workload(duplicate), 1);
+    }
+    #[test]
+    fn only_catalogue_approved_deep_uct_profiles_keep_same_jvm_concurrency() {
+        let mut campaign: serde_json::Value =
+            serde_json::from_str(CANONICAL_WORKLOAD_CATALOGUE).expect("canonical benchmark JSON");
+        let mut configuration = reviewed_profiles()
+            .into_iter()
+            .find(|profile| {
+                profile
+                    .assignments
+                    .iter()
+                    .all(|assignment| assignment.registered_agent_name == "UCT")
+                    && profile
+                        .variant
+                        .selections
+                        .iter()
+                        .any(|selection| selection.name_of_item == "1D")
+            })
+            .expect("Connect Four UCT/UCT profile");
+
+        for assignment in &mut configuration.assignments {
+            assignment.configuration.max_seconds_per_move = Some(8.0);
+            assignment.configuration.max_iterations_per_move = Some(256);
+            assignment.configuration.max_search_depth_per_move = None;
+        }
+
+        assert_eq!(
+            maximum_concurrent_trials_for_workload(&configuration),
+            1,
+            "an unregistered deep UCT configuration must remain exclusive",
+        );
+
+        let workload = campaign["workloads"]
+            .as_array_mut()
+            .expect("workload profiles")
+            .iter_mut()
+            .find(|profile| profile["id"] == "connect-four-1d-uct-uct")
+            .expect("Connect Four UCT/UCT catalogue profile");
+        workload["approvedUctSearchProfiles"] = serde_json::json!([
+            {
+                "profileId": "approved-deep-uct-test",
+                "settings": {
+                    "maxSecondsPerMove": 8.0,
+                    "maxIterationsPerMove": 256,
+                    "maxSearchDepthPerMove": null
+                }
+            }
+        ]);
+        assert_eq!(
+            maximum_concurrent_trials_for_workload_in_catalogue(&configuration, &campaign),
+            8,
+            "an exact catalogue-approved UCT/UCT profile may use its existing correctness ceiling",
+        );
+
+        configuration.assignments[0]
+            .configuration
+            .max_iterations_per_move = Some(257);
+        assert_eq!(
+            maximum_concurrent_trials_for_workload_in_catalogue(&configuration, &campaign),
+            1,
+            "a one-field mismatch must fall back to exclusive execution",
+        );
     }
 }

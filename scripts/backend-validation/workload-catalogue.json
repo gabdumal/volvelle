@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "campaign": {
     "id": "random-uct-workload-matrix",
-    "label": "Two-game Random/UCT workload matrix across 1, 2, 4, and 8 Trial slots",
+    "label": "Random/UCT fixed-work controls and sustained UCT/UCT saturation across 1, 2, 4, 8, 12, and 16 Trial-slot candidates",
     "outputDirectory": "artifacts/backend-validation"
   },
   "workloads": [
@@ -145,7 +145,8 @@
         "treeReuse": true,
         "stopCondition": "Each move stops after 64 completed iterations or 2.0 seconds, whichever comes first.",
         "maxSecondsPerMove": 2.0,
-        "maxIterationsPerMove": 64
+        "maxIterationsPerMove": 64,
+        "maxSearchDepthPerMove": null
       },
       "status": "verified",
       "roles": [
@@ -229,7 +230,8 @@
         "treeReuse": true,
         "stopCondition": "Each move stops after 64 completed iterations or 2.0 seconds, whichever comes first.",
         "maxSecondsPerMove": 2.0,
-        "maxIterationsPerMove": 64
+        "maxIterationsPerMove": 64,
+        "maxSearchDepthPerMove": null
       },
       "status": "verified",
       "roles": [
@@ -313,7 +315,8 @@
         "treeReuse": true,
         "stopCondition": "Each move stops after 64 completed iterations or 2.0 seconds, whichever comes first.",
         "maxSecondsPerMove": 2.0,
-        "maxIterationsPerMove": 64
+        "maxIterationsPerMove": 64,
+        "maxSearchDepthPerMove": null
       },
       "status": "verified",
       "roles": [
@@ -326,7 +329,8 @@
       "memoryCalibrationKinds": [
         "uct-containing"
       ],
-      "certificationMaximumConcurrentTrials": 16
+      "certificationMaximumConcurrentTrials": 16,
+      "approvedUctSearchProfiles": []
     },
     {
       "id": "connect-four-1d-random-random",
@@ -477,7 +481,8 @@
         "treeReuse": true,
         "stopCondition": "Each move stops after 128 completed iterations or 5.0 seconds, whichever comes first.",
         "maxSecondsPerMove": 5.0,
-        "maxIterationsPerMove": 128
+        "maxIterationsPerMove": 128,
+        "maxSearchDepthPerMove": null
       },
       "status": "verified",
       "roles": [
@@ -566,7 +571,8 @@
         "treeReuse": true,
         "stopCondition": "Each move stops after 128 completed iterations or 5.0 seconds, whichever comes first.",
         "maxSecondsPerMove": 5.0,
-        "maxIterationsPerMove": 128
+        "maxIterationsPerMove": 128,
+        "maxSearchDepthPerMove": null
       },
       "status": "verified",
       "roles": [
@@ -655,7 +661,8 @@
         "treeReuse": true,
         "stopCondition": "Each move stops after 128 completed iterations or 5.0 seconds, whichever comes first.",
         "maxSecondsPerMove": 5.0,
-        "maxIterationsPerMove": 128
+        "maxIterationsPerMove": 128,
+        "maxSearchDepthPerMove": null
       },
       "status": "verified",
       "roles": [
@@ -668,7 +675,8 @@
       "memoryCalibrationKinds": [
         "uct-containing"
       ],
-      "certificationMaximumConcurrentTrials": 16
+      "certificationMaximumConcurrentTrials": 16,
+      "approvedUctSearchProfiles": []
     }
   ],
   "matrix": {
@@ -684,8 +692,21 @@
       1,
       2,
       4,
-      8
-    ]
+      8,
+      12,
+      16
+    ],
+    "saturationMeasurementDurationSeconds": 180,
+    "saturationWarmupTrialCount": 5,
+    "saturationQueuedTrialCount": 8192,
+    "saturationMinimumDurationFraction": 0.98,
+    "concurrencyCertification": {
+      "status": "pending",
+      "maximumConcurrentTrials": 16,
+      "requiredTestCommand": "cd ludii-service && ./gradlew test",
+      "evidenceDescription": null,
+      "testedAt": null
+    }
   },
   "runtime": {
     "javaExecutable": "java",
@@ -706,8 +727,8 @@
     "applicationReserveBytes": 1073741824,
     "nativeOverheadPerJvmBytes": 536870912,
     "minimumAvailableMemoryBytes": 1073741824,
-    "maxAggregateRssBytes": null,
-    "maxCpuThrottledUsecDelta": null,
+    "maxAggregateRssBytes": 4294967296,
+    "maxCpuThrottledUsecDelta": 60000000,
     "maxRunDurationSeconds": 21600,
     "abortGraceSeconds": 120
   }

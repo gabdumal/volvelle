@@ -367,6 +367,27 @@ def validate_paired_seed_plans(points: list[dict[str, Any]]) -> None:
                 )
 
 
+def campaign_point_for_fingerprint(entry: dict[str, Any]) -> dict[str, Any]:
+    """Reconstruct the complete run-point payload persisted in a campaign manifest."""
+    return {
+        **{
+            field: entry.get(field)
+            for field in (
+                "workloadId",
+                "mode",
+                "runtimeProcessCount",
+                "trialSlotCount",
+                "repetition",
+                "measuredTrialCount",
+                "warmupTrialCount",
+                "targetMeasurementDurationSeconds",
+            )
+        },
+        "trialSeeds": entry["trialSeeds"],
+        "warmupTrialSeeds": entry["warmupTrialSeeds"],
+    }
+
+
 def campaign_point_identity(point: dict[str, Any]) -> tuple[Any, ...]:
     """Return the stable matrix identity, excluding seeds and mutable run metadata."""
     return tuple(
@@ -379,8 +400,47 @@ def campaign_point_identity(point: dict[str, Any]) -> tuple[Any, ...]:
             "repetition",
             "measuredTrialCount",
             "warmupTrialCount",
+            "targetMeasurementDurationSeconds",
         )
     )
+
+
+def saturation_maximum_concurrent_trials_for(
+    workload: dict[str, Any], matrix: dict[str, Any]
+) -> int | None:
+    """Use the candidate ceiling only after explicit profile and Milestone C approval."""
+    # Saturation is a production-capacity experiment. Unlike legacy fixed-work
+    # controls, it must never infer a correctness ceiling from the benchmark ladder.
+    baseline = workload.get("maximumConcurrentTrials")
+    if not isinstance(baseline, int) or isinstance(baseline, bool) or baseline < 1:
+        return None
+    certification = matrix.get("concurrencyCertification")
+    if not isinstance(certification, dict) or certification.get("status") != "passed":
+        return baseline
+    if (
+        not isinstance(certification.get("evidenceDescription"), str)
+        or not certification["evidenceDescription"].strip()
+    ):
+        return baseline
+    if (
+        not isinstance(certification.get("testedAt"), str)
+        or not certification["testedAt"].strip()
+    ):
+        return baseline
+    candidate = workload.get("certificationMaximumConcurrentTrials")
+    configured_candidate = certification.get("maximumConcurrentTrials")
+    if (
+        not isinstance(candidate, int)
+        or isinstance(candidate, bool)
+        or candidate < 1
+        or not isinstance(configured_candidate, int)
+        or isinstance(configured_candidate, bool)
+        or configured_candidate < 1
+    ):
+        return baseline
+    # A certification record alone is not an admission grant: the exact canonical
+    # workload profile must also have been explicitly promoted and repackaged.
+    return min(baseline, candidate, configured_candidate)
 
 
 def campaign_config_without_slot_ladder(config: dict[str, Any]) -> dict[str, Any]:
@@ -1767,6 +1827,20 @@ def estimated_cpu_parallelism_cores(
     return min(bounds) if bounds else None
 
 
+def cgroup_memory_guard_event_total(memory_events: Any) -> int | None:
+    if not isinstance(memory_events, dict):
+        return None
+    values = [
+        value
+        for key, value in memory_events.items()
+        if key in {"max", "oom", "oom_kill", "oom_group_kill", "failcnt"}
+        and isinstance(value, int)
+        and not isinstance(value, bool)
+        and value >= 0
+    ]
+    return sum(values) if values else None
+
+
 def current_resource_snapshot() -> dict[str, Any]:
     memory = read_meminfo()
     cgroup = read_cgroup_metrics()
@@ -1809,6 +1883,7 @@ def current_resource_snapshot() -> dict[str, Any]:
         "affinityProcessorCount": affinity_processor_count(),
         "swapTotalBytes": memory.get("SwapTotal"),
         "swapFreeBytes": memory.get("SwapFree"),
+        **read_vmstat_swap_counters(),
         "memoryPressureAvg10Percent": (
             cgroup_pressure
             if cgroup_pressure is not None
@@ -1817,6 +1892,34 @@ def current_resource_snapshot() -> dict[str, Any]:
         "estimatedCpuParallelismCores": estimated_cpu_parallelism_cores(cgroup),
         "cgroup": cgroup,
         "loadAverage": read_load_average(),
+    }
+
+
+def read_vmstat_swap_counters(
+    path: Path = Path("/proc/vmstat"),
+) -> dict[str, int | None]:
+    """Return host-wide swap-in/out byte counters from Linux VM statistics."""
+    counters: dict[str, int] = {}
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            name, separator, raw_value = line.partition(" ")
+            if separator and name in {"pswpin", "pswpout"}:
+                value = int(raw_value.strip())
+                if value >= 0:
+                    counters[name] = value
+    except (OSError, ValueError):
+        return {"swapInBytes": None, "swapOutBytes": None}
+    if set(counters) != {"pswpin", "pswpout"}:
+        return {"swapInBytes": None, "swapOutBytes": None}
+    try:
+        page_size = int(os.sysconf("SC_PAGE_SIZE"))
+    except (OSError, ValueError, TypeError):
+        return {"swapInBytes": None, "swapOutBytes": None}
+    if page_size <= 0:
+        return {"swapInBytes": None, "swapOutBytes": None}
+    return {
+        "swapInBytes": counters["pswpin"] * page_size,
+        "swapOutBytes": counters["pswpout"] * page_size,
     }
 
 
@@ -2037,6 +2140,7 @@ class TraceMonitor:
         self.coordinator_active_trials: set[str] = set()
         self.runtime_process_ids: set[int] = set()
         self.phase = "warmup-or-preflight"
+        self.measurement_started_monotonic: float | None = None
 
     def sample(self) -> tuple[dict[int, int], int, str]:
         if not self.events_directory.is_dir():
@@ -2086,6 +2190,8 @@ class TraceMonitor:
                             self.coordinator_active_trials.discard(trial_id)
                     if event_type == "measurement_started":
                         self.phase = "measured"
+                        if self.measurement_started_monotonic is None:
+                            self.measurement_started_monotonic = time.monotonic()
                     elif event_type == "measurement_completed":
                         self.phase = "post-measurement"
         return (
@@ -2203,6 +2309,7 @@ def collect_sample(
     rows = []
     elapsed_nanoseconds = time.monotonic_ns() - started_nanoseconds
     cpu_stats = cgroup.get("cpuStats", {})
+    cgroup_oom_events = cgroup_memory_guard_event_total(cgroup.get("memoryEvents"))
     for item in processes:
         process_id = item.get("pid")
         is_runtime_process = process_id in active_by_process
@@ -2229,9 +2336,15 @@ def collect_sample(
                 ),
                 "hostSwapTotalBytes": resources.get("swapTotalBytes"),
                 "hostSwapFreeBytes": resources.get("swapFreeBytes"),
+                "hostSwapInBytes": resources.get("swapInBytes"),
+                "hostSwapOutBytes": resources.get("swapOutBytes"),
                 "memoryPressureAvg10Percent": resources.get(
                     "memoryPressureAvg10Percent"
                 ),
+                "cgroupMemoryPressureAvg10Percent": cgroup.get(
+                    "memoryPressureAvg10Percent"
+                ),
+                "cgroupMemoryGuardEvents": cgroup_oom_events,
                 "cgroupCpuQuotaCores": cgroup.get("cpuQuotaCores"),
                 "cgroupMemoryCurrentBytes": cgroup.get("memoryCurrentBytes"),
                 "cgroupMemoryLimitBytes": cgroup.get("memoryLimitBytes"),
@@ -2262,10 +2375,15 @@ def collect_sample(
         "effectiveAvailableMemoryBytes": resources.get("effectiveMemoryAvailableBytes"),
         "hostSwapTotalBytes": resources.get("swapTotalBytes"),
         "hostSwapFreeBytes": resources.get("swapFreeBytes"),
+        "hostSwapInBytes": resources.get("swapInBytes"),
+        "hostSwapOutBytes": resources.get("swapOutBytes"),
         "memoryPressureAvg10Percent": resources.get("memoryPressureAvg10Percent"),
+        "cgroupMemoryPressureAvg10Percent": cgroup.get("memoryPressureAvg10Percent"),
+        "cgroupMemoryGuardEvents": cgroup_oom_events,
         "cgroupCpuQuotaCores": cgroup.get("cpuQuotaCores"),
         "cgroupMemoryEvents": cgroup.get("memoryEvents", {}),
         "cgroupCpuStats": cpu_stats,
+        "cgroupCpuThrottledUsec": cpu_stats.get("throttled_usec"),
     }
     return rows, threshold
 
@@ -2298,7 +2416,11 @@ def write_resource_samples(path: Path, rows: list[dict[str, Any]]) -> None:
         "effectiveAvailableMemoryBytes",
         "hostSwapTotalBytes",
         "hostSwapFreeBytes",
+        "hostSwapInBytes",
+        "hostSwapOutBytes",
         "memoryPressureAvg10Percent",
+        "cgroupMemoryPressureAvg10Percent",
+        "cgroupMemoryGuardEvents",
         "cgroupCpuQuotaCores",
         "processTreeRssSampleComplete",
         "processTreeCpuSampleComplete",
@@ -2538,6 +2660,27 @@ def mean_resource_value(samples: list[dict[str, str]], field: str) -> float | No
     return statistics.mean(values) if values else None
 
 
+def resource_counter_delta(samples: list[dict[str, str]], field: str) -> int | None:
+    values = [
+        int(sample[field]) for sample in samples if sample.get(field, "").isdigit()
+    ]
+    if len(values) < 2:
+        return None
+    return max(0, values[-1] - values[0])
+
+
+def mean_resource_float(samples: list[dict[str, str]], field: str) -> float | None:
+    values = []
+    for sample in samples:
+        try:
+            value = float(sample.get(field, ""))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(value):
+            values.append(value)
+    return statistics.mean(values) if values else None
+
+
 def summarize_process_resources(
     resource_rows: list[dict[str, str]],
 ) -> dict[str, int | float | None]:
@@ -2604,6 +2747,21 @@ def summarize_process_resources(
         "cgroupMemoryLimitBytesDuringMeasurement": peak_resource_value(
             measured_cgroup, "cgroupMemoryLimitBytes"
         ),
+        "cgroupCpuThrottledUsecDeltaDuringMeasurement": resource_counter_delta(
+            measured_cgroup, "cgroupCpuThrottledUsec"
+        ),
+        "cgroupMemoryGuardEventDeltaDuringMeasurement": resource_counter_delta(
+            measured_cgroup, "cgroupMemoryGuardEvents"
+        ),
+        "cgroupMemoryPressureAvg10PercentDuringMeasurement": mean_resource_float(
+            measured_cgroup, "cgroupMemoryPressureAvg10Percent"
+        ),
+        "hostSwapInBytesDeltaDuringMeasurement": resource_counter_delta(
+            measured_cgroup, "hostSwapInBytes"
+        ),
+        "hostSwapOutBytesDeltaDuringMeasurement": resource_counter_delta(
+            measured_cgroup, "hostSwapOutBytes"
+        ),
     }
 
 
@@ -2631,15 +2789,42 @@ def saturation_execution_policy_errors(
     cgroup = snapshot.get("cgroup", {})
     cgroup_status = cgroup.get("status") if isinstance(cgroup, dict) else None
     memory_limit = cgroup.get("memoryLimitBytes") if isinstance(cgroup, dict) else None
+    memory_events = cgroup.get("memoryEvents") if isinstance(cgroup, dict) else None
+    memory_guard_events = cgroup_memory_guard_event_total(memory_events)
+    cpu_stats = cgroup.get("cpuStats", {}) if isinstance(cgroup, dict) else {}
+    throttled_usec = (
+        cpu_stats.get("throttled_usec") if isinstance(cpu_stats, dict) else None
+    )
     if (
         cgroup_status != "readable"
         or not isinstance(memory_limit, int)
+        or isinstance(memory_limit, bool)
         or memory_limit <= 0
     ):
         errors.append(
             "run saturation inside a readable cgroup/container with a finite memory limit"
         )
-    elif isinstance(max_rss, int) and max_rss > 0:
+    if memory_guard_events is None:
+        errors.append(
+            "run saturation with readable cgroup memory OOM/limit-event counters"
+        )
+    if (
+        not isinstance(throttled_usec, int)
+        or isinstance(throttled_usec, bool)
+        or throttled_usec < 0
+    ):
+        errors.append(
+            "run saturation with a readable cgroup cpu.stat throttled_usec counter so the CPU-throttling abort threshold is enforceable"
+        )
+    if (
+        cgroup_status == "readable"
+        and isinstance(memory_limit, int)
+        and not isinstance(memory_limit, bool)
+        and memory_limit > 0
+        and isinstance(max_rss, int)
+        and not isinstance(max_rss, bool)
+        and max_rss > 0
+    ):
         host_limit = snapshot.get("hostMemoryTotalBytes")
         effective_limit = (
             min(memory_limit, host_limit)
@@ -2765,7 +2950,11 @@ def system_application_reserve_bytes(
 
 
 def planned_resource_budget(
-    config: dict[str, Any], trial_slot_count: int, snapshot: dict[str, Any]
+    config: dict[str, Any],
+    trial_slot_count: int,
+    snapshot: dict[str, Any],
+    *,
+    allow_calibrated_override: bool = True,
 ) -> dict[str, Any]:
     memory = config["resources"]
     runtime = config["runtime"]
@@ -2786,7 +2975,9 @@ def planned_resource_budget(
     calibrated_budget_name = resource_policy["trialSlotAdmission"][
         "calibratedMemoryBudgetEnvironmentVariable"
     ]
-    calibrated_budget_value = os.environ.get(calibrated_budget_name)
+    calibrated_budget_value = (
+        os.environ.get(calibrated_budget_name) if allow_calibrated_override else None
+    )
     calibrated_budget_mib = None
     if calibrated_budget_value is not None and re.fullmatch(
         r"[0-9]+", calibrated_budget_value
@@ -3214,6 +3405,8 @@ def ensure_campaign_config(
                     != assignment["configuration"]["maxIterationsPerMove"]
                     or uct_profile.get("maxSecondsPerMove")
                     != assignment["configuration"]["maxSecondsPerMove"]
+                    or uct_profile.get("maxSearchDepthPerMove")
+                    != assignment["configuration"].get("maxSearchDepthPerMove")
                 ):
                     raise ValidationError(
                         f"Workload {workload_id} UCT search metadata must match its agent limits."
@@ -3222,6 +3415,73 @@ def ensure_campaign_config(
             raise ValidationError(
                 f"Workload {workload_id} must not declare UCT metadata without a UCT agent."
             )
+
+        approved_uct_profiles = workload.get("approvedUctSearchProfiles", [])
+        if not isinstance(approved_uct_profiles, list):
+            raise ValidationError(
+                f"Workload {workload_id} approvedUctSearchProfiles must be an array."
+            )
+        if approved_uct_profiles and profile_pair != ("UCT", "UCT"):
+            raise ValidationError(
+                f"Workload {workload_id} may approve deeper search profiles only for UCT/UCT."
+            )
+        approved_profile_ids: set[str] = set()
+        for approved_profile in approved_uct_profiles:
+            if not isinstance(approved_profile, dict):
+                raise ValidationError(
+                    f"Workload {workload_id} approved UCT search profile entries must be objects."
+                )
+            approved_profile_id = approved_profile.get("profileId")
+            settings = approved_profile.get("settings")
+            if (
+                not isinstance(approved_profile_id, str)
+                or not re.fullmatch(
+                    r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}", approved_profile_id
+                )
+                or approved_profile_id in approved_profile_ids
+            ):
+                raise ValidationError(
+                    f"Workload {workload_id} approved UCT profile IDs must be unique safe identifiers."
+                )
+            approved_profile_ids.add(approved_profile_id)
+            if not isinstance(settings, dict) or set(settings) != {
+                "maxSecondsPerMove",
+                "maxIterationsPerMove",
+                "maxSearchDepthPerMove",
+            }:
+                raise ValidationError(
+                    f"Workload {workload_id} approved UCT profile {approved_profile_id} must declare exactly the three search-limit settings."
+                )
+            seconds = settings["maxSecondsPerMove"]
+            iterations = settings["maxIterationsPerMove"]
+            depth = settings["maxSearchDepthPerMove"]
+            baseline = workload["uctSearchConfiguration"]
+            if (
+                not isinstance(seconds, (int, float))
+                or isinstance(seconds, bool)
+                or not math.isfinite(float(seconds))
+                or seconds <= 0
+                or not isinstance(iterations, int)
+                or isinstance(iterations, bool)
+                or not 1 <= iterations <= (1 << 31) - 1
+                or (
+                    depth is not None
+                    and (
+                        not isinstance(depth, int)
+                        or isinstance(depth, bool)
+                        or not 1 <= depth <= (1 << 31) - 1
+                    )
+                )
+                or seconds < baseline["maxSecondsPerMove"]
+                or iterations < baseline["maxIterationsPerMove"]
+                or (
+                    seconds == baseline["maxSecondsPerMove"]
+                    and iterations == baseline["maxIterationsPerMove"]
+                )
+            ):
+                raise ValidationError(
+                    f"Workload {workload_id} approved UCT profile {approved_profile_id} must use finite positive limits within the Kotlin/Rust integer range and increase the catalogue search budget."
+                )
 
     if require_complete_workload_matrix:
         expected_games = {"Tic-Tac-Toe", "Connect Four"}
@@ -3267,6 +3527,72 @@ def ensure_campaign_config(
         raise ValidationError(
             "matrix.trialSlotCounts must include the one-slot baseline when it includes multi-slot points."
         )
+    if "saturation" in matrix["modes"] and require_complete_workload_matrix:
+        if matrix["repetitions"] < 5:
+            raise ValidationError(
+                "sustained saturation campaigns require at least five independent repetitions."
+            )
+        duration = matrix.get("saturationMeasurementDurationSeconds")
+        queued_trials = matrix.get("saturationQueuedTrialCount")
+        minimum_fraction = matrix.get("saturationMinimumDurationFraction")
+        if not isinstance(duration, int) or isinstance(duration, bool) or duration < 60:
+            raise ValidationError(
+                "matrix.saturationMeasurementDurationSeconds must be at least 60 seconds for steady-state measurement."
+            )
+        if (
+            not isinstance(queued_trials, int)
+            or isinstance(queued_trials, bool)
+            or queued_trials < 1_000
+        ):
+            raise ValidationError(
+                "matrix.saturationQueuedTrialCount must preload at least 1,000 queued Trials."
+            )
+        warmup_trials = matrix.get(
+            "saturationWarmupTrialCount", matrix.get("warmupTrialCount", 0)
+        )
+        if (
+            not isinstance(warmup_trials, int)
+            or isinstance(warmup_trials, bool)
+            or warmup_trials < 1
+        ):
+            raise ValidationError(
+                "matrix.saturationWarmupTrialCount must warm the runtime with at least one Trial."
+            )
+        if (
+            not isinstance(minimum_fraction, (int, float))
+            or isinstance(minimum_fraction, bool)
+            or not math.isfinite(float(minimum_fraction))
+            or not 0.5 <= float(minimum_fraction) <= 1.0
+        ):
+            raise ValidationError(
+                "matrix.saturationMinimumDurationFraction must be between 0.5 and 1.0."
+            )
+        certification = matrix.get("concurrencyCertification")
+        if not isinstance(certification, dict) or certification.get("status") not in {
+            "pending",
+            "passed",
+        }:
+            raise ValidationError(
+                "matrix.concurrencyCertification.status must be pending or passed."
+            )
+        candidate_maximum = certification.get("maximumConcurrentTrials")
+        if (
+            not isinstance(candidate_maximum, int)
+            or isinstance(candidate_maximum, bool)
+            or candidate_maximum < 1
+        ):
+            raise ValidationError(
+                "matrix.concurrencyCertification.maximumConcurrentTrials must be a positive integer."
+            )
+        if certification.get("status") == "passed" and (
+            not isinstance(certification.get("evidenceDescription"), str)
+            or not certification["evidenceDescription"].strip()
+            or not isinstance(certification.get("testedAt"), str)
+            or not certification["testedAt"].strip()
+        ):
+            raise ValidationError(
+                "passed concurrency certification requires evidenceDescription and testedAt."
+            )
     if runtime.get("profilingMode", "unprofiled") not in {
         "unprofiled",
         "jfr",
@@ -3311,6 +3637,234 @@ def ensure_campaign_config(
             raise ValidationError(
                 f"resources.{name} must be null or a positive integer."
             )
+
+
+def load_saturation_search_profile(
+    profile_path: Path, root: Path, workloads: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Load actual production UCT settings without inventing a generic deep-search budget."""
+    resolved_path = profile_path if profile_path.is_absolute() else root / profile_path
+    profile = load_json(resolved_path)
+    if not isinstance(profile, dict) or profile.get("schemaVersion") != 1:
+        raise ValidationError(
+            "UCT search profile must be a schemaVersion 1 JSON object."
+        )
+    profile_id = profile.get("profileId")
+    source_description = profile.get("sourceDescription")
+    settings_by_workload = profile.get("settingsByWorkload")
+    if not isinstance(profile_id, str) or not re.fullmatch(
+        r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}", profile_id
+    ):
+        raise ValidationError(
+            "UCT search profile profileId must be a safe 1-40 character identifier."
+        )
+    if not isinstance(source_description, str) or len(source_description.strip()) < 12:
+        raise ValidationError(
+            "UCT search profile sourceDescription must identify the actual production Simulation configuration source."
+        )
+    if not isinstance(settings_by_workload, dict):
+        raise ValidationError(
+            "UCT search profile settingsByWorkload must be an object."
+        )
+
+    saturation_workloads = {
+        workload["id"]: workload
+        for workload in workloads
+        if tuple(
+            assignment.get("registeredAgentName")
+            for assignment in sorted(
+                workload.get("assignments", []),
+                key=lambda assignment: assignment.get("numberOfPlayer", 0),
+            )
+        )
+        == ("UCT", "UCT")
+    }
+    if not saturation_workloads:
+        raise ValidationError(
+            "The selected workload set contains no UCT/UCT profiles for saturation."
+        )
+    missing = sorted(set(saturation_workloads) - set(settings_by_workload))
+    unknown = sorted(set(settings_by_workload) - set(saturation_workloads))
+    if missing or unknown:
+        details = []
+        if missing:
+            details.append(f"missing UCT/UCT workloads: {', '.join(missing)}")
+        if unknown:
+            details.append(f"unselected or non-UCT/UCT workloads: {', '.join(unknown)}")
+        raise ValidationError(
+            "UCT search profile workload coverage is invalid ("
+            + "; ".join(details)
+            + ")."
+        )
+
+    normalized_settings: dict[str, dict[str, Any]] = {}
+    for workload_id, workload in saturation_workloads.items():
+        settings = settings_by_workload[workload_id]
+        seconds = (
+            settings.get("maxSecondsPerMove") if isinstance(settings, dict) else None
+        )
+        iterations = (
+            settings.get("maxIterationsPerMove") if isinstance(settings, dict) else None
+        )
+        search_depth = (
+            settings.get("maxSearchDepthPerMove")
+            if isinstance(settings, dict)
+            else "missing"
+        )
+        if (
+            not isinstance(seconds, (int, float))
+            or isinstance(seconds, bool)
+            or not math.isfinite(float(seconds))
+            or seconds <= 0
+            or not isinstance(iterations, int)
+            or isinstance(iterations, bool)
+            or iterations <= 0
+            or (
+                search_depth != "missing"
+                and search_depth is not None
+                and (
+                    not isinstance(search_depth, int)
+                    or isinstance(search_depth, bool)
+                    or search_depth <= 0
+                )
+            )
+            or search_depth == "missing"
+        ):
+            raise ValidationError(
+                f"UCT search profile {workload_id} must declare positive maxSecondsPerMove/maxIterationsPerMove and maxSearchDepthPerMove as null or a positive integer."
+            )
+        baseline = workload.get("uctSearchConfiguration", {})
+        baseline_seconds = baseline.get("maxSecondsPerMove")
+        baseline_iterations = baseline.get("maxIterationsPerMove")
+        if (
+            not isinstance(baseline_seconds, (int, float))
+            or not isinstance(baseline_iterations, int)
+            or seconds < baseline_seconds
+            or iterations < baseline_iterations
+            or (seconds == baseline_seconds and iterations == baseline_iterations)
+        ):
+            raise ValidationError(
+                f"UCT search profile {workload_id} must be at least as deep as its catalogue baseline and increase either the time or iteration budget."
+            )
+        if iterations > (1 << 31) - 1 or (
+            search_depth is not None and search_depth > (1 << 31) - 1
+        ):
+            raise ValidationError(
+                f"UCT search profile {workload_id} integer settings must fit the runtime's signed 32-bit configuration fields."
+            )
+        approved_profiles = workload.get("approvedUctSearchProfiles", [])
+        explicitly_approved = any(
+            isinstance(approved, dict)
+            and approved.get("profileId") == profile_id
+            and isinstance(approved.get("settings"), dict)
+            and approved["settings"].get("maxSecondsPerMove") == float(seconds)
+            and approved["settings"].get("maxIterationsPerMove") == iterations
+            and approved["settings"].get("maxSearchDepthPerMove") == search_depth
+            for approved in approved_profiles
+        )
+        if not explicitly_approved:
+            raise ValidationError(
+                f"UCT search profile {profile_id!r} for {workload_id} is not explicitly registered with identical settings in workload-catalogue.json approvedUctSearchProfiles; review and package the same profile before benchmarking."
+            )
+        normalized_settings[workload_id] = {
+            "maxSecondsPerMove": float(seconds),
+            "maxIterationsPerMove": iterations,
+            "maxSearchDepthPerMove": search_depth,
+            "catalogueSearchConfiguration": {
+                key: value
+                for key, value in baseline.items()
+                if key
+                not in {
+                    "maxSecondsPerMove",
+                    "maxIterationsPerMove",
+                    "maxSearchDepthPerMove",
+                    "stopCondition",
+                }
+            },
+        }
+
+    return {
+        "profileId": profile_id,
+        "sourceDescription": source_description.strip(),
+        "sourceFileName": resolved_path.name,
+        "sourceSha256": sha256_file(resolved_path),
+        "settingsByWorkload": normalized_settings,
+    }
+
+
+def workload_for_point(
+    config: dict[str, Any], workload: dict[str, Any], point: dict[str, Any]
+) -> dict[str, Any]:
+    """Return the exact workload configuration used by a point, including deep UCT saturation overrides."""
+    if point.get("mode") != "saturation":
+        return workload
+    profile = config.get("saturationSearchProfile")
+    if not isinstance(profile, dict):
+        return workload
+    settings = profile.get("settingsByWorkload", {}).get(workload.get("id"))
+    if not isinstance(settings, dict):
+        return workload
+    adjusted = json.loads(json.dumps(workload))
+    for assignment in adjusted["assignments"]:
+        if assignment["registeredAgentName"] == "UCT":
+            assignment["configuration"]["maxSecondsPerMove"] = settings[
+                "maxSecondsPerMove"
+            ]
+            assignment["configuration"]["maxIterationsPerMove"] = settings[
+                "maxIterationsPerMove"
+            ]
+            assignment["configuration"]["maxSearchDepthPerMove"] = settings[
+                "maxSearchDepthPerMove"
+            ]
+    adjusted["uctSearchConfiguration"]["maxSecondsPerMove"] = settings[
+        "maxSecondsPerMove"
+    ]
+    adjusted["uctSearchConfiguration"]["maxIterationsPerMove"] = settings[
+        "maxIterationsPerMove"
+    ]
+    adjusted["uctSearchConfiguration"]["maxSearchDepthPerMove"] = settings[
+        "maxSearchDepthPerMove"
+    ]
+    depth_description = (
+        "no explicit maximum search depth"
+        if settings["maxSearchDepthPerMove"] is None
+        else f"maximum search depth {settings['maxSearchDepthPerMove']}"
+    )
+    adjusted["uctSearchConfiguration"]["stopCondition"] = (
+        "Each move stops after "
+        f"{settings['maxIterationsPerMove']} completed iterations or "
+        f"{settings['maxSecondsPerMove']:g} seconds, whichever comes first, with "
+        f"{depth_description}."
+    )
+    return adjusted
+
+
+def saturation_search_profile_errors(config: dict[str, Any]) -> list[str]:
+    if "saturation" not in config.get("matrix", {}).get("modes", []):
+        return []
+    profile = config.get("saturationSearchProfile")
+    if not isinstance(profile, dict):
+        return [
+            "saturation requires --uct-search-profile containing actual production UCT/UCT Simulation settings; the catalogue's short budgets are continuity controls, not deep-tree profiles"
+        ]
+    selected_uct_workloads = {
+        workload["id"]
+        for workload in config.get("workloads", [])
+        if tuple(
+            assignment.get("registeredAgentName")
+            for assignment in sorted(
+                workload.get("assignments", []),
+                key=lambda assignment: assignment.get("numberOfPlayer", 0),
+            )
+        )
+        == ("UCT", "UCT")
+    }
+    configured = profile.get("settingsByWorkload")
+    if not isinstance(configured, dict) or set(configured) != selected_uct_workloads:
+        return [
+            "the saturation UCT search profile must cover every selected UCT/UCT workload exactly"
+        ]
+    return []
 
 
 def load_and_resolve_config(
@@ -3458,6 +4012,19 @@ def load_and_resolve_config(
             raise ValidationError(
                 "The requested workload filter selected no executable workload."
             )
+    profile_value = getattr(overrides, "uct_search_profile", None)
+    if profile_value:
+        if "saturation" not in matrix["modes"]:
+            raise ValidationError(
+                "--uct-search-profile can only be used when saturation mode is selected."
+            )
+        resolved["saturationSearchProfile"] = load_saturation_search_profile(
+            Path(profile_value), root, resolved["workloads"]
+        )
+        if campaign_id_override is None:
+            suffix = resolved["saturationSearchProfile"]["profileId"]
+            base_id = resolved["campaign"]["id"]
+            resolved["campaign"]["id"] = f"{base_id[: 79 - len(suffix)]}-{suffix}"
     if overrides.output_dir:
         resolved["campaign"]["outputDirectory"] = str(
             (root / overrides.output_dir).resolve()
@@ -3583,11 +4150,45 @@ def expand_matrix(config: dict[str, Any]) -> list[dict[str, Any]]:
                 f"Workload {workload['id']} has unsupported concurrencyPolicy {concurrency_policy!r}."
             )
         for mode in matrix["modes"]:
-            for trial_slot_count in workload_slot_counts:
-                measured_count = int(
-                    matrix["fixedTrialCount"]
-                    if mode == "fixed-work"
-                    else matrix["trialsPerSlot"] * trial_slot_count
+            mode_slot_counts = workload_slot_counts
+            sustained_configuration = matrix.get("saturationMeasurementDurationSeconds")
+            if mode == "saturation" and sustained_configuration is not None:
+                assignments = workload.get("assignments", [])
+                agent_pair = tuple(
+                    assignment.get("registeredAgentName")
+                    for assignment in sorted(
+                        assignments,
+                        key=lambda assignment: assignment.get("numberOfPlayer", 0),
+                    )
+                    if isinstance(assignment, dict)
+                )
+                # Saturation is a production-capacity experiment. Random and mixed
+                # profiles remain fixed-work controls and never determine admission.
+                if agent_pair != ("UCT", "UCT"):
+                    continue
+                saturation_ceiling = saturation_maximum_concurrent_trials_for(
+                    workload, matrix
+                )
+                mode_slot_counts = [
+                    count
+                    for count in configured_slots
+                    if isinstance(saturation_ceiling, int)
+                    and count <= saturation_ceiling
+                ]
+                measured_count = int(matrix["saturationQueuedTrialCount"])
+                warmup_count = int(
+                    matrix.get(
+                        "saturationWarmupTrialCount", matrix.get("warmupTrialCount", 0)
+                    )
+                )
+            else:
+                measured_count = int(matrix["fixedTrialCount"])
+                warmup_count = int(matrix.get("warmupTrialCount", 0))
+            for trial_slot_count in mode_slot_counts:
+                point_measured_count = (
+                    measured_count
+                    if mode == "fixed-work" or sustained_configuration is not None
+                    else int(matrix["trialsPerSlot"] * trial_slot_count)
                 )
                 for repetition in range(1, int(matrix["repetitions"]) + 1):
                     points.append(
@@ -3597,8 +4198,14 @@ def expand_matrix(config: dict[str, Any]) -> list[dict[str, Any]]:
                             "runtimeProcessCount": 1,
                             "trialSlotCount": trial_slot_count,
                             "repetition": repetition,
-                            "measuredTrialCount": measured_count,
-                            "warmupTrialCount": int(matrix.get("warmupTrialCount", 0)),
+                            "measuredTrialCount": point_measured_count,
+                            "warmupTrialCount": warmup_count,
+                            "targetMeasurementDurationSeconds": (
+                                int(sustained_configuration)
+                                if mode == "saturation"
+                                and sustained_configuration is not None
+                                else None
+                            ),
                         }
                     )
     return points
@@ -3638,29 +4245,42 @@ def build_driver_configuration(
     java_version: str,
 ) -> dict[str, Any]:
     runtime = config["runtime"]
+    effective_workload = workload_for_point(config, workload, point)
+    profile_ceiling = (
+        saturation_maximum_concurrent_trials_for(workload, config["matrix"])
+        if point["mode"] == "saturation"
+        else maximum_concurrent_trials_for(workload, config["matrix"])
+    )
     return {
         "campaignId": config["campaign"]["id"],
         "runId": run_id,
         "runDirectory": str(run_directory.resolve()),
         "workload": {
             "id": workload["id"],
-            "maximumConcurrentTrials": maximum_concurrent_trials_for(
-                workload, config["matrix"]
-            ),
-            "sourcePath": workload["sourcePath"],
-            "sourceSha256": workload["sourceSha256"],
-            "maxTurnsPerPlayer": workload["maxTurnsPerPlayer"],
-            "maxPossibleMoves": workload["maxPossibleMoves"],
-            "gameRandomnessSeedability": workload["gameRandomnessSeedability"],
-            "optionSelections": workload.get("optionSelections", []),
-            "gameRandomnessDetails": workload["gameRandomnessDetails"],
-            "assignments": workload["assignments"],
+            "maximumConcurrentTrials": profile_ceiling,
+            "sourcePath": effective_workload["sourcePath"],
+            "sourceSha256": effective_workload["sourceSha256"],
+            "maxTurnsPerPlayer": effective_workload["maxTurnsPerPlayer"],
+            "maxPossibleMoves": effective_workload["maxPossibleMoves"],
+            "gameRandomnessSeedability": effective_workload[
+                "gameRandomnessSeedability"
+            ],
+            "optionSelections": effective_workload.get("optionSelections", []),
+            "gameRandomnessDetails": effective_workload["gameRandomnessDetails"],
+            "assignments": effective_workload["assignments"],
         },
         "countOfTrials": point["measuredTrialCount"],
         "warmupTrialCount": point["warmupTrialCount"],
         "trialSeeds": point["trialSeeds"],
         "warmupTrialSeeds": point["warmupTrialSeeds"],
         "mode": point["mode"],
+        "saturationDurationSeconds": point.get("targetMeasurementDurationSeconds"),
+        "saturationMinimumDurationFraction": config["matrix"].get(
+            "saturationMinimumDurationFraction", 0.98
+        ),
+        "measurementStopFile": str(
+            (run_directory / "measurement-stop.requested").resolve()
+        ),
         "repetition": point["repetition"],
         "runtimeProcessCount": 1,
         "trialSlotCount": point["trialSlotCount"],
@@ -3698,6 +4318,33 @@ def make_campaign_manifest(
             "newCampaign": "a newly created campaign generates a fresh random seed plan",
             "replay": "the stored game seed controls Ludii Context RNG only and does not guarantee deterministic agent decisions or replay",
         },
+        "saturationSearchProfile": config.get("saturationSearchProfile"),
+        "saturationPlan": (
+            {
+                "measurementDurationSeconds": config["matrix"].get(
+                    "saturationMeasurementDurationSeconds"
+                ),
+                "preloadedTrialCount": config["matrix"].get(
+                    "saturationQueuedTrialCount"
+                ),
+                "minimumDurationFraction": config["matrix"].get(
+                    "saturationMinimumDurationFraction"
+                ),
+                "candidateSlotCounts": config["matrix"].get("trialSlotCounts", []),
+                "eligibleSaturationSlotCounts": sorted(
+                    {
+                        point["trialSlotCount"]
+                        for point in points
+                        if point["mode"] == "saturation"
+                    }
+                ),
+                "concurrencyCertification": config["matrix"].get(
+                    "concurrencyCertification"
+                ),
+            }
+            if "saturation" in config["matrix"].get("modes", [])
+            else None
+        ),
         "points": [
             {
                 **point,
@@ -3834,7 +4481,14 @@ def run_campaign(
         try:
             budgets[trial_slot_count] = {
                 "status": "approved",
-                **planned_resource_budget(config, trial_slot_count, resource_snapshot),
+                **planned_resource_budget(
+                    config,
+                    trial_slot_count,
+                    resource_snapshot,
+                    allow_calibrated_override=(
+                        "saturation" not in config["matrix"].get("modes", [])
+                    ),
+                ),
             }
         except ValidationError as error:
             if not dry_run:
@@ -3944,6 +4598,7 @@ def run_campaign(
             print(f"  slots-{trial_slot_count}: REFUSED — {budget['reason']}")
     policy_errors = cpu_parallelism_policy_errors(config, resource_snapshot)
     policy_errors.extend(saturation_execution_policy_errors(config, resource_snapshot))
+    policy_errors.extend(saturation_search_profile_errors(config))
     policy_errors.extend(
         budget["reason"]
         for budget in budgets.values()
@@ -4027,22 +4682,7 @@ def run_campaign(
                 raise ValidationError(
                     f"Existing campaign references unknown workload {entry.get('workloadId')!r}."
                 )
-            fingerprint_point = {
-                **{
-                    field: entry[field]
-                    for field in (
-                        "workloadId",
-                        "mode",
-                        "runtimeProcessCount",
-                        "trialSlotCount",
-                        "repetition",
-                        "measuredTrialCount",
-                        "warmupTrialCount",
-                    )
-                },
-                "trialSeeds": entry["trialSeeds"],
-                "warmupTrialSeeds": entry["warmupTrialSeeds"],
-            }
+            fingerprint_point = campaign_point_for_fingerprint(entry)
             expected_fingerprint = run_fingerprint(
                 config,
                 point_workload,
@@ -4161,7 +4801,7 @@ def run_campaign(
         trial_slot_count = int(point["trialSlotCount"])
         fingerprint = run_fingerprint(
             config,
-            workload,
+            workload_for_point(config, workload, point),
             point,
             java_version,
             environment["runtime"]["ludiiJarSha256"],
@@ -4234,7 +4874,7 @@ def run_campaign(
                 canonical_json_bytes(workload.get("optionSelections", []))
             ),
             "agentConfigurationSha256": sha256_bytes(
-                canonical_json_bytes(workload["assignments"])
+                canonical_json_bytes(driver_config["workload"]["assignments"])
             ),
             "ludiiJarSha256": environment["runtime"]["ludiiJarSha256"],
             "artifactHashes": {},
@@ -4300,6 +4940,11 @@ def execute_one_run(
     config: dict[str, Any],
 ) -> dict[str, Any]:
     environment = os.environ.copy()
+    if "saturation" in config.get("matrix", {}).get("modes", []):
+        calibrated_budget_name = load_resource_policy()["trialSlotAdmission"][
+            "calibratedMemoryBudgetEnvironmentVariable"
+        ]
+        environment.pop(calibrated_budget_name, None)
     environment["VOLVELLE_BACKEND_DRIVER_CONFIG"] = str(
         (run_directory / "driver-config.json").resolve()
     )
@@ -4318,12 +4963,18 @@ def execute_one_run(
         "--nocapture",
     ]
     abort_file = Path(driver_config["abortFile"])
+    measurement_stop_file = Path(driver_config["measurementStopFile"])
+    saturation_duration_seconds = driver_config.get("saturationDurationSeconds")
     resource_config = config["resources"]
     sample_rows: list[dict[str, Any]] = []
     abort_reason = None
     forced_termination = False
-    baseline_oom = read_oom_events()
-    baseline_throttled = read_cpu_throttled_usec()
+    baseline_oom = None if point["mode"] == "saturation" else read_oom_events()
+    baseline_throttled = (
+        None if point["mode"] == "saturation" else read_cpu_throttled_usec()
+    )
+    saturation_abort_baseline_captured = point["mode"] != "saturation"
+    saturation_baseline_error = None
     start_nanoseconds = time.monotonic_ns()
     last_sample = time.monotonic()
     sample_id = 0
@@ -4352,7 +5003,18 @@ def execute_one_run(
             trace_monitor,
         )
         sample_rows.extend(rows)
-        abort_reason = evaluate_abort_thresholds(
+        if (
+            point["mode"] == "saturation"
+            and not saturation_abort_baseline_captured
+            and trace_monitor.measurement_started_monotonic is not None
+        ):
+            baseline_oom = read_oom_events()
+            baseline_throttled = read_cpu_throttled_usec()
+            saturation_abort_baseline_captured = True
+            saturation_baseline_error = saturation_abort_baseline_error(
+                baseline_oom, baseline_throttled
+            )
+        abort_reason = saturation_baseline_error or evaluate_abort_thresholds(
             metrics, resource_config, baseline_oom, baseline_throttled
         )
         abort_started: float | None = None
@@ -4371,8 +5033,42 @@ def execute_one_run(
                     )
                     sample_rows.extend(rows)
                     last_sample = now
-                    abort_reason = abort_reason or evaluate_abort_thresholds(
-                        metrics, resource_config, baseline_oom, baseline_throttled
+                    if (
+                        point["mode"] == "saturation"
+                        and not saturation_abort_baseline_captured
+                        and trace_monitor.measurement_started_monotonic is not None
+                    ):
+                        baseline_oom = read_oom_events()
+                        baseline_throttled = read_cpu_throttled_usec()
+                        saturation_abort_baseline_captured = True
+                        saturation_baseline_error = saturation_abort_baseline_error(
+                            baseline_oom, baseline_throttled
+                        )
+                    abort_reason = (
+                        abort_reason
+                        or saturation_baseline_error
+                        or evaluate_abort_thresholds(
+                            metrics,
+                            resource_config,
+                            baseline_oom,
+                            baseline_throttled,
+                        )
+                    )
+                if (
+                    point["mode"] == "saturation"
+                    and isinstance(saturation_duration_seconds, int)
+                    and trace_monitor.measurement_started_monotonic is not None
+                    and not measurement_stop_file.exists()
+                    and now - trace_monitor.measurement_started_monotonic
+                    >= saturation_duration_seconds
+                    and abort_reason is None
+                ):
+                    measurement_stop_file.write_text(
+                        "steady-state saturation measurement duration reached\n",
+                        encoding="utf-8",
+                    )
+                    print(
+                        "[planned saturation stop] steady-state measurement window reached; draining active Trials",
                     )
                 if (
                     time.monotonic_ns() - start_nanoseconds
@@ -4431,17 +5127,58 @@ def execute_one_run(
     driver_result = (
         load_json(driver_result_path) if driver_result_path.is_file() else None
     )
+    planned_saturation_stop = (
+        point["mode"] == "saturation"
+        and isinstance(driver_result, dict)
+        and driver_result.get("saturationDurationReached") is True
+        and abort_reason is None
+    )
+    saturation_elapsed_seconds = (
+        float(driver_result.get("measurementElapsedNanoseconds", 0)) / 1_000_000_000
+        if isinstance(driver_result, dict)
+        and isinstance(driver_result.get("measurementElapsedNanoseconds"), (int, float))
+        else 0.0
+    )
+    required_saturation_seconds = (
+        float(saturation_duration_seconds)
+        * float(config["matrix"].get("saturationMinimumDurationFraction", 0.98))
+        if isinstance(saturation_duration_seconds, (int, float))
+        else 0.0
+    )
+    completed_trials = (
+        driver_result.get("completedTrials", 0)
+        if isinstance(driver_result, dict)
+        else 0
+    )
+    requested_trials = (
+        driver_result.get("requestedTrials", point["measuredTrialCount"])
+        if isinstance(driver_result, dict)
+        else point["measuredTrialCount"]
+    )
     if abort_reason:
         status = "aborted"
     elif (
+        planned_saturation_stop
+        and process_exit_code == 0
+        and saturation_elapsed_seconds >= required_saturation_seconds
+        and isinstance(completed_trials, int)
+        and isinstance(requested_trials, int)
+        and 0 < completed_trials < requested_trials
+    ) or (
         process_exit_code == 0
         and isinstance(driver_result, dict)
         and driver_result.get("simulationStatus") == "Completed"
         and driver_result.get("completedTrials") == point["measuredTrialCount"]
+        and point["mode"] != "saturation"
     ):
         status = "completed"
     else:
         status = "failed"
+        if point["mode"] == "saturation" and abort_reason is None:
+            abort_reason = (
+                "Saturation point ended before the configured steady-state window "
+                "with a queued Trial backlog remaining."
+            )
     if forced_termination:
         status = "aborted"
         abort_reason = (
@@ -4461,14 +5198,23 @@ def execute_one_run(
 
 
 def read_oom_events() -> int | None:
-    events = read_cgroup_metrics().get("memoryEvents")
-    if not isinstance(events, dict):
-        return None
-    return sum(
-        value
-        for key, value in events.items()
-        if key in {"oom", "oom_kill", "oom_kill_disable"}
-    )
+    return cgroup_memory_guard_event_total(read_cgroup_metrics().get("memoryEvents"))
+
+
+def saturation_abort_baseline_error(
+    baseline_oom: int | None, baseline_throttled: int | None
+) -> str | None:
+    """Refuse saturation when either cumulative abort counter cannot be baselined."""
+    if baseline_oom is None:
+        return (
+            "Could not capture the cgroup memory OOM/limit-event baseline "
+            "at measurement start."
+        )
+    if baseline_throttled is None:
+        return (
+            "Could not capture the cgroup CPU throttling baseline at measurement start."
+        )
+    return None
 
 
 def evaluate_abort_thresholds(
@@ -4488,21 +5234,18 @@ def evaluate_abort_thresholds(
     available = metrics.get("effectiveAvailableMemoryBytes")
     if available is not None and available < minimum_available:
         return f"Effective available memory fell below the abort threshold ({available} B < {minimum_available} B)."
-    current_oom = sum(
-        value
-        for key, value in metrics.get("cgroupMemoryEvents", {}).items()
-        if key in {"oom", "oom_kill", "oom_kill_disable"}
-    )
+    current_oom = cgroup_memory_guard_event_total(metrics.get("cgroupMemoryEvents"))
+    if baseline_oom is not None and current_oom is None:
+        return "Cgroup memory OOM telemetry became unavailable during the run."
     if baseline_oom is not None and current_oom > baseline_oom:
-        return "The cgroup memory controller recorded a new OOM event."
+        return "The cgroup memory controller recorded a new OOM or memory-limit event."
     current_throttled = metrics.get("cgroupCpuThrottledUsec")
     max_throttled_delta = config.get("maxCpuThrottledUsecDelta")
-    if (
-        baseline_throttled is not None
-        and current_throttled is not None
-        and max_throttled_delta is not None
-    ) and current_throttled - baseline_throttled > int(max_throttled_delta):
-        return "Cgroup CPU throttling exceeded the configured cumulative threshold."
+    if baseline_throttled is not None and max_throttled_delta is not None:
+        if current_throttled is None:
+            return "Cgroup CPU throttling telemetry became unavailable during the run."
+        if current_throttled - baseline_throttled > int(max_throttled_delta):
+            return "Cgroup CPU throttling exceeded the configured cumulative threshold."
     return None
 
 
@@ -4933,6 +5676,7 @@ def validate_coordinator_trace(
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     active_trials: dict[str, dict[str, Any]] = {}
     measured_trial_ids = measured_trial_ids or set()
+    successful_trial_ids: set[str] = set()
     max_active = 0
     dispatch_timestamps: dict[str, int] = {}
     release_timestamps: dict[str, int] = {}
@@ -5062,15 +5806,32 @@ def validate_coordinator_trace(
             errors.append(
                 f"{path.name}: Trial {trial_id} coordinator lifecycle order is invalid: {positions}."
             )
+        response_events = [
+            event
+            for event in trial_events
+            if event.get("eventType") == "response_received"
+        ]
+        response_outcome = (
+            response_events[0].get("outcome") if response_events else None
+        )
+        if response_events and response_outcome not in {"completed", "truncated"}:
+            errors.append(
+                f"{path.name}: Trial {trial_id} returned a non-successful execution outcome {response_outcome!r}."
+            )
         persistence_events = [
             event
             for event in trial_events
             if event.get("eventType") == "persistence_completed"
         ]
-        if persistence_events and persistence_events[0].get("outcome") != "committed":
+        persistence_committed = bool(
+            persistence_events and persistence_events[0].get("outcome") == "committed"
+        )
+        if persistence_events and not persistence_committed:
             errors.append(
                 f"{path.name}: Trial {trial_id} did not commit its result before releasing the slot."
             )
+        if response_outcome in {"completed", "truncated"} and persistence_committed:
+            successful_trial_ids.add(trial_id)
 
     measurement_start = (
         measurement_start_timestamps[0]
@@ -5093,6 +5854,8 @@ def validate_coordinator_trace(
     active_trial_nanoseconds = 0
     maximum_measured_active = 0
     measurement_duration = None
+    completed_trial_ids_during_measurement: set[str] = set()
+    queue_wait_nanoseconds_by_trial: dict[str, int] = {}
     if measurement_start is not None and measurement_end is not None:
         measurement_duration = measurement_end - measurement_start
         if measurement_duration <= 0:
@@ -5104,11 +5867,22 @@ def validate_coordinator_trace(
             for trial_id in sorted(measured_trial_ids):
                 dispatch = dispatch_timestamps.get(trial_id)
                 release = release_timestamps.get(trial_id)
+                if dispatch is not None and dispatch <= measurement_end:
+                    # The measurement barrier is the queue-wait origin. Trials
+                    # already admitted at the barrier have zero measured wait.
+                    queue_wait_nanoseconds_by_trial[trial_id] = max(
+                        0, dispatch - measurement_start
+                    )
                 if dispatch is None or release is None:
                     errors.append(
                         f"{path.name}: measured Trial {trial_id} has no complete coordinator dispatch/release interval."
                     )
                     continue
+                if (
+                    measurement_start <= release <= measurement_end
+                    and trial_id in successful_trial_ids
+                ):
+                    completed_trial_ids_during_measurement.add(trial_id)
                 interval_start = max(dispatch, measurement_start)
                 interval_end = min(release, measurement_end)
                 if interval_end > interval_start:
@@ -5138,6 +5912,11 @@ def validate_coordinator_trace(
         "maximumMeasuredConcurrentTrials": maximum_measured_active,
         "meanMeasuredConcurrentTrials": mean_measured_active,
         "measurementDurationNanoseconds": measurement_duration,
+        "completedTrialsDuringMeasurement": len(completed_trial_ids_during_measurement),
+        "completedTrialIdsDuringMeasurement": sorted(
+            completed_trial_ids_during_measurement
+        ),
+        "queueWaitNanosecondsByTrial": queue_wait_nanoseconds_by_trial,
         "activeTrialNanosecondsDuringMeasurement": active_trial_nanoseconds,
         "eventTypes": dict(Counter(event.get("eventType") for event in events)),
         "runtimeInstanceId": next(iter(runtime_instance_ids), None),
@@ -5192,9 +5971,15 @@ def validate_trial_csv(
         rows = list(reader)
     ids = [row.get("trialId", "") for row in rows]
     seed_values = [row.get("gameSeed", "") for row in rows]
+    partial_execution = (
+        driver_result.get("abortRequested") is True
+        or driver_result.get("saturationDurationReached") is True
+    )
+    attempted_rows = [row for row in rows if row.get("attemptId")]
+    attempted_trial_ids = [row.get("trialId", "") for row in attempted_rows]
     runtime_instance_ids = {
         row.get("runtimeInstanceId", "")
-        for row in rows
+        for row in attempted_rows
         if row.get("runtimeInstanceId", "")
     }
     if len(ids) != len(set(ids)):
@@ -5224,8 +6009,13 @@ def validate_trial_csv(
         errors.append(
             f"{path.name}: agent assignments changed within one workload run."
         )
-    if any(not row.get("runtimeInstanceId") for row in rows):
-        errors.append(f"{path.name}: every Trial row must have runtimeInstanceId.")
+    if any(
+        not row.get("runtimeInstanceId") or not row.get("slotIndex")
+        for row in attempted_rows
+    ):
+        errors.append(
+            f"{path.name}: every attempted Trial must have runtimeInstanceId and slotIndex."
+        )
     if len(runtime_instance_ids) > 1:
         errors.append(
             f"{path.name}: a single run cannot contain more than one runtime generation."
@@ -5249,6 +6039,10 @@ def validate_trial_csv(
             f"{path.name}: driver result must explicitly declare runtimeProcessCount = 1."
         )
     for row in rows:
+        if not row.get("attemptId") and partial_execution:
+            # Duration-bounded saturation intentionally leaves queued Trials
+            # unattempted; they must still retain their persisted IDs and seeds.
+            continue
         try:
             slot_index = int(row.get("slotIndex", ""))
             configured_slot_count = run.get("trialSlotCount")
@@ -5338,10 +6132,7 @@ def validate_trial_csv(
         duration_text = row.get("runtimeExecutionDurationNanoseconds", "")
         if duration_text.isdigit() and int(duration_text) > 0:
             execution_durations_nanoseconds[row.get("trialId", "")] = int(duration_text)
-        elif (
-            row.get("status") in {"completed", "truncated"}
-            and driver_result.get("abortRequested") is False
-        ):
+        elif row.get("status") in {"completed", "truncated"} and not partial_execution:
             errors.append(
                 f"{path.name}: completed Trial {row.get('trialIndex')} has no positive runtime execution duration in nanoseconds."
             )
@@ -5448,30 +6239,53 @@ def validate_trial_csv(
                 errors.append(
                     f"{path.name}: Trial {row.get('trialIndex')} has missing or inconsistent {field}."
                 )
+    unsuccessful_attempts = [
+        row.get("trialIndex")
+        for row in attempted_rows
+        if row.get("status") not in {"completed", "truncated"}
+    ]
+    if run.get("mode") == "saturation" and unsuccessful_attempts:
+        errors.append(
+            f"{path.name}: saturation attempted Trials must all complete or truncate successfully; "
+            f"unsuccessful Trial indexes: {unsuccessful_attempts}."
+        )
     incomplete = [
         row.get("trialIndex")
         for row in rows
         if row.get("status") not in {"completed", "truncated"}
     ]
-    if driver_result.get("abortRequested") is False and incomplete:
+    if not partial_execution and incomplete:
         errors.append(
             f"{path.name}: successful run contains incomplete Trial statuses at indexes {incomplete}."
         )
     missing_attempts = [
         row.get("trialIndex") for row in rows if not row.get("attemptId")
     ]
-    if driver_result.get("abortRequested") is False and missing_attempts:
+    if not partial_execution and missing_attempts:
         errors.append(
             f"{path.name}: successful run has Trials without Attempt identity: {missing_attempts}."
         )
     return {
         "trialCount": len(rows),
         "trialIds": ids,
+        "attemptedTrialIds": attempted_trial_ids,
         "gameSeeds": seed_values,
         "statuses": dict(Counter(row.get("status") for row in rows)),
         "runtimeInstanceId": next(iter(runtime_instance_ids), None),
         "runtimeExecutionDurationsNanoseconds": execution_durations_nanoseconds,
     }
+
+
+def saturation_queue_has_unattempted_backlog(trial_report: dict[str, Any]) -> bool:
+    """Require at least one preloaded Trial that was never dispatched."""
+    trial_ids = trial_report.get("trialIds")
+    attempted_trial_ids = trial_report.get("attemptedTrialIds")
+    return (
+        isinstance(trial_ids, list)
+        and isinstance(attempted_trial_ids, list)
+        and bool(trial_ids)
+        and len(attempted_trial_ids) < len(trial_ids)
+    )
 
 
 def validate_run_artifacts(run_directory: Path, run: dict[str, Any]) -> dict[str, Any]:
@@ -5579,7 +6393,16 @@ def validate_run_artifacts(run_directory: Path, run: dict[str, Any]) -> dict[str
                 errors,
                 expected_seed_field="warmupTrialSeeds",
             )
-    measured_trial_ids = set(trial_report["trialIds"])
+    planned_saturation_stop = (
+        run.get("status") == "completed"
+        and run.get("mode") == "saturation"
+        and driver_result.get("saturationDurationReached") is True
+    )
+    measured_trial_ids = set(
+        trial_report["attemptedTrialIds"]
+        if planned_saturation_stop
+        else trial_report["trialIds"]
+    )
     runtime_traces = []
     coordinator_traces = []
     events_directory = run_directory / "events"
@@ -5711,6 +6534,15 @@ def validate_run_artifacts(run_directory: Path, run: dict[str, Any]) -> dict[str
             "activeTrialNanoseconds": coordinator_trace.get(
                 "activeTrialNanosecondsDuringMeasurement"
             ),
+            "completedTrialsDuringMeasurement": coordinator_trace.get(
+                "completedTrialsDuringMeasurement"
+            ),
+            "completedTrialIdsDuringMeasurement": coordinator_trace.get(
+                "completedTrialIdsDuringMeasurement", []
+            ),
+            "queueWaitNanosecondsByTrial": coordinator_trace.get(
+                "queueWaitNanosecondsByTrial", {}
+            ),
             "source": "coordinator-monotonic-event-intervals",
         }
     )
@@ -5741,11 +6573,54 @@ def validate_run_artifacts(run_directory: Path, run: dict[str, Any]) -> dict[str
     if run.get("status") == "completed":
         if not driver_result.get("simulationId"):
             errors.append("Completed run has no measured Simulation ID.")
-        if driver_result.get("simulationStatus") != "Completed":
-            errors.append("Completed run's measured Simulation was not Completed.")
+        expected_simulation_status = (
+            "Paused" if planned_saturation_stop else "Completed"
+        )
+        if driver_result.get("simulationStatus") != expected_simulation_status:
+            errors.append(
+                "Completed run's measured Simulation status was "
+                f"{driver_result.get('simulationStatus')!r}; expected {expected_simulation_status!r}."
+            )
         completed_trials = driver_result.get("completedTrials")
         requested_trials = driver_result.get("requestedTrials")
-        if (
+        if planned_saturation_stop:
+            target_duration = run.get("configuration", {}).get(
+                "saturationDurationSeconds"
+            )
+            minimum_fraction = run.get("configuration", {}).get(
+                "saturationMinimumDurationFraction", 0.98
+            )
+            elapsed_nanoseconds = driver_result.get("measurementElapsedNanoseconds")
+            if (
+                not isinstance(target_duration, (int, float))
+                or isinstance(target_duration, bool)
+                or target_duration <= 0
+                or not isinstance(minimum_fraction, (int, float))
+                or isinstance(minimum_fraction, bool)
+                or not 0.5 <= float(minimum_fraction) <= 1.0
+                or not isinstance(elapsed_nanoseconds, int)
+                or isinstance(elapsed_nanoseconds, bool)
+                or elapsed_nanoseconds
+                < target_duration * float(minimum_fraction) * 1_000_000_000
+                or not isinstance(completed_trials, int)
+                or isinstance(completed_trials, bool)
+                or not isinstance(requested_trials, int)
+                or isinstance(requested_trials, bool)
+                or not 0 < completed_trials < requested_trials
+                or not saturation_queue_has_unattempted_backlog(trial_report)
+                or int(
+                    coordinator_concurrency_metrics.get(
+                        "completedTrialsDuringMeasurement", 0
+                    )
+                    or 0
+                )
+                <= 0
+            ):
+                errors.append(
+                    "Duration-bounded saturation must meet its minimum steady-state window, "
+                    "complete at least one Trial within that window, and retain at least one never-dispatched Trial in the queued backlog."
+                )
+        elif (
             not isinstance(completed_trials, int)
             or isinstance(completed_trials, bool)
             or not isinstance(requested_trials, int)
@@ -6969,14 +7844,60 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
             trials = list(trial_reader)
 
         elapsed = float(driver["measurementElapsedNanoseconds"]) / 1_000_000_000
+        coordinator_paths = sorted(
+            (run_directory / "events").glob("coordinator-*.jsonl")
+        )
+        completed_during_measurement_ids: set[str] = set()
+        if len(coordinator_paths) == 1:
+            coordinator_events = read_jsonl(coordinator_paths[0])
+            measurement_starts = [
+                event.get("monotonicNanoseconds")
+                for event in coordinator_events
+                if event.get("eventType") == "measurement_started"
+                and isinstance(event.get("monotonicNanoseconds"), int)
+            ]
+            measurement_ends = [
+                event.get("monotonicNanoseconds")
+                for event in coordinator_events
+                if event.get("eventType") == "measurement_completed"
+                and isinstance(event.get("monotonicNanoseconds"), int)
+            ]
+            if len(measurement_starts) == 1 and len(measurement_ends) == 1:
+                committed_trial_ids = {
+                    str(event.get("trialId"))
+                    for event in coordinator_events
+                    if event.get("eventType") == "persistence_completed"
+                    and event.get("outcome") == "committed"
+                    and isinstance(event.get("trialId"), str)
+                }
+                successful_trial_ids = {
+                    str(response.get("trialId"))
+                    for response in coordinator_events
+                    if response.get("eventType") == "response_received"
+                    and response.get("outcome") in {"completed", "truncated"}
+                    and isinstance(response.get("trialId"), str)
+                    and response.get("trialId") in committed_trial_ids
+                }
+                completed_during_measurement_ids = {
+                    str(event["trialId"])
+                    for event in coordinator_events
+                    if event.get("eventType") == "slot_released"
+                    and isinstance(event.get("trialId"), str)
+                    and event.get("trialId") in successful_trial_ids
+                    and measurement_starts[0]
+                    <= event.get("monotonicNanoseconds", -1)
+                    <= measurement_ends[0]
+                }
         runtime_execution_durations_nanoseconds = [
             int(item["runtimeExecutionDurationNanoseconds"])
             for item in trials
+            if item.get("trialId") in completed_during_measurement_ids
             if item.get("runtimeExecutionDurationNanoseconds", "").isdigit()
         ]
         playback_durations_milliseconds = [
             int(item["playbackDurationMilliseconds"])
             for item in trials
+            if item.get("trialId") in completed_during_measurement_ids
             if item.get("playbackDurationMilliseconds", "").isdigit()
         ]
         resource_path = run_directory / "resources-50ms.csv"
@@ -7025,11 +7946,30 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
                     "activeTrialNanoseconds": coordinator_concurrency_report.get(
                         "activeTrialNanosecondsDuringMeasurement"
                     ),
+                    "completedTrialsDuringMeasurement": coordinator_concurrency_report.get(
+                        "completedTrialsDuringMeasurement"
+                    ),
+                    "completedTrialIdsDuringMeasurement": coordinator_concurrency_report.get(
+                        "completedTrialIdsDuringMeasurement", []
+                    ),
+                    "queueWaitNanosecondsByTrial": coordinator_concurrency_report.get(
+                        "queueWaitNanosecondsByTrial", {}
+                    ),
                     "source": "coordinator-monotonic-event-intervals",
                 }
             else:
                 coordinator_concurrency = {}
 
+        queue_wait_durations_nanoseconds = [
+            int(value)
+            for value in coordinator_concurrency.get(
+                "queueWaitNanosecondsByTrial", {}
+            ).values()
+            if isinstance(value, int) and not isinstance(value, bool) and value >= 0
+        ]
+        queue_wait_nanoseconds_by_trial = coordinator_concurrency.get(
+            "queueWaitNanosecondsByTrial", {}
+        )
         row = {
             "workloadId": point["workloadId"],
             "mode": point["mode"],
@@ -7038,9 +7978,18 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
             "repetition": point["repetition"],
             "measuredTrialCount": point["measuredTrialCount"],
             "measurementElapsedSeconds": elapsed,
-            "throughputTrialsPerSecond": point["measuredTrialCount"] / elapsed
-            if elapsed > 0
-            else None,
+            "targetMeasurementDurationSeconds": point.get(
+                "targetMeasurementDurationSeconds"
+            ),
+            "completedTrialCount": int(driver.get("completedTrials", 0)),
+            "completedTrialsDuringMeasurement": len(completed_during_measurement_ids),
+            "queuedTrialCount": sum(
+                1 for trial in trials if not trial.get("attemptId")
+            ),
+            "requestedTrialCount": len(trials),
+            "throughputTrialsPerSecond": (
+                len(completed_during_measurement_ids) / elapsed if elapsed > 0 else None
+            ),
             "endToEndElapsedSeconds": float(driver["elapsedNanoseconds"])
             / 1_000_000_000,
             **process_resources,
@@ -7080,6 +8029,15 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
             "runtimeExecutionDurationP99Nanoseconds": percentile(
                 runtime_execution_durations_nanoseconds, 0.99
             ),
+            "queueWaitDurationP50Nanoseconds": percentile(
+                queue_wait_durations_nanoseconds, 0.50
+            ),
+            "queueWaitDurationP95Nanoseconds": percentile(
+                queue_wait_durations_nanoseconds, 0.95
+            ),
+            "queueWaitDurationP99Nanoseconds": percentile(
+                queue_wait_durations_nanoseconds, 0.99
+            ),
             "playbackDurationP50Milliseconds": percentile(
                 playback_durations_milliseconds, 0.50
             ),
@@ -7102,11 +8060,16 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
                     "repetition": point["repetition"],
                     "trialIndex": int(trial["trialIndex"]),
                     "status": trial.get("status") or None,
+                    "completedWithinMeasurementWindow": trial.get("trialId")
+                    in completed_during_measurement_ids,
                     "agent1Name": trial.get("agent1Name") or None,
                     "agent2Name": trial.get("agent2Name") or None,
                     "runtimeExecutionDurationNanoseconds": int(runtime_duration)
                     if runtime_duration.isdigit()
                     else None,
+                    "queueWaitDurationNanoseconds": queue_wait_nanoseconds_by_trial.get(
+                        trial.get("trialId")
+                    ),
                     "playbackDurationMilliseconds": int(playback_duration)
                     if playback_duration.isdigit()
                     else None,
@@ -7174,6 +8137,22 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
                 ),
                 "measurementElapsedSeconds": repetition_statistics(
                     [item["measurementElapsedSeconds"] for item in samples]
+                ),
+                "targetMeasurementDurationSeconds": repetition_statistics(
+                    [
+                        item["targetMeasurementDurationSeconds"]
+                        for item in samples
+                        if item["targetMeasurementDurationSeconds"] is not None
+                    ]
+                ),
+                "completedTrialCount": repetition_statistics(
+                    [item["completedTrialCount"] for item in samples]
+                ),
+                "completedTrialsDuringMeasurement": repetition_statistics(
+                    [item["completedTrialsDuringMeasurement"] for item in samples]
+                ),
+                "queuedTrialCount": repetition_statistics(
+                    [item["queuedTrialCount"] for item in samples]
                 ),
                 "throughputTrialsPerSecond": repetition_statistics(
                     [
@@ -7283,6 +8262,44 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
                         if item["cgroupMemoryLimitBytesDuringMeasurement"] is not None
                     ]
                 ),
+                "cgroupCpuThrottledUsecDeltaDuringMeasurement": repetition_statistics(
+                    [
+                        item["cgroupCpuThrottledUsecDeltaDuringMeasurement"]
+                        for item in samples
+                        if item["cgroupCpuThrottledUsecDeltaDuringMeasurement"]
+                        is not None
+                    ]
+                ),
+                "cgroupMemoryGuardEventDeltaDuringMeasurement": repetition_statistics(
+                    [
+                        item["cgroupMemoryGuardEventDeltaDuringMeasurement"]
+                        for item in samples
+                        if item["cgroupMemoryGuardEventDeltaDuringMeasurement"]
+                        is not None
+                    ]
+                ),
+                "cgroupMemoryPressureAvg10PercentDuringMeasurement": repetition_statistics(
+                    [
+                        item["cgroupMemoryPressureAvg10PercentDuringMeasurement"]
+                        for item in samples
+                        if item["cgroupMemoryPressureAvg10PercentDuringMeasurement"]
+                        is not None
+                    ]
+                ),
+                "hostSwapInBytesDeltaDuringMeasurement": repetition_statistics(
+                    [
+                        item["hostSwapInBytesDeltaDuringMeasurement"]
+                        for item in samples
+                        if item["hostSwapInBytesDeltaDuringMeasurement"] is not None
+                    ]
+                ),
+                "hostSwapOutBytesDeltaDuringMeasurement": repetition_statistics(
+                    [
+                        item["hostSwapOutBytesDeltaDuringMeasurement"]
+                        for item in samples
+                        if item["hostSwapOutBytesDeltaDuringMeasurement"] is not None
+                    ]
+                ),
                 "peakHeapUsedBytes": repetition_statistics(
                     [
                         item["peakHeapUsedBytes"]
@@ -7372,6 +8389,32 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
                     [item["gc"]["totalPauseMilliseconds"] for item in samples]
                 ),
                 "profilingModes": sorted({item["profilingMode"] for item in samples}),
+                "queueWaitDurationNanoseconds": {
+                    "p50AcrossRepetitions": percentile(
+                        [
+                            item["queueWaitDurationP50Nanoseconds"]
+                            for item in samples
+                            if item["queueWaitDurationP50Nanoseconds"] is not None
+                        ],
+                        0.50,
+                    ),
+                    "p95AcrossRepetitions": percentile(
+                        [
+                            item["queueWaitDurationP95Nanoseconds"]
+                            for item in samples
+                            if item["queueWaitDurationP95Nanoseconds"] is not None
+                        ],
+                        0.50,
+                    ),
+                    "p99AcrossRepetitions": percentile(
+                        [
+                            item["queueWaitDurationP99Nanoseconds"]
+                            for item in samples
+                            if item["queueWaitDurationP99Nanoseconds"] is not None
+                        ],
+                        0.50,
+                    ),
+                },
                 "runtimeExecutionDurationNanoseconds": {
                     "p50AcrossRepetitions": percentile(
                         [
@@ -7464,6 +8507,32 @@ def analyze_campaign(campaign_directory: Path) -> dict[str, Any]:
         "perTrialDistributions": {
             "count": len(per_trial),
             "gameplay": summarize_gameplay_trials(per_trial),
+            "queueWaitDurationNanoseconds": {
+                "p50": percentile(
+                    [
+                        item["queueWaitDurationNanoseconds"]
+                        for item in per_trial
+                        if item["queueWaitDurationNanoseconds"] is not None
+                    ],
+                    0.50,
+                ),
+                "p95": percentile(
+                    [
+                        item["queueWaitDurationNanoseconds"]
+                        for item in per_trial
+                        if item["queueWaitDurationNanoseconds"] is not None
+                    ],
+                    0.95,
+                ),
+                "p99": percentile(
+                    [
+                        item["queueWaitDurationNanoseconds"]
+                        for item in per_trial
+                        if item["queueWaitDurationNanoseconds"] is not None
+                    ],
+                    0.99,
+                ),
+            },
             "runtimeExecutionDurationNanoseconds": {
                 "p50": percentile(
                     [
@@ -7534,6 +8603,10 @@ def write_summary_csv(path: Path, summary: dict[str, Any]) -> None:
         "runtimeProcessCount",
         "trialSlotCount",
         "repetitions",
+        "completedTrialCountMedian",
+        "completedTrialsDuringMeasurementMedian",
+        "queuedTrialCountMedian",
+        "targetMeasurementDurationSecondsMedian",
         "measurementMedianSeconds",
         "measurementMinSeconds",
         "measurementMaxSeconds",
@@ -7562,6 +8635,11 @@ def write_summary_csv(path: Path, summary: dict[str, Any]) -> None:
         "peakAggregateProcessTreeRssDuringMeasurementMedianBytes",
         "peakCgroupMemoryCurrentMedianBytesDuringMeasurement",
         "cgroupMemoryLimitMedianBytesDuringMeasurement",
+        "cgroupCpuThrottledUsecDeltaMedianDuringMeasurement",
+        "cgroupMemoryGuardEventDeltaMedianDuringMeasurement",
+        "cgroupMemoryPressureAvg10PercentMedianDuringMeasurement",
+        "hostSwapInBytesDeltaMedianDuringMeasurement",
+        "hostSwapOutBytesDeltaMedianDuringMeasurement",
         "peakHeapUsedMedianBytes",
         "peakHeapCommittedMedianBytes",
         "peakNonHeapUsedMedianBytes",
@@ -7571,6 +8649,9 @@ def write_summary_csv(path: Path, summary: dict[str, Any]) -> None:
         "runtimeExecutionP50Nanoseconds",
         "runtimeExecutionP95Nanoseconds",
         "runtimeExecutionP99Nanoseconds",
+        "queueWaitP50Nanoseconds",
+        "queueWaitP95Nanoseconds",
+        "queueWaitP99Nanoseconds",
         "playbackP50Milliseconds",
         "playbackP95Milliseconds",
         "playbackP99Milliseconds",
@@ -7589,6 +8670,7 @@ def write_summary_csv(path: Path, summary: dict[str, Any]) -> None:
             throughput = item["throughputTrialsPerSecond"]
             comparison = item["comparison"]
             execution = item["runtimeExecutionDurationNanoseconds"]
+            queue_wait = item["queueWaitDurationNanoseconds"]
             playback = item["playbackDurationMilliseconds"]
             writer.writerow(
                 {
@@ -7598,6 +8680,18 @@ def write_summary_csv(path: Path, summary: dict[str, Any]) -> None:
                     "runtimeProcessCount": item["runtimeProcessCount"],
                     "trialSlotCount": item["trialSlotCount"],
                     "repetitions": item["repetitions"],
+                    "completedTrialCountMedian": item.get(
+                        "completedTrialCount", {}
+                    ).get("median"),
+                    "completedTrialsDuringMeasurementMedian": item.get(
+                        "completedTrialsDuringMeasurement", {}
+                    ).get("median"),
+                    "queuedTrialCountMedian": item.get("queuedTrialCount", {}).get(
+                        "median"
+                    ),
+                    "targetMeasurementDurationSecondsMedian": item.get(
+                        "targetMeasurementDurationSeconds", {}
+                    ).get("median"),
                     "measurementMedianSeconds": elapsed["median"],
                     "measurementMinSeconds": elapsed["minimum"],
                     "measurementMaxSeconds": elapsed["maximum"],
@@ -7662,6 +8756,21 @@ def write_summary_csv(path: Path, summary: dict[str, Any]) -> None:
                     "cgroupMemoryLimitMedianBytesDuringMeasurement": item[
                         "cgroupMemoryLimitBytesDuringMeasurement"
                     ]["median"],
+                    "cgroupCpuThrottledUsecDeltaMedianDuringMeasurement": item[
+                        "cgroupCpuThrottledUsecDeltaDuringMeasurement"
+                    ]["median"],
+                    "cgroupMemoryGuardEventDeltaMedianDuringMeasurement": item[
+                        "cgroupMemoryGuardEventDeltaDuringMeasurement"
+                    ]["median"],
+                    "cgroupMemoryPressureAvg10PercentMedianDuringMeasurement": item[
+                        "cgroupMemoryPressureAvg10PercentDuringMeasurement"
+                    ]["median"],
+                    "hostSwapInBytesDeltaMedianDuringMeasurement": item[
+                        "hostSwapInBytesDeltaDuringMeasurement"
+                    ]["median"],
+                    "hostSwapOutBytesDeltaMedianDuringMeasurement": item[
+                        "hostSwapOutBytesDeltaDuringMeasurement"
+                    ]["median"],
                     "peakHeapUsedMedianBytes": item["peakHeapUsedBytes"]["median"],
                     "peakHeapCommittedMedianBytes": item["peakHeapCommittedBytes"][
                         "median"
@@ -7679,6 +8788,9 @@ def write_summary_csv(path: Path, summary: dict[str, Any]) -> None:
                     "runtimeExecutionP50Nanoseconds": execution["p50AcrossRepetitions"],
                     "runtimeExecutionP95Nanoseconds": execution["p95AcrossRepetitions"],
                     "runtimeExecutionP99Nanoseconds": execution["p99AcrossRepetitions"],
+                    "queueWaitP50Nanoseconds": queue_wait["p50AcrossRepetitions"],
+                    "queueWaitP95Nanoseconds": queue_wait["p95AcrossRepetitions"],
+                    "queueWaitP99Nanoseconds": queue_wait["p99AcrossRepetitions"],
                     "playbackP50Milliseconds": playback["p50AcrossRepetitions"],
                     "playbackP95Milliseconds": playback["p95AcrossRepetitions"],
                     "playbackP99Milliseconds": playback["p99AcrossRepetitions"],
@@ -7723,14 +8835,72 @@ def write_architecture_decision_report(
             "Production multi-slot defaults remain disabled until correctness, resource, and repeatability gates pass."
         ),
         "",
-        "## Repetition summaries",
+        "## Sustained UCT/UCT campaign plan",
         "",
-        "| Workload | Mode | Runtime processes | Trial slots | Repetitions | Median throughput (Trials/s) | Median elapsed (s) | Coordinator mean/max active Trials | Runtime peak RSS during measurement (GiB) | Build-tool peak RSS before measurement (GiB) | Other-process peak RSS during measurement (GiB) | Full process-tree peak RSS (all phases, GiB) | Peak cgroup memory (GiB) | Peak heap (GiB) | GC time (ms) | Peak threads | Complete/incomplete RSS samples | Complete/incomplete CPU samples | Runtime execution p50/p95/p99 (ms) |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
+    saturation_plan = manifest.get("saturationPlan")
+    if isinstance(saturation_plan, dict):
+        certification = saturation_plan.get("concurrencyCertification", {})
+        lines.extend(
+            [
+                f"- Target measurement duration: {saturation_plan.get('measurementDurationSeconds')} seconds.",
+                f"- Preloaded measured Trial backlog: {saturation_plan.get('preloadedTrialCount')}.",
+                f"- Minimum accepted duration fraction: {saturation_plan.get('minimumDurationFraction')}.",
+                f"- Candidate slot ladder: {', '.join(str(value) for value in saturation_plan.get('candidateSlotCounts', []))}.",
+                f"- Eligible saturation slots in this campaign: {', '.join(str(value) for value in saturation_plan.get('eligibleSaturationSlotCounts', []))}.",
+                f"- 12/16 concurrency certification status: `{certification.get('status', 'not recorded')}`.",
+            ]
+        )
+    else:
+        lines.append("No saturation plan was recorded for this campaign.")
+    lines.extend(["", "## Sustained UCT/UCT search profile", ""])
+    saturation_profile = manifest.get("saturationSearchProfile")
+    if isinstance(saturation_profile, dict):
+        lines.extend(
+            [
+                f"- Profile ID: `{saturation_profile.get('profileId', 'unknown')}`.",
+                f"- Source description: {saturation_profile.get('sourceDescription', 'not recorded')}.",
+                f"- Source file: `{saturation_profile.get('sourceFileName', 'unknown')}`.",
+                f"- Source SHA-256: `{saturation_profile.get('sourceSha256', 'unknown')}`.",
+                "- Per-workload production search budgets:",
+            ]
+        )
+        for workload_id, settings in sorted(
+            saturation_profile.get("settingsByWorkload", {}).items()
+        ):
+            strategy = settings.get("catalogueSearchConfiguration", {})
+            lines.append(
+                f"  - `{workload_id}`: {settings.get('maxIterationsPerMove')} iterations or "
+                f"{settings.get('maxSecondsPerMove')} seconds per move, whichever comes first; "
+                f"maximum search depth: {settings.get('maxSearchDepthPerMove')}; "
+                f"MCTS={strategy.get('implementationClass')}, internal threads={strategy.get('numThreads')}, "
+                f"selection={strategy.get('selection')}, exploration={strategy.get('explorationConstant')}, "
+                f"playout={strategy.get('playout')} (max {strategy.get('maximumRandomPlayoutMoves')} moves), "
+                f"backpropagation={strategy.get('backpropagation')}, move selection={strategy.get('moveSelection')}, "
+                f"tree reuse={strategy.get('treeReuse')}."
+            )
+    else:
+        lines.append("No sustained UCT/UCT production search profile was recorded.")
+    lines.extend(
+        [
+            "",
+            "Saturation throughput counts only Trials whose coordinator slot-release event falls inside the exact measurement interval. Trials that finish during the subsequent graceful drain are included in Completed Trials, but excluded from measured throughput and measured-window latency percentiles. Remaining queued Trials were never dispatched.",
+            "",
+            "## Repetition summaries",
+            "",
+            "| Workload | Mode | Runtime processes | Trial slots | Repetitions | Completed Trials | Completed in measurement | Remaining queued Trials | Target duration (s) | Median throughput (Trials/s) | Median elapsed (s) | Coordinator mean/max active Trials | Runtime peak RSS during measurement (GiB) | Build-tool peak RSS before measurement (GiB) | Other-process peak RSS during measurement (GiB) | Full process-tree peak RSS (all phases, GiB) | Peak cgroup memory (GiB) | Cgroup memory PSI avg10 (%) | Cgroup OOM/limit-event delta | Host swap-in / swap-out (MiB) | CPU throttled delta (s) | Peak heap (GiB) | GC time (ms) | Peak threads | Complete/incomplete RSS samples | Complete/incomplete CPU samples | Queue wait p50/p95/p99 (ms) | Runtime execution p50/p95/p99 (ms) |",
+            "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+    )
     for item in summary["pointSummaries"]:
         throughput = item["throughputTrialsPerSecond"].get("median")
         elapsed = item["measurementElapsedSeconds"].get("median")
+        target_duration = item.get("targetMeasurementDurationSeconds", {}).get("median")
+        completed_total = item.get("completedTrialCount", {}).get("median")
+        completed_measured = item.get("completedTrialsDuringMeasurement", {}).get(
+            "median"
+        )
+        queued_remaining = item.get("queuedTrialCount", {}).get("median")
         runtime_rss = item["peakSimulationRuntimeRssBytesDuringMeasurement"].get(
             "median"
         )
@@ -7739,6 +8909,19 @@ def write_architecture_decision_report(
         tree_rss = item["peakAggregateProcessTreeRssBytes"].get("median")
         cgroup_rss = item["peakCgroupMemoryCurrentBytesDuringMeasurement"].get("median")
         heap = item["peakHeapUsedBytes"].get("median")
+        cgroup_memory_pressure = item[
+            "cgroupMemoryPressureAvg10PercentDuringMeasurement"
+        ].get("median")
+        cgroup_oom_delta = item["cgroupMemoryGuardEventDeltaDuringMeasurement"].get(
+            "median"
+        )
+        host_swap_in_delta = item["hostSwapInBytesDeltaDuringMeasurement"].get("median")
+        host_swap_out_delta = item["hostSwapOutBytesDeltaDuringMeasurement"].get(
+            "median"
+        )
+        cgroup_throttled_delta = item[
+            "cgroupCpuThrottledUsecDeltaDuringMeasurement"
+        ].get("median")
         gc_time = item["totalGarbageCollectionTimeMilliseconds"].get("median")
         threads = item["peakLiveThreadCount"].get("median")
         coordinator_mean = item["meanCoordinatorActiveTrialCountDuringMeasurement"].get(
@@ -7755,6 +8938,15 @@ def write_architecture_decision_report(
         incomplete_cpu_samples = item["incompleteProcessTreeCpuSampleCount"].get(
             "median"
         )
+        queue_wait = item["queueWaitDurationNanoseconds"]
+        queue_wait_percentiles = " / ".join(
+            format_value(queue_wait[key], 1_000_000, 3)
+            for key in (
+                "p50AcrossRepetitions",
+                "p95AcrossRepetitions",
+                "p99AcrossRepetitions",
+            )
+        )
         execution = item["runtimeExecutionDurationNanoseconds"]
         execution_percentiles = " / ".join(
             format_value(execution[key], 1_000_000, 3)
@@ -7769,15 +8961,19 @@ def write_architecture_decision_report(
         )
         lines.append(
             f"| {item['workloadId']} | {item['mode']} | {item['runtimeProcessCount']} | {item['trialSlotCount']} | {item['repetitions']} | "
-            f"{format_value(throughput)} | {format_value(elapsed)} | {coordinator_occupancy} | "
+            f"{format_value(completed_total, digits=0)} | {format_value(completed_measured, digits=0)} | {format_value(queued_remaining, digits=0)} | "
+            f"{format_value(target_duration)} | {format_value(throughput)} | {format_value(elapsed)} | {coordinator_occupancy} | "
             f"{format_value(runtime_rss, 1024**3)} | {format_value(build_rss, 1024**3)} | "
             f"{format_value(other_rss, 1024**3)} | {format_value(tree_rss, 1024**3)} | "
             f"{format_value(cgroup_rss, 1024**3)} | "
+            f"{format_value(cgroup_memory_pressure)} | {format_value(cgroup_oom_delta, digits=0)} | "
+            f"{format_value(host_swap_in_delta, 1024**2)} / {format_value(host_swap_out_delta, 1024**2)} | "
+            f"{format_value(cgroup_throttled_delta, 1_000_000)} | "
             f"{format_value(heap, 1024**3)} | "
             f"{format_value(gc_time)} | {format_value(threads)} | "
             f"{format_value(complete_rss_samples, digits=0)}/{format_value(incomplete_rss_samples, digits=0)} | "
             f"{format_value(complete_cpu_samples, digits=0)}/{format_value(incomplete_cpu_samples, digits=0)} | "
-            f"{execution_percentiles} |"
+            f"{queue_wait_percentiles} | {execution_percentiles} |"
         )
 
     lines.extend(
@@ -7860,6 +9056,39 @@ def write_architecture_decision_report(
     else:
         lines.append(
             "| No saturation scaling comparisons in this campaign | — | — | — | — | — | — |"
+        )
+
+    saturation_memory_points = [
+        item for item in summary["pointSummaries"] if item["mode"] == "saturation"
+    ]
+    lines.extend(
+        [
+            "",
+            "## Sustained UCT/UCT memory curve",
+            "",
+            "Peak RSS, heap and cgroup memory are reported per slot count. These are workload observations; they are not a universal per-slot memory constant. The fixed-work memory calibration remains the approved method for deriving an admission budget.",
+            "",
+            "| Workload | Trial slots | Runtime peak RSS (GiB) | Peak heap used (GiB) | Peak cgroup current (GiB) | Cgroup OOM/limit-event delta | CPU throttled delta (s) | Remaining queued Trials |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+    )
+    if saturation_memory_points:
+        for item in sorted(
+            saturation_memory_points,
+            key=lambda point: (point["workloadId"], point["trialSlotCount"]),
+        ):
+            lines.append(
+                f"| {item['workloadId']} | {item['trialSlotCount']} | "
+                f"{format_value(item['peakSimulationRuntimeRssBytesDuringMeasurement'].get('median'), 1024**3)} | "
+                f"{format_value(item['peakHeapUsedBytes'].get('median'), 1024**3)} | "
+                f"{format_value(item['peakCgroupMemoryCurrentBytesDuringMeasurement'].get('median'), 1024**3)} | "
+                f"{format_value(item['cgroupMemoryGuardEventDeltaDuringMeasurement'].get('median'), digits=0)} | "
+                f"{format_value(item['cgroupCpuThrottledUsecDeltaDuringMeasurement'].get('median'), 1_000_000)} | "
+                f"{format_value(item.get('queuedTrialCount', {}).get('median'), digits=0)} |"
+            )
+    else:
+        lines.append(
+            "| No sustained UCT/UCT memory-curve points were analyzed | — | — | — | — | — |"
         )
 
     workload_coverage = summary["workloadCoverage"]
@@ -7978,6 +9207,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="comma-separated Trial-slot counts selected from the configured slot ladder",
     )
     run.add_argument("--modes")
+    run.add_argument(
+        "--uct-search-profile",
+        help=(
+            "JSON file containing actual production UCT/UCT Simulation search settings; "
+            "required for sustained saturation campaigns"
+        ),
+    )
     run.add_argument("--repetitions", type=int)
     run.add_argument("--trials", type=int)
     run.add_argument("--heap", help="override heap size, e.g. 1536MiB")

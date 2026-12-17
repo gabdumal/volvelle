@@ -65,6 +65,62 @@ class IntegrationTestOfLudiiWorkloadMatrix :
             preparedProfile.matchesForCertification(request) shouldBe true
         }
 
+        test("only catalogue-approved deep UCT/UCT settings retain same-JVM concurrency") {
+            val profile =
+                ProfilesOfLudiiWorkloads.all.first {
+                    it.gameName == "Connect Four" && it.agentNamesByPlayer == listOf("UCT", "UCT")
+                }
+            val canonical = requestForWorkloadProfile(profile, "deep-uct-allowlist", 2026121601L)
+            val deepRequest =
+                canonical.copy(
+                    assignments =
+                        canonical.assignments.map { assignment ->
+                            assignment.copy(
+                                configuration =
+                                    assignment.configuration.copy(
+                                        maxSecondsPerMove = 8.0,
+                                        maxIterationsPerMove = 256,
+                                        maxSearchDepthPerMove = null,
+                                    ),
+                            )
+                        },
+                )
+            profile.matches(deepRequest) shouldBe false
+            profile
+                .copy(
+                    approvedUctSearchProfiles =
+                        listOf(
+                            ApprovedUctSearchProfileOfLudiiWorkload(
+                                profileId = "approved-deep-uct-test",
+                                maxSecondsPerMove = 8.0,
+                                maxIterationsPerMove = 256,
+                                maxSearchDepthPerMove = null,
+                            ),
+                        ),
+                ).matches(deepRequest) shouldBe true
+            profile
+                .copy(
+                    approvedUctSearchProfiles =
+                        listOf(
+                            ApprovedUctSearchProfileOfLudiiWorkload(
+                                profileId = "approved-deep-uct-test",
+                                maxSecondsPerMove = 8.0,
+                                maxIterationsPerMove = 256,
+                                maxSearchDepthPerMove = null,
+                            ),
+                        ),
+                ).matches(
+                    deepRequest.copy(
+                        assignments =
+                            deepRequest.assignments.map { assignment ->
+                                assignment.copy(
+                                    configuration = assignment.configuration.copy(maxIterationsPerMove = 257),
+                                )
+                            },
+                    ),
+                ) shouldBe false
+        }
+
         test("executes every workload profile through the production Trial executor") {
             ProfilesOfLudiiWorkloads.all.forEachIndexed { index, profile ->
                 val outcome =

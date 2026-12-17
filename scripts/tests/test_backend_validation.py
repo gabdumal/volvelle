@@ -48,7 +48,13 @@ def coordinator_event(sequence: int, event_type: str) -> dict[str, object]:
         "trialIndex": 1,
         "eventType": event_type,
         "phase": None,
-        "outcome": "committed" if event_type == "persistence_completed" else None,
+        "outcome": (
+            "committed"
+            if event_type == "persistence_completed"
+            else "completed"
+            if event_type == "response_received"
+            else None
+        ),
         "simulationId": "simulation-1",
         "attemptId": "attempt-1",
         "runtimeInstanceId": "41",
@@ -70,6 +76,21 @@ def coordinator_measurement_event(sequence: int, event_type: str) -> dict[str, o
 
 
 class TestBackendValidationStatistics(unittest.TestCase):
+    def test_saturation_requires_a_trial_that_was_never_dispatched(self) -> None:
+        self.assertTrue(
+            validation.saturation_queue_has_unattempted_backlog(
+                {"trialIds": ["trial-1", "trial-2"], "attemptedTrialIds": ["trial-1"]}
+            )
+        )
+        self.assertFalse(
+            validation.saturation_queue_has_unattempted_backlog(
+                {
+                    "trialIds": ["trial-1", "trial-2"],
+                    "attemptedTrialIds": ["trial-1", "trial-2"],
+                }
+            )
+        )
+
     def test_trial_seeds_are_fresh_signed_64_bit_values_and_unique_within_a_simulation(
         self,
     ) -> None:
@@ -1145,6 +1166,7 @@ class TestBackendValidationStatistics(unittest.TestCase):
                 "otherProcessCpuTimeNanoseconds": "0",
                 "cgroupMemoryCurrentBytes": "2100",
                 "cgroupMemoryLimitBytes": "5000",
+                "cgroupCpuThrottledUsec": "100",
             },
             {
                 "sampleId": "2",
@@ -1163,6 +1185,11 @@ class TestBackendValidationStatistics(unittest.TestCase):
                 "otherProcessCpuTimeNanoseconds": "0",
                 "cgroupMemoryCurrentBytes": "1200",
                 "cgroupMemoryLimitBytes": "5000",
+                "cgroupMemoryGuardEvents": "2",
+                "cgroupMemoryPressureAvg10Percent": "0.5",
+                "hostSwapInBytes": "1000",
+                "hostSwapOutBytes": "2000",
+                "cgroupCpuThrottledUsec": "250",
             },
             {
                 "sampleId": "3",
@@ -1181,6 +1208,11 @@ class TestBackendValidationStatistics(unittest.TestCase):
                 "otherProcessCpuTimeNanoseconds": "0",
                 "cgroupMemoryCurrentBytes": "2600",
                 "cgroupMemoryLimitBytes": "5000",
+                "cgroupMemoryGuardEvents": "2",
+                "cgroupMemoryPressureAvg10Percent": "1.5",
+                "hostSwapInBytes": "1500",
+                "hostSwapOutBytes": "3500",
+                "cgroupCpuThrottledUsec": "400",
             },
         ]
 
@@ -1195,6 +1227,23 @@ class TestBackendValidationStatistics(unittest.TestCase):
         self.assertEqual(summary["incompleteProcessTreeRssSampleCount"], 1)
         self.assertEqual(summary["incompleteProcessTreeCpuSampleCount"], 1)
         self.assertEqual(summary["peakCgroupMemoryCurrentBytesDuringMeasurement"], 2600)
+        self.assertEqual(summary["cgroupCpuThrottledUsecDeltaDuringMeasurement"], 150)
+        self.assertEqual(summary["cgroupMemoryGuardEventDeltaDuringMeasurement"], 0)
+        self.assertEqual(
+            summary["cgroupMemoryPressureAvg10PercentDuringMeasurement"], 1.0
+        )
+        self.assertEqual(summary["hostSwapInBytesDeltaDuringMeasurement"], 500)
+        self.assertEqual(summary["hostSwapOutBytesDeltaDuringMeasurement"], 1500)
+
+    def test_vmstat_swap_counters_are_reported_as_host_byte_deltas(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            vmstat = Path(directory) / "vmstat"
+            vmstat.write_text("pswpin 12\npswpout 34\npgfault 999\n", encoding="utf-8")
+            with mock.patch.object(validation.os, "sysconf", return_value=4096):
+                self.assertEqual(
+                    validation.read_vmstat_swap_counters(vmstat),
+                    {"swapInBytes": 49_152, "swapOutBytes": 139_264},
+                )
 
     def test_process_cpu_cores_use_nanosecond_elapsed_time(self) -> None:
         rows = [
@@ -1333,6 +1382,34 @@ class TestBackendValidationStatistics(unittest.TestCase):
         self.assertEqual(budget["perAdditionalTrialSlotBytes"], 128 * 1024 * 1024)
         self.assertEqual(
             budget["perAdditionalTrialSlotBudgetSource"], "campaign_calibration"
+        )
+
+    @mock.patch.dict(validation.os.environ, {"VOLVELLE_TRIAL_SLOT_MEMORY_MIB": "214"})
+    def test_saturation_memory_budget_ignores_unrelated_fixed_work_calibration(
+        self,
+    ) -> None:
+        config = {
+            "runtime": {"heapBytes": 1024},
+            "resources": {
+                "nativeOverheadPerJvmBytes": 512,
+                "applicationReserveBytes": 256,
+                "minimumAvailableMemoryBytes": 128,
+                "requireKnownEffectiveMemoryLimit": True,
+            },
+        }
+        snapshot = {
+            "effectiveMemoryLimitBytes": 16 * 1024**3,
+            "effectiveMemoryAvailableBytes": 8 * 1024**3,
+        }
+        budget = validation.planned_resource_budget(
+            config, 4, snapshot, allow_calibrated_override=False
+        )
+        self.assertEqual(
+            budget["perAdditionalTrialSlotBudgetSource"],
+            "conservative_runtime_envelope",
+        )
+        self.assertEqual(
+            budget["perAdditionalTrialSlotBytes"], budget["plannedRuntimeMemoryBytes"]
         )
 
     def test_unknown_available_memory_uses_the_shared_conservative_fallback(
@@ -1531,12 +1608,16 @@ class TestBackendValidationStatistics(unittest.TestCase):
             config, {"cgroup": {"status": "not-mounted", "memoryLimitBytes": None}}
         )
 
-        self.assertEqual(len(errors), 3)
+        self.assertEqual(len(errors), 5)
         self.assertTrue(any("--max-aggregate-rss" in error for error in errors))
         self.assertTrue(
             any("--max-cpu-throttled-usec-delta" in error for error in errors)
         )
         self.assertTrue(any("finite memory limit" in error for error in errors))
+        self.assertTrue(
+            any("memory OOM/limit-event counters" in error for error in errors)
+        )
+        self.assertTrue(any("cpu.stat throttled_usec" in error for error in errors))
 
     def test_saturation_execution_policy_accepts_safe_finite_cgroup_budget(
         self,
@@ -1552,7 +1633,14 @@ class TestBackendValidationStatistics(unittest.TestCase):
 
         errors = validation.saturation_execution_policy_errors(
             config,
-            {"cgroup": {"status": "readable", "memoryLimitBytes": 6 * 1024**3}},
+            {
+                "cgroup": {
+                    "status": "readable",
+                    "memoryLimitBytes": 6 * 1024**3,
+                    "memoryEvents": {"oom": 0, "oom_kill": 0},
+                    "cpuStats": {"throttled_usec": 10},
+                }
+            },
         )
 
         self.assertEqual(errors, [])
@@ -1571,12 +1659,67 @@ class TestBackendValidationStatistics(unittest.TestCase):
 
         errors = validation.saturation_execution_policy_errors(
             config,
-            {"cgroup": {"status": "readable", "memoryLimitBytes": 6 * 1024**3}},
+            {
+                "cgroup": {
+                    "status": "readable",
+                    "memoryLimitBytes": 6 * 1024**3,
+                    "cpuStats": {"throttled_usec": 10},
+                }
+            },
         )
 
         self.assertTrue(
             any("exceeds the finite cgroup memory limit" in error for error in errors)
         )
+
+    def test_saturation_abort_baselines_must_be_readable(self) -> None:
+        self.assertIsNone(validation.saturation_abort_baseline_error(0, 0))
+        self.assertIn(
+            "memory OOM/limit-event baseline",
+            validation.saturation_abort_baseline_error(None, 0) or "",
+        )
+        self.assertIn(
+            "CPU throttling baseline",
+            validation.saturation_abort_baseline_error(0, None) or "",
+        )
+
+    def test_memory_guard_event_total_includes_cgroup_v2_max_and_v1_failcnt(
+        self,
+    ) -> None:
+        self.assertEqual(
+            validation.cgroup_memory_guard_event_total(
+                {"high": 12, "max": 3, "oom": 1, "oom_kill": 2}
+            ),
+            6,
+        )
+        self.assertEqual(
+            validation.cgroup_memory_guard_event_total({"failcnt": 4}),
+            4,
+        )
+        self.assertIsNone(validation.cgroup_memory_guard_event_total({"high": 12}))
+
+    def test_saturation_execution_requires_readable_cpu_throttling_counter(
+        self,
+    ) -> None:
+        config = {
+            "matrix": {"modes": ["saturation"]},
+            "resources": {
+                "maxAggregateRssBytes": 4 * 1024**3,
+                "maxCpuThrottledUsecDelta": 5_000_000,
+                "applicationReserveBytes": 1024**3,
+            },
+        }
+        errors = validation.saturation_execution_policy_errors(
+            config,
+            {
+                "cgroup": {
+                    "status": "readable",
+                    "memoryLimitBytes": 6 * 1024**3,
+                    "cpuStats": {},
+                }
+            },
+        )
+        self.assertTrue(any("cpu.stat throttled_usec" in error for error in errors))
 
     def test_fixed_work_does_not_require_saturation_abort_policy(self) -> None:
         config = {
@@ -1626,6 +1769,39 @@ class TestBackendValidationStatistics(unittest.TestCase):
         )
 
         self.assertIn("Complete aggregate campaign process-tree RSS", reason or "")
+
+    def test_cpu_throttling_delta_aborts_and_missing_telemetry_fails_closed(
+        self,
+    ) -> None:
+        config = {
+            "maxCpuThrottledUsecDelta": 100,
+            "minimumAvailableMemoryBytes": 0,
+        }
+        exceeded = validation.evaluate_abort_thresholds(
+            {
+                "processTreeRssSampleComplete": False,
+                "effectiveAvailableMemoryBytes": None,
+                "cgroupMemoryEvents": {},
+                "cgroupCpuThrottledUsec": 250,
+            },
+            config,
+            baseline_oom=None,
+            baseline_throttled=100,
+        )
+        self.assertIn("CPU throttling exceeded", exceeded or "")
+
+        missing = validation.evaluate_abort_thresholds(
+            {
+                "processTreeRssSampleComplete": False,
+                "effectiveAvailableMemoryBytes": None,
+                "cgroupMemoryEvents": {},
+                "cgroupCpuThrottledUsec": None,
+            },
+            config,
+            baseline_oom=None,
+            baseline_throttled=100,
+        )
+        self.assertIn("telemetry became unavailable", missing or "")
 
     def test_saturation_slot_count_comparison_reports_throughput_scaling_efficiency(
         self,
@@ -1681,6 +1857,10 @@ class TestBackendValidationStatistics(unittest.TestCase):
             "runtimeProcessCount": 1,
             "trialSlotCount": 2,
             "repetitions": 5,
+            "targetMeasurementDurationSeconds": statistic(180.0),
+            "completedTrialCount": statistic(120),
+            "completedTrialsDuringMeasurement": statistic(110),
+            "queuedTrialCount": statistic(988),
             "measurementElapsedSeconds": statistic(10.0),
             "throughputTrialsPerSecond": statistic(100.0),
             "endToEndElapsedSeconds": statistic(12.0),
@@ -1701,6 +1881,11 @@ class TestBackendValidationStatistics(unittest.TestCase):
             "peakAggregateProcessTreeRssBytesDuringMeasurement": statistic(1800),
             "peakCgroupMemoryCurrentBytesDuringMeasurement": statistic(2500),
             "cgroupMemoryLimitBytesDuringMeasurement": statistic(8000),
+            "cgroupCpuThrottledUsecDeltaDuringMeasurement": statistic(123456),
+            "cgroupMemoryGuardEventDeltaDuringMeasurement": statistic(0),
+            "cgroupMemoryPressureAvg10PercentDuringMeasurement": statistic(1.25),
+            "hostSwapInBytesDeltaDuringMeasurement": statistic(1048576),
+            "hostSwapOutBytesDeltaDuringMeasurement": statistic(2097152),
             "peakHeapUsedBytes": statistic(300),
             "peakHeapCommittedBytes": statistic(600),
             "peakNonHeapUsedBytes": statistic(100),
@@ -1713,6 +1898,11 @@ class TestBackendValidationStatistics(unittest.TestCase):
                 "p50AcrossRepetitions": 1_000_000,
                 "p95AcrossRepetitions": 2_000_000,
                 "p99AcrossRepetitions": 3_000_000,
+            },
+            "queueWaitDurationNanoseconds": {
+                "p50AcrossRepetitions": 100_000,
+                "p95AcrossRepetitions": 200_000,
+                "p99AcrossRepetitions": 300_000,
             },
             "playbackDurationMilliseconds": {
                 "p50AcrossRepetitions": 1,
@@ -1754,7 +1944,43 @@ class TestBackendValidationStatistics(unittest.TestCase):
             report_path = root / "architecture-decision.md"
             validation.write_summary_csv(csv_path, summary)
             validation.write_architecture_decision_report(
-                report_path, summary, {"runtime": {"profilingMode": "unprofiled"}}
+                report_path,
+                summary,
+                {
+                    "runtime": {"profilingMode": "unprofiled"},
+                    "saturationPlan": {
+                        "measurementDurationSeconds": 180,
+                        "preloadedTrialCount": 8192,
+                        "minimumDurationFraction": 0.98,
+                        "candidateSlotCounts": [1, 2, 4, 8, 12, 16],
+                        "eligibleSaturationSlotCounts": [1, 2, 4, 8],
+                        "concurrencyCertification": {"status": "pending"},
+                    },
+                    "saturationSearchProfile": {
+                        "profileId": "production-uct",
+                        "sourceDescription": "Exported from approved production settings.",
+                        "sourceFileName": "production-uct.json",
+                        "sourceSha256": "a" * 64,
+                        "settingsByWorkload": {
+                            "connect-four-1d-uct-uct": {
+                                "maxIterationsPerMove": 256,
+                                "maxSecondsPerMove": 8.0,
+                                "maxSearchDepthPerMove": None,
+                                "catalogueSearchConfiguration": {
+                                    "implementationClass": "search.mcts.MCTS",
+                                    "numThreads": 1,
+                                    "selection": "UCB1",
+                                    "explorationConstant": 1.414,
+                                    "playout": "RandomPlayout",
+                                    "maximumRandomPlayoutMoves": 200,
+                                    "backpropagation": "MonteCarloBackprop",
+                                    "moveSelection": "RobustChild",
+                                    "treeReuse": True,
+                                },
+                            }
+                        },
+                    },
+                },
             )
             with csv_path.open("r", encoding="utf-8", newline="") as stream:
                 csv_rows = list(__import__("csv").DictReader(stream))
@@ -1765,7 +1991,31 @@ class TestBackendValidationStatistics(unittest.TestCase):
         self.assertEqual(csv_rows[0]["schemaVersion"], "1")
         self.assertEqual(csv_rows[0]["runtimeProcessCount"], "1")
         self.assertEqual(csv_rows[0]["saturationScalingEfficiencyMedian"], "0.9")
+        self.assertEqual(csv_rows[0]["completedTrialCountMedian"], "120")
+        self.assertEqual(csv_rows[0]["completedTrialsDuringMeasurementMedian"], "110")
+        self.assertEqual(csv_rows[0]["queuedTrialCountMedian"], "988")
+        self.assertEqual(csv_rows[0]["targetMeasurementDurationSecondsMedian"], "180.0")
+        self.assertEqual(csv_rows[0]["queueWaitP50Nanoseconds"], "100000")
+        self.assertEqual(
+            csv_rows[0]["cgroupMemoryGuardEventDeltaMedianDuringMeasurement"], "0"
+        )
+        self.assertEqual(
+            csv_rows[0]["cgroupMemoryPressureAvg10PercentMedianDuringMeasurement"],
+            "1.25",
+        )
+        self.assertEqual(
+            csv_rows[0]["hostSwapInBytesDeltaMedianDuringMeasurement"], "1048576"
+        )
+        self.assertEqual(
+            csv_rows[0]["hostSwapOutBytesDeltaMedianDuringMeasurement"], "2097152"
+        )
+        self.assertIn("Host swap-in / swap-out (MiB)", report)
+        self.assertIn("Queue wait p50/p95/p99 (ms)", report)
+        self.assertIn("Cgroup memory PSI avg10 (%)", report)
         self.assertIn("schemaVersion: 1", report)
+        self.assertIn("production-uct", report)
+        self.assertIn("Eligible saturation slots in this campaign: 1, 2, 4, 8", report)
+        self.assertIn("Sustained UCT/UCT memory curve", report)
         self.assertIn("Runtime processes", report)
         self.assertIn("exactly one runtime process", report)
         self.assertEqual(
@@ -2183,6 +2433,10 @@ class TestCampaignExtension(unittest.TestCase):
         config, _ = validation.load_and_resolve_config(
             self.config_path, self.repository_root, args
         )
+        # Keep this extension test focused on the reviewed eight-slot append.
+        # The canonical ladder also contains 12/16 candidates, gated on explicit
+        # Milestone C certification evidence.
+        config["matrix"]["trialSlotCounts"] = [1, 2, 4, 8]
         self.assertEqual(args.extension_slot_counts, [8])
         return config
 
@@ -2692,9 +2946,9 @@ class TestCampaignOutputSafety(unittest.TestCase):
             for second in ("random", "uct")
         }
         self.assertEqual(set(workloads), expected_ids)
-        self.assertEqual(config["matrix"]["trialSlotCounts"], [1, 2, 4, 8])
+        self.assertEqual(config["matrix"]["trialSlotCounts"], [1, 2, 4, 8, 12, 16])
         points = validation.expand_matrix(config)
-        self.assertEqual(len(points), 320)
+        self.assertEqual(len(points), 200)
         slot_counts_by_workload = {
             workload_id: {
                 point["trialSlotCount"]
@@ -2705,6 +2959,23 @@ class TestCampaignOutputSafety(unittest.TestCase):
         }
         for slot_counts in slot_counts_by_workload.values():
             self.assertEqual(slot_counts, {1, 2, 4, 8})
+        saturation_points = [point for point in points if point["mode"] == "saturation"]
+        self.assertEqual(
+            {point["workloadId"] for point in saturation_points},
+            {"tic-tac-toe-uct-uct", "connect-four-1d-uct-uct"},
+        )
+        self.assertEqual(len(saturation_points), 40)
+        self.assertEqual(
+            {point["targetMeasurementDurationSeconds"] for point in saturation_points},
+            {180},
+        )
+        self.assertEqual(
+            {point["measuredTrialCount"] for point in saturation_points}, {8192}
+        )
+        self.assertTrue(
+            all(point["trialSlotCount"] <= 8 for point in saturation_points),
+            "12/16 saturation points require recorded Milestone C certification evidence",
+        )
 
         fixtures = {
             "tic-tac-toe": (
@@ -3006,6 +3277,235 @@ class TestCampaignOutputSafety(unittest.TestCase):
             "concurrencyPolicy must be exclusive or bounded-concurrent",
         ):
             validation.ensure_campaign_config(config)
+
+
+class TestSustainedSaturationCampaign(unittest.TestCase):
+    def test_manifest_fingerprint_projection_retains_measurement_duration(self) -> None:
+        point = {
+            "workloadId": "connect-four-1d-uct-uct",
+            "mode": "saturation",
+            "runtimeProcessCount": 1,
+            "trialSlotCount": 8,
+            "repetition": 2,
+            "measuredTrialCount": 8192,
+            "warmupTrialCount": 5,
+            "targetMeasurementDurationSeconds": 180,
+            "trialSeeds": [11, 12],
+            "warmupTrialSeeds": [21, 22],
+        }
+
+        self.assertEqual(validation.campaign_point_for_fingerprint(point), point)
+
+    def setUp(self) -> None:
+        self.catalogue = json.loads(
+            (
+                SCRIPT_DIRECTORY / "backend-validation" / "workload-catalogue.json"
+            ).read_text(encoding="utf-8")
+        )
+        self.workload = next(
+            item
+            for item in self.catalogue["workloads"]
+            if item["id"] == "connect-four-1d-uct-uct"
+        )
+
+    def test_saturation_points_are_long_running_and_preloaded(self) -> None:
+        matrix = json.loads(json.dumps(self.catalogue["matrix"]))
+        matrix["modes"] = ["saturation"]
+        config = {
+            "matrix": matrix,
+            "workloads": [json.loads(json.dumps(self.workload))],
+        }
+        points = validation.expand_matrix(config)
+        self.assertEqual({point["trialSlotCount"] for point in points}, {1, 2, 4, 8})
+        self.assertEqual(len(points), 20)
+        self.assertTrue(all(point["measuredTrialCount"] == 8192 for point in points))
+        self.assertTrue(all(point["warmupTrialCount"] == 5 for point in points))
+        self.assertTrue(
+            all(point["targetMeasurementDurationSeconds"] == 180 for point in points)
+        )
+
+    def test_saturation_campaign_requires_jvm_warmup_trials(self) -> None:
+        config = json.loads(json.dumps(self.catalogue))
+        config["matrix"].pop("saturationWarmupTrialCount")
+        config["matrix"]["warmupTrialCount"] = 0
+        with self.assertRaisesRegex(
+            validation.ValidationError, "saturationWarmupTrialCount"
+        ):
+            validation.ensure_campaign_config(config)
+
+    def test_12_and_16_saturation_points_require_recorded_milestone_c_evidence(
+        self,
+    ) -> None:
+        matrix = json.loads(json.dumps(self.catalogue["matrix"]))
+        self.assertEqual(
+            validation.saturation_maximum_concurrent_trials_for(self.workload, matrix),
+            8,
+        )
+        unapproved_implicit_ceiling = json.loads(json.dumps(self.workload))
+        unapproved_implicit_ceiling.pop("maximumConcurrentTrials")
+        self.assertIsNone(
+            validation.saturation_maximum_concurrent_trials_for(
+                unapproved_implicit_ceiling, matrix
+            )
+        )
+        matrix["concurrencyCertification"].update(
+            {
+                "status": "passed",
+                "evidenceDescription": "Kotlin and Rust 12/16 Trial correctness suites passed.",
+                "testedAt": "2026-12-16T20:00:00-03:00",
+            }
+        )
+        self.assertEqual(
+            validation.saturation_maximum_concurrent_trials_for(self.workload, matrix),
+            8,
+        )
+        promoted_workload = json.loads(json.dumps(self.workload))
+        promoted_workload["maximumConcurrentTrials"] = 16
+        self.assertEqual(
+            validation.saturation_maximum_concurrent_trials_for(
+                promoted_workload, matrix
+            ),
+            16,
+        )
+        points = validation.expand_matrix(
+            {"matrix": matrix, "workloads": [promoted_workload]}
+        )
+        self.assertEqual(
+            {point["trialSlotCount"] for point in points},
+            {1, 2, 4, 8, 12, 16},
+        )
+
+    def test_profile_loader_requires_real_production_budget_and_fingerprints_it(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "production-uct.json"
+            profile = {
+                "schemaVersion": 1,
+                "profileId": "production-deep-uct",
+                "sourceDescription": "Exported from approved production Simulation settings.",
+                "settingsByWorkload": {
+                    self.workload["id"]: {
+                        "maxSecondsPerMove": 8.0,
+                        "maxIterationsPerMove": 256,
+                        "maxSearchDepthPerMove": None,
+                    }
+                },
+            }
+            validation.atomic_write_json(path, profile)
+            with self.assertRaisesRegex(
+                validation.ValidationError, "not explicitly registered"
+            ):
+                validation.load_saturation_search_profile(
+                    path, Path(temporary), [self.workload]
+                )
+            approved_workload = json.loads(json.dumps(self.workload))
+            approved_workload["approvedUctSearchProfiles"] = [
+                {
+                    "profileId": "production-deep-uct",
+                    "settings": profile["settingsByWorkload"][self.workload["id"]],
+                }
+            ]
+            loaded = validation.load_saturation_search_profile(
+                path, Path(temporary), [approved_workload]
+            )
+            self.assertEqual(loaded["profileId"], "production-deep-uct")
+            self.assertEqual(
+                loaded["settingsByWorkload"][self.workload["id"]],
+                {
+                    "maxSecondsPerMove": 8.0,
+                    "maxIterationsPerMove": 256,
+                    "maxSearchDepthPerMove": None,
+                    "catalogueSearchConfiguration": {
+                        "implementationClass": "search.mcts.MCTS",
+                        "numThreads": 1,
+                        "selection": "UCB1",
+                        "explorationConstant": 1.4142135623730951,
+                        "playout": "RandomPlayout",
+                        "maximumRandomPlayoutMoves": 200,
+                        "backpropagation": "MonteCarloBackprop",
+                        "moveSelection": "RobustChild",
+                        "treeReuse": True,
+                    },
+                },
+            )
+            self.assertEqual(loaded["sourceSha256"], validation.sha256_file(path))
+
+    def test_catalogue_approved_uct_search_limits_fit_runtime_integer_fields(
+        self,
+    ) -> None:
+        config = json.loads(json.dumps(self.catalogue))
+        workload = next(
+            item
+            for item in config["workloads"]
+            if item["id"] == "connect-four-1d-uct-uct"
+        )
+        workload["approvedUctSearchProfiles"] = [
+            {
+                "profileId": "overflowing-uct",
+                "settings": {
+                    "maxSecondsPerMove": 10.0,
+                    "maxIterationsPerMove": (1 << 31),
+                    "maxSearchDepthPerMove": None,
+                },
+            }
+        ]
+        with self.assertRaisesRegex(validation.ValidationError, "integer range"):
+            validation.ensure_campaign_config(config)
+
+    def test_profile_overrides_only_saturation_workload_and_updates_search_fingerprint(
+        self,
+    ) -> None:
+        config = {
+            "saturationSearchProfile": {
+                "profileId": "production-deep-uct",
+                "settingsByWorkload": {
+                    self.workload["id"]: {
+                        "maxSecondsPerMove": 8.0,
+                        "maxIterationsPerMove": 256,
+                        "maxSearchDepthPerMove": None,
+                    }
+                },
+            }
+        }
+        saturation_point = {"mode": "saturation"}
+        fixed_point = {"mode": "fixed-work"}
+        adjusted = validation.workload_for_point(
+            config, self.workload, saturation_point
+        )
+        unchanged = validation.workload_for_point(config, self.workload, fixed_point)
+        for assignment in adjusted["assignments"]:
+            if assignment["registeredAgentName"] == "UCT":
+                self.assertEqual(assignment["configuration"]["maxSecondsPerMove"], 8.0)
+                self.assertEqual(
+                    assignment["configuration"]["maxIterationsPerMove"], 256
+                )
+        self.assertIn(
+            "256 completed iterations or 8 seconds",
+            adjusted["uctSearchConfiguration"]["stopCondition"],
+        )
+        self.assertIsNone(adjusted["uctSearchConfiguration"]["maxSearchDepthPerMove"])
+        self.assertEqual(
+            unchanged["uctSearchConfiguration"]["maxIterationsPerMove"],
+            self.workload["uctSearchConfiguration"]["maxIterationsPerMove"],
+        )
+
+    def test_saturation_preflight_requires_an_explicit_search_profile(self) -> None:
+        config = {"matrix": {"modes": ["saturation"]}, "workloads": []}
+        self.assertTrue(validation.saturation_search_profile_errors(config))
+        config["saturationSearchProfile"] = {
+            "settingsByWorkload": {"selected-uct-uct": {}}
+        }
+        config["workloads"] = [
+            {
+                "id": "selected-uct-uct",
+                "assignments": [
+                    {"numberOfPlayer": 1, "registeredAgentName": "UCT"},
+                    {"numberOfPlayer": 2, "registeredAgentName": "UCT"},
+                ],
+            }
+        ]
+        self.assertEqual(validation.saturation_search_profile_errors(config), [])
 
 
 class TestCommandRunWorkloadApproval(unittest.TestCase):
@@ -3378,9 +3878,41 @@ class TestBackendValidationTrace(unittest.TestCase):
                 "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8"
             )
             errors: list[str] = []
-            report = validation.validate_coordinator_trace(path, errors)
+            report = validation.validate_coordinator_trace(
+                path, errors, global_slots=1, measured_trial_ids={"trial-1"}
+            )
         self.assertEqual(errors, [])
         self.assertEqual(report["trialCount"], 1)
+        self.assertEqual(report["completedTrialsDuringMeasurement"], 1)
+
+    def test_coordinator_trace_does_not_count_failed_trials_as_saturation_throughput(
+        self,
+    ) -> None:
+        events = [
+            coordinator_measurement_event(1, "measurement_started"),
+            coordinator_event(2, "request_dispatched"),
+            {**coordinator_event(3, "response_received"), "outcome": "failed"},
+            coordinator_event(4, "persistence_started"),
+            coordinator_event(5, "persistence_completed"),
+            coordinator_event(6, "slot_released"),
+            coordinator_measurement_event(7, "measurement_completed"),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "coordinator-7.jsonl"
+            path.write_text(
+                "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8"
+            )
+            errors: list[str] = []
+            report = validation.validate_coordinator_trace(
+                path, errors, global_slots=1, measured_trial_ids={"trial-1"}
+            )
+        self.assertEqual(report["completedTrialsDuringMeasurement"], 0)
+        self.assertEqual(report["completedTrialIdsDuringMeasurement"], [])
+        self.assertTrue(
+            any(
+                "non-successful execution outcome 'failed'" in error for error in errors
+            )
+        )
 
     def test_coordinator_trace_rejects_multiple_runtime_generations(self) -> None:
         events = [coordinator_measurement_event(1, "measurement_started")]
@@ -4260,6 +4792,7 @@ class TestTraceSampling(unittest.TestCase):
         self.assertAlmostEqual(report["meanMeasuredConcurrentTrials"], 0.3)
         self.assertEqual(report["measurementDurationNanoseconds"], 100)
         self.assertEqual(report["activeTrialNanosecondsDuringMeasurement"], 30)
+        self.assertEqual(report["queueWaitNanosecondsByTrial"], {"trial-1": 10})
 
     def test_coordinator_concurrency_clips_trial_leases_to_measurement_window(
         self,
@@ -4297,6 +4830,8 @@ class TestTraceSampling(unittest.TestCase):
         self.assertEqual(report["activeTrialNanosecondsDuringMeasurement"], 100)
         self.assertEqual(report["maximumMeasuredConcurrentTrials"], 1)
         self.assertEqual(report["meanMeasuredConcurrentTrials"], 1.0)
+        self.assertEqual(report["completedTrialsDuringMeasurement"], 0)
+        self.assertEqual(report["queueWaitNanosecondsByTrial"], {"trial-1": 0})
 
 
 if __name__ == "__main__":
