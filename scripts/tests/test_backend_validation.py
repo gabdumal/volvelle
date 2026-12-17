@@ -238,14 +238,55 @@ class TestBackendValidationStatistics(unittest.TestCase):
         )
         self.assertEqual(configuration["schemaVersion"], 1)
 
-    def test_resource_policy_is_shared_and_defines_uncalibrated_and_calibrated_caps(
+    def test_resource_policy_is_shared_and_defines_the_canonical_capacity_model(
         self,
     ) -> None:
         policy = validation.load_resource_policy()
         admission = policy["trialSlotAdmission"]
+        capacity_model = policy["capacityModel"]
         calibration = policy["memoryCalibration"]
-        self.assertEqual(admission["maximumUncalibratedSlotCapacity"], 4)
-        self.assertEqual(admission["maximumCalibratedSlotCapacity"], 8)
+        self.assertEqual(admission["unknownMemoryLimitFallbackCapacity"], 1)
+        self.assertEqual(
+            admission["calibratedMemoryBudgetEnvironmentVariable"],
+            "VOLVELLE_TRIAL_SLOT_MEMORY_MIB",
+        )
+        self.assertEqual(capacity_model["optimizationWorkload"], "uct-uct")
+        self.assertEqual(
+            capacity_model["capacityOperation"],
+            "minimum-of-resource-and-policy-constraints",
+        )
+        self.assertEqual(
+            capacity_model["constraints"],
+            [
+                "cpu-capacity",
+                "memory-capacity",
+                "workload-correctness-ceiling",
+                "operator-preference-ceiling",
+                "runtime-representation-limit",
+            ],
+        )
+        self.assertEqual(
+            capacity_model["workloadCorrectnessCeiling"],
+            "exact-verified-profile-maximumConcurrentTrials",
+        )
+        self.assertEqual(
+            capacity_model["operatorPreference"],
+            "saved-global-trial-slot-preference-is-a-ceiling",
+        )
+        self.assertEqual(
+            capacity_model["runtimeRepresentation"]["maximumSlotCapacity"],
+            (1 << 31) - 1,
+        )
+        for case in capacity_model["memory"]["capacityConformanceCases"]:
+            self.assertEqual(
+                validation.memory_capacity_admitted_by_budget(
+                    case["usableMemoryBytes"],
+                    case["sharedRuntimeBytes"],
+                    case["marginalAdditionalSlotBytes"],
+                ),
+                case["expectedCapacity"],
+                case["name"],
+            )
         self.assertEqual(calibration["slotCounts"], [1, 2, 4])
         self.assertEqual(calibration["requiredSlotCounts"], [1, 2, 4])
         self.assertEqual(
@@ -263,6 +304,23 @@ class TestBackendValidationStatistics(unittest.TestCase):
         self.assertEqual(calibration["minimumRepetitions"], 5)
         self.assertEqual(calibration["percentileMethod"], "nearest-rank")
         self.assertEqual(calibration["comparisonAggregation"], "maximum-per-repetition")
+        evidence = calibration["evidence"]
+        self.assertEqual(
+            evidence["reviewStatus"],
+            "ready_for_operator_review_not_automatically_approved",
+        )
+        self.assertEqual(
+            evidence["campaignId"], "random-uct-workload-matrix-memory-calibration-v3"
+        )
+        self.assertEqual(evidence["campaignValidation"]["validatedPointCount"], 120)
+        self.assertEqual(
+            evidence["workloadClassEstimates"][1]["marginalP95BytesPerAdditionalSlot"],
+            178_970_624,
+        )
+        self.assertEqual(
+            evidence["recommendedPerAdditionalSlotBudgetBytes"], 223_713_280
+        )
+        self.assertEqual(evidence["recommendedPerAdditionalSlotBudgetMiB"], 214)
         self.assertEqual(
             policy["memoryEnvelope"],
             {
@@ -296,18 +354,67 @@ class TestBackendValidationStatistics(unittest.TestCase):
             with self.assertRaisesRegex(validation.ValidationError, "schemaVersion 1"):
                 validation.load_resource_policy(path)
 
-    def test_resource_policy_rejects_slot_capacities_outside_platform_usize(
+    def test_resource_policy_rejects_unknown_memory_fallback_outside_platform_usize(
         self,
     ) -> None:
         policy = validation.load_resource_policy()
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "resource-policy.json"
-            policy["trialSlotAdmission"]["maximumCalibratedSlotCapacity"] = (
+            policy["trialSlotAdmission"]["unknownMemoryLimitFallbackCapacity"] = (
                 validation.sys.maxsize + 1
             )
             path.write_text(json.dumps(policy), encoding="utf-8")
             with self.assertRaisesRegex(
-                validation.ValidationError, "platform-sized integer"
+                validation.ValidationError, "positive platform-sized integer"
+            ):
+                validation.load_resource_policy(path)
+
+    def test_resource_policy_rejects_unknown_memory_fallback_above_runtime_limit(
+        self,
+    ) -> None:
+        policy = validation.load_resource_policy()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "resource-policy.json"
+            policy["trialSlotAdmission"]["unknownMemoryLimitFallbackCapacity"] = (
+                policy["capacityModel"]["runtimeRepresentation"]["maximumSlotCapacity"]
+                + 1
+            )
+            path.write_text(json.dumps(policy), encoding="utf-8")
+            with self.assertRaisesRegex(validation.ValidationError, "capacityModel"):
+                validation.load_resource_policy(path)
+
+    def test_resource_policy_rejects_capacity_model_drift(self) -> None:
+        policy = validation.load_resource_policy()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "resource-policy.json"
+            policy["capacityModel"]["optimizationWorkload"] = "random-only"
+            path.write_text(json.dumps(policy), encoding="utf-8")
+            with self.assertRaisesRegex(validation.ValidationError, "capacityModel"):
+                validation.load_resource_policy(path)
+
+    def test_resource_policy_rejects_capacity_formula_conformance_drift(self) -> None:
+        policy = validation.load_resource_policy()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "resource-policy.json"
+            policy["capacityModel"]["memory"]["capacityConformanceCases"][2][
+                "expectedCapacity"
+            ] = 99
+            path.write_text(json.dumps(policy), encoding="utf-8")
+            with self.assertRaisesRegex(
+                validation.ValidationError, "capacity conformance cases"
+            ):
+                validation.load_resource_policy(path)
+
+    def test_resource_policy_rejects_calibration_evidence_that_is_not_reviewable(
+        self,
+    ) -> None:
+        policy = validation.load_resource_policy()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "resource-policy.json"
+            policy["memoryCalibration"]["evidence"]["reviewStatus"] = "approved"
+            path.write_text(json.dumps(policy), encoding="utf-8")
+            with self.assertRaisesRegex(
+                validation.ValidationError, "operator-review-required"
             ):
                 validation.load_resource_policy(path)
 
@@ -1228,7 +1335,56 @@ class TestBackendValidationStatistics(unittest.TestCase):
             budget["perAdditionalTrialSlotBudgetSource"], "campaign_calibration"
         )
 
-    def test_planned_memory_budget_refuses_eight_slots_before_calibration(self) -> None:
+    def test_unknown_available_memory_uses_the_shared_conservative_fallback(
+        self,
+    ) -> None:
+        config = {
+            "runtime": {"heapBytes": 1024},
+            "resources": {
+                "nativeOverheadPerJvmBytes": 512,
+                "applicationReserveBytes": 256,
+                "minimumAvailableMemoryBytes": 128,
+                "requireKnownEffectiveMemoryLimit": False,
+            },
+        }
+        snapshot = {
+            "effectiveMemoryLimitBytes": 16 * 1024**3,
+            "effectiveMemoryAvailableBytes": None,
+        }
+        one_slot = validation.planned_resource_budget(config, 1, snapshot)
+        self.assertEqual(one_slot["memorySupportedSlotCapacity"], 1)
+        with self.assertRaisesRegex(validation.ValidationError, "admits at most 1"):
+            validation.planned_resource_budget(config, 2, snapshot)
+
+    def test_planned_memory_budget_rejects_invalid_available_memory_samples(
+        self,
+    ) -> None:
+        config = {
+            "runtime": {"heapBytes": 1024},
+            "resources": {
+                "nativeOverheadPerJvmBytes": 512,
+                "applicationReserveBytes": 256,
+                "minimumAvailableMemoryBytes": 128,
+                "requireKnownEffectiveMemoryLimit": False,
+            },
+        }
+        for available in (-1, True, "unknown", (1 << 64)):
+            with (
+                self.subTest(available=available),
+                self.assertRaisesRegex(validation.ValidationError, "non-negative u64"),
+            ):
+                validation.planned_resource_budget(
+                    config,
+                    1,
+                    {
+                        "effectiveMemoryLimitBytes": 16 * 1024**3,
+                        "effectiveMemoryAvailableBytes": available,
+                    },
+                )
+
+    def test_planned_memory_budget_uses_resource_headroom_without_a_global_slot_cap(
+        self,
+    ) -> None:
         config = {
             "runtime": {"heapBytes": 1024},
             "resources": {
@@ -1238,17 +1394,19 @@ class TestBackendValidationStatistics(unittest.TestCase):
                 "requireKnownEffectiveMemoryLimit": True,
             },
         }
-        with self.assertRaisesRegex(
-            validation.ValidationError, "shared resource policy allows at most 4"
-        ):
-            validation.planned_resource_budget(
-                config,
-                8,
-                {
-                    "effectiveMemoryLimitBytes": 16 * 1024**3,
-                    "effectiveMemoryAvailableBytes": 10_000,
-                },
-            )
+        budget = validation.planned_resource_budget(
+            config,
+            8,
+            {
+                "effectiveMemoryLimitBytes": 16 * 1024**3,
+                "effectiveMemoryAvailableBytes": 10 * 1024**3,
+            },
+        )
+        self.assertEqual(budget["trialSlotCount"], 8)
+        self.assertEqual(
+            budget["perAdditionalTrialSlotBudgetSource"],
+            "conservative_runtime_envelope",
+        )
 
     def test_python_memory_preflight_uses_the_same_strict_calibration_value_contract(
         self,
@@ -1271,15 +1429,18 @@ class TestBackendValidationStatistics(unittest.TestCase):
                 mock.patch.dict(
                     validation.os.environ, {environment_name: invalid_value}
                 ),
-                self.assertRaisesRegex(validation.ValidationError, "allows at most 4"),
             ):
-                validation.planned_resource_budget(
+                budget = validation.planned_resource_budget(
                     config,
                     8,
                     {
                         "effectiveMemoryLimitBytes": 16 * 1024**3,
                         "effectiveMemoryAvailableBytes": 10_000_000_000,
                     },
+                )
+                self.assertEqual(
+                    budget["perAdditionalTrialSlotBudgetSource"],
+                    "conservative_runtime_envelope",
                 )
 
     def test_planned_memory_budget_allows_eight_slots_after_calibration_opt_in(

@@ -730,8 +730,8 @@ def extension_memory_admission_signature(
     """Capture the stable memory-admission envelope used by an extension.
 
     Available-memory observations are intentionally excluded because they are
-    transient.  The calibrated marginal slot budget and the configured runtime
-    envelope must remain identical when an interrupted extension is resumed.
+    transient. The conservative or calibrated marginal slot budget and configured
+    runtime envelope must remain identical when an interrupted extension is resumed.
     """
     selected = []
     for slot_count in sorted(set(slot_counts)):
@@ -808,17 +808,134 @@ def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
         or policy.get("schemaVersion") != SCHEMA_VERSION
     ):
         raise ValidationError("Resource policy must be a schemaVersion 1 object.")
+
     admission = policy.get("trialSlotAdmission")
     calibration = policy.get("memoryCalibration")
     memory_envelope = policy.get("memoryEnvelope")
-    if (
-        not isinstance(admission, dict)
-        or not isinstance(calibration, dict)
-        or not isinstance(memory_envelope, dict)
+    capacity_model = policy.get("capacityModel")
+    if any(
+        not isinstance(value, dict)
+        for value in (admission, calibration, memory_envelope, capacity_model)
     ):
         raise ValidationError(
-            "Resource policy must declare trialSlotAdmission, memoryEnvelope, and memoryCalibration."
+            "Resource policy must declare trialSlotAdmission, capacityModel, memoryEnvelope, and memoryCalibration."
         )
+
+    unknown_memory_fallback = admission.get("unknownMemoryLimitFallbackCapacity")
+    if (
+        not isinstance(unknown_memory_fallback, int)
+        or isinstance(unknown_memory_fallback, bool)
+        or unknown_memory_fallback < 1
+        or unknown_memory_fallback > sys.maxsize
+    ):
+        raise ValidationError(
+            "Resource policy unknownMemoryLimitFallbackCapacity must be a positive platform-sized integer."
+        )
+    environment_name = admission.get("calibratedMemoryBudgetEnvironmentVariable")
+    if not isinstance(environment_name, str) or not re.fullmatch(
+        r"[A-Z_][A-Z0-9_]*", environment_name
+    ):
+        raise ValidationError(
+            "Resource policy must declare a valid calibrated memory-budget environment variable."
+        )
+
+    expected_constraints = [
+        "cpu-capacity",
+        "memory-capacity",
+        "workload-correctness-ceiling",
+        "operator-preference-ceiling",
+        "runtime-representation-limit",
+    ]
+    runtime_representation = capacity_model.get("runtimeRepresentation")
+    cpu_model = capacity_model.get("cpu")
+    memory_model = capacity_model.get("memory")
+    if (
+        capacity_model.get("optimizationWorkload") != "uct-uct"
+        or capacity_model.get("capacityOperation")
+        != "minimum-of-resource-and-policy-constraints"
+        or capacity_model.get("constraints") != expected_constraints
+        or not isinstance(cpu_model, dict)
+        or cpu_model.get("currentParallelismSource") != "process-available-parallelism"
+        or cpu_model.get("effectiveLimitSource")
+        != "minimum-of-process-affinity-online-logical-cpus-and-finite-cgroup-quota"
+        or cpu_model.get("physicalCoreRole")
+        != "record-when-detectable; do-not-substitute-for-logical-parallelism"
+        or cpu_model.get("oversubscriptionPolicy")
+        != "requires-sustained-benchmark-evidence"
+        or not isinstance(memory_model, dict)
+        or memory_model.get("effectiveLimitSource")
+        != "minimum-of-host-visible-total-and-finite-cgroup-limit"
+        or memory_model.get("availableHeadroomSource")
+        != "minimum-of-host-available-and-finite-cgroup-headroom"
+        or memory_model.get("sharedRuntimeCost")
+        != "configured-maximum-heap-plus-native-jvm-overhead"
+        or memory_model.get("uncalibratedMarginalSlotCost") != "shared-runtime-cost"
+        or memory_model.get("calibratedMarginalSlotCost")
+        != "operator-reviewed-workload-class-calibration"
+        or not isinstance(memory_model.get("marginalSlotsStartAt"), int)
+        or isinstance(memory_model.get("marginalSlotsStartAt"), bool)
+        or memory_model.get("marginalSlotsStartAt") != 2
+        or memory_model.get("totalCapacityFormula")
+        != "1+floor((usable-memory-shared-runtime-cost)/marginal-additional-slot-cost)"
+        or memory_model.get("liveAdmissionAccounting")
+        != "live-free-headroom-already-includes-shared-runtime; subtract-reserve-and-marginal-cost-for-new-slots-only"
+        or capacity_model.get("workloadCorrectnessCeiling")
+        != "exact-verified-profile-maximumConcurrentTrials"
+        or capacity_model.get("operatorPreference")
+        != "saved-global-trial-slot-preference-is-a-ceiling"
+        or not isinstance(runtime_representation, dict)
+        or not isinstance(runtime_representation.get("maximumSlotCapacity"), int)
+        or isinstance(runtime_representation.get("maximumSlotCapacity"), bool)
+        or runtime_representation.get("maximumSlotCapacity") != (1 << 31) - 1
+        or runtime_representation.get("representation") != "signed-32-bit"
+        or unknown_memory_fallback
+        > runtime_representation.get("maximumSlotCapacity", 0)
+    ):
+        raise ValidationError(
+            "Resource policy capacityModel must define the canonical UCT/UCT minimum-constraint resource model."
+        )
+
+    capacity_cases = memory_model.get("capacityConformanceCases")
+    if (
+        not isinstance(capacity_cases, list)
+        or len(capacity_cases) < 4
+        or any(not isinstance(case, dict) for case in capacity_cases)
+    ):
+        raise ValidationError(
+            "Resource policy must include shared memory-capacity conformance cases."
+        )
+    capacity_case_names: set[str] = set()
+    for case in capacity_cases:
+        name = case.get("name")
+        usable_bytes = case.get("usableMemoryBytes")
+        shared_bytes = case.get("sharedRuntimeBytes")
+        marginal_bytes = case.get("marginalAdditionalSlotBytes")
+        expected_capacity = case.get("expectedCapacity")
+        if (
+            not isinstance(name, str)
+            or not name.strip()
+            or name in capacity_case_names
+            or any(
+                not isinstance(value, int)
+                or isinstance(value, bool)
+                or value < 0
+                or value > (1 << 64) - 1
+                for value in (usable_bytes, shared_bytes, marginal_bytes)
+            )
+            or not isinstance(expected_capacity, int)
+            or isinstance(expected_capacity, bool)
+            or expected_capacity < 0
+            or expected_capacity > runtime_representation["maximumSlotCapacity"]
+            or memory_capacity_admitted_by_budget(
+                usable_bytes, shared_bytes, marginal_bytes
+            )
+            != expected_capacity
+        ):
+            raise ValidationError(
+                "Resource policy memory-capacity conformance cases are invalid or inconsistent with the declared formula."
+            )
+        capacity_case_names.add(name)
+
     for field in (
         "nativeOverheadDivisor",
         "minimumNativeOverheadMiB",
@@ -840,37 +957,16 @@ def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
             raise ValidationError(
                 f"Resource policy memoryEnvelope.{field} overflows u64 bytes."
             )
-    for field in ("maximumUncalibratedSlotCapacity", "maximumCalibratedSlotCapacity"):
-        value = admission.get(field)
-        if (
-            not isinstance(value, int)
-            or isinstance(value, bool)
-            or value < 1
-            or value > sys.maxsize
-        ):
-            raise ValidationError(
-                f"Resource policy {field} must be a positive platform-sized integer."
-            )
-    if (
-        admission["maximumCalibratedSlotCapacity"]
-        < admission["maximumUncalibratedSlotCapacity"]
-    ):
-        raise ValidationError(
-            "Calibrated slot capacity cannot be lower than uncalibrated capacity."
-        )
-    environment_name = admission.get("calibratedMemoryBudgetEnvironmentVariable")
-    if not isinstance(environment_name, str) or not re.fullmatch(
-        r"[A-Z_][A-Z0-9_]*", environment_name
-    ):
-        raise ValidationError(
-            "Resource policy must declare a valid calibrated memory-budget environment variable."
-        )
+
     slots = calibration.get("slotCounts")
     if (
         not isinstance(slots, list)
         or len(slots) < 2
         or any(
-            not isinstance(value, int) or isinstance(value, bool) or value < 1
+            not isinstance(value, int)
+            or isinstance(value, bool)
+            or value < 1
+            or value > sys.maxsize
             for value in slots
         )
         or slots != sorted(set(slots))
@@ -884,7 +980,10 @@ def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
         not isinstance(required_slots, list)
         or not required_slots
         or any(
-            not isinstance(value, int) or isinstance(value, bool) or value < 1
+            not isinstance(value, int)
+            or isinstance(value, bool)
+            or value < 1
+            or value > sys.maxsize
             for value in required_slots
         )
         or required_slots != sorted(set(required_slots))
@@ -898,6 +997,7 @@ def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
         not isinstance(repetitions, int)
         or isinstance(repetitions, bool)
         or repetitions < 2
+        or repetitions > sys.maxsize
     ):
         raise ValidationError(
             "Memory calibration minimumRepetitions must be at least two."
@@ -913,6 +1013,7 @@ def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
     if (
         isinstance(safety_factor, bool)
         or not isinstance(safety_factor, (int, float))
+        or not math.isfinite(float(safety_factor))
         or safety_factor < 1
     ):
         raise ValidationError("Memory calibration safetyFactor must be at least one.")
@@ -929,25 +1030,16 @@ def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
     if (
         not isinstance(required_kinds, list)
         or any(not isinstance(kind, str) for kind in required_kinds)
-        or set(required_kinds) != supported_kinds
-        or len(required_kinds) != len(supported_kinds)
+        or required_kinds != ["random-only", "uct-containing"]
     ):
         raise ValidationError(
             "Memory calibration requiredWorkloadKinds must include Random-only and UCT-containing workloads exactly once."
         )
     agent_kind_map = calibration.get("agentKindMap")
-    if (
-        not isinstance(agent_kind_map, dict)
-        or not agent_kind_map
-        or any(
-            not isinstance(agent, str)
-            or not agent.strip()
-            or not isinstance(kind, str)
-            or kind not in supported_kinds
-            for agent, kind in agent_kind_map.items()
-        )
-        or set(agent_kind_map.values()) != supported_kinds
-    ):
+    if not isinstance(agent_kind_map, dict) or agent_kind_map != {
+        "Random": "random-only",
+        "UCT": "uct-containing",
+    }:
         raise ValidationError(
             "Memory calibration agentKindMap must map registered agents to every required workload kind."
         )
@@ -955,12 +1047,152 @@ def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
     if (
         not isinstance(workload_kind_precedence, list)
         or any(not isinstance(kind, str) for kind in workload_kind_precedence)
-        or len(workload_kind_precedence) != len(supported_kinds)
-        or len(set(workload_kind_precedence)) != len(workload_kind_precedence)
-        or set(workload_kind_precedence) != supported_kinds
+        or workload_kind_precedence != ["uct-containing", "random-only"]
     ):
         raise ValidationError(
             "Memory calibration workloadKindPrecedence must order every required workload kind exactly once."
+        )
+
+    evidence = calibration.get("evidence")
+    if not isinstance(evidence, dict):
+        raise ValidationError(
+            "Memory calibration must include calibration evidence provenance."
+        )
+    if calibration.get("profilingMode") != "unprofiled":
+        raise ValidationError("Memory calibration profilingMode must be unprofiled.")
+    if (
+        evidence.get("reviewStatus")
+        != "ready_for_operator_review_not_automatically_approved"
+    ):
+        raise ValidationError(
+            "Memory calibration evidence must preserve its operator-review-required status."
+        )
+    if (
+        not isinstance(evidence.get("campaignId"), str)
+        or not evidence["campaignId"].strip()
+        or not isinstance(evidence.get("sourceResourcePolicySha256"), str)
+        or not re.fullmatch(r"[0-9a-f]{64}", evidence["sourceResourcePolicySha256"])
+        or not isinstance(evidence.get("campaignConfigurationFingerprint"), str)
+        or not re.fullmatch(
+            r"[0-9a-f]{64}", evidence["campaignConfigurationFingerprint"]
+        )
+    ):
+        raise ValidationError(
+            "Memory calibration evidence must identify its campaign and source fingerprints."
+        )
+    campaign_validation = evidence.get("campaignValidation")
+    if not isinstance(campaign_validation, dict):
+        raise ValidationError(
+            "Memory calibration evidence must include campaign validation counts."
+        )
+    expected_point_count = campaign_validation.get("expectedPointCount")
+    completed_point_count = campaign_validation.get("completedPointCount")
+    validated_point_count = campaign_validation.get("validatedPointCount")
+    validation_error_count = campaign_validation.get("validationErrorCount")
+    missing_artifact_count = campaign_validation.get("missingArtifactCount")
+    runtime_process_count = evidence.get("runtimeProcessCount")
+    if (
+        any(
+            not isinstance(value, int) or isinstance(value, bool) or value < 1
+            for value in (
+                expected_point_count,
+                completed_point_count,
+                validated_point_count,
+            )
+        )
+        or completed_point_count != expected_point_count
+        or validated_point_count != expected_point_count
+        or not isinstance(validation_error_count, int)
+        or isinstance(validation_error_count, bool)
+        or validation_error_count != 0
+        or not isinstance(missing_artifact_count, int)
+        or isinstance(missing_artifact_count, bool)
+        or missing_artifact_count != 0
+        or not isinstance(runtime_process_count, int)
+        or isinstance(runtime_process_count, bool)
+        or runtime_process_count != 1
+    ):
+        raise ValidationError(
+            "Memory calibration evidence must describe a complete unprofiled single-JVM campaign."
+        )
+    class_estimates = evidence.get("workloadClassEstimates")
+    if (
+        not isinstance(class_estimates, list)
+        or len(class_estimates) != len(supported_kinds)
+        or any(
+            not isinstance(item, dict) or not isinstance(item.get("workloadKind"), str)
+            for item in class_estimates
+        )
+        or {item["workloadKind"] for item in class_estimates} != supported_kinds
+    ):
+        raise ValidationError(
+            "Memory calibration evidence must include each workload class exactly once."
+        )
+    class_marginals: list[int] = []
+    for estimate in class_estimates:
+        marginal_bytes = estimate.get("marginalP95BytesPerAdditionalSlot")
+        sample_count = estimate.get("independentRepetitionSampleCount")
+        if (
+            not isinstance(estimate.get("worstWorkloadId"), str)
+            or not estimate["worstWorkloadId"].strip()
+            or not isinstance(marginal_bytes, int)
+            or isinstance(marginal_bytes, bool)
+            or marginal_bytes < 1
+            or marginal_bytes > (1 << 64) - 1
+            or not isinstance(sample_count, int)
+            or isinstance(sample_count, bool)
+            or sample_count != repetitions
+        ):
+            raise ValidationError(
+                "Memory calibration workload-class evidence is incomplete or invalid."
+            )
+        class_marginals.append(marginal_bytes)
+    evidence_percentile = evidence.get("percentile")
+    evidence_safety_factor = evidence.get("safetyFactor")
+    recommended_bytes = evidence.get("recommendedPerAdditionalSlotBudgetBytes")
+    recommended_mib = evidence.get("recommendedPerAdditionalSlotBudgetMiB")
+    recommended_budget_float = max(class_marginals) * float(safety_factor)
+    if (
+        not math.isfinite(recommended_budget_float)
+        or recommended_budget_float > (1 << 64) - 1
+    ):
+        raise ValidationError(
+            "Memory calibration recommendation overflows the shared u64 policy representation."
+        )
+    expected_recommended_bytes = math.ceil(recommended_budget_float)
+    if (
+        isinstance(evidence_percentile, bool)
+        or not isinstance(evidence_percentile, (int, float))
+        or not math.isfinite(float(evidence_percentile))
+        or evidence_percentile != quantile
+        or evidence.get("percentileMethod") != calibration["percentileMethod"]
+        or isinstance(evidence_safety_factor, bool)
+        or not isinstance(evidence_safety_factor, (int, float))
+        or not math.isfinite(float(evidence_safety_factor))
+        or evidence_safety_factor != safety_factor
+        or not isinstance(recommended_bytes, int)
+        or isinstance(recommended_bytes, bool)
+        or recommended_bytes != expected_recommended_bytes
+        or not isinstance(recommended_mib, int)
+        or isinstance(recommended_mib, bool)
+        or recommended_mib != math.ceil(expected_recommended_bytes / BYTES_PER_MEBIBYTE)
+    ):
+        raise ValidationError(
+            "Memory calibration evidence does not match the policy percentile, safety factor, and class estimates."
+        )
+    runtime_identity = evidence.get("runtimeIdentity")
+    if (
+        not isinstance(runtime_identity, dict)
+        or not isinstance(runtime_identity.get("javaVersion"), str)
+        or not runtime_identity["javaVersion"].strip()
+        or runtime_identity.get("ludiiVersion") != "1.3.14"
+        or not isinstance(runtime_identity.get("ludiiJarSha256"), str)
+        or not re.fullmatch(r"[0-9a-f]{64}", runtime_identity["ludiiJarSha256"])
+        or not isinstance(runtime_identity.get("serviceArtifactSha256"), str)
+        or not re.fullmatch(r"[0-9a-f]{64}", runtime_identity["serviceArtifactSha256"])
+    ):
+        raise ValidationError(
+            "Memory calibration evidence must fingerprint its Java, Ludii, and service runtime."
         )
     return policy
 
@@ -2132,6 +2364,25 @@ def maximum_concurrent_trials_for(
     return max(slot_counts)
 
 
+def memory_capacity_admitted_by_budget(
+    usable_memory_budget_bytes: int,
+    shared_runtime_memory_bytes: int,
+    marginal_additional_slot_memory_bytes: int,
+) -> int:
+    """Apply the canonical one-runtime-plus-marginal-slots capacity formula."""
+    if (
+        shared_runtime_memory_bytes <= 0
+        or usable_memory_budget_bytes < shared_runtime_memory_bytes
+        or marginal_additional_slot_memory_bytes <= 0
+    ):
+        return 0
+    return (
+        1
+        + (usable_memory_budget_bytes - shared_runtime_memory_bytes)
+        // marginal_additional_slot_memory_bytes
+    )
+
+
 def native_overhead_budget_bytes(
     heap_bytes: int,
     configured_minimum_bytes: int = 0,
@@ -2169,6 +2420,18 @@ def planned_resource_budget(
     runtime = config["runtime"]
     heap = int(runtime["heapBytes"])
     resource_policy = load_resource_policy()
+    maximum_slot_capacity = resource_policy["capacityModel"]["runtimeRepresentation"][
+        "maximumSlotCapacity"
+    ]
+    if (
+        not isinstance(trial_slot_count, int)
+        or isinstance(trial_slot_count, bool)
+        or trial_slot_count < 1
+        or trial_slot_count > maximum_slot_capacity
+    ):
+        raise ValidationError(
+            f"trialSlotCount must be between one and the runtime representation limit ({maximum_slot_capacity})."
+        )
     calibrated_budget_name = resource_policy["trialSlotAdmission"][
         "calibratedMemoryBudgetEnvironmentVariable"
     ]
@@ -2180,18 +2443,6 @@ def planned_resource_budget(
         parsed_budget_mib = int(calibrated_budget_value)
         if 0 < parsed_budget_mib <= ((1 << 64) - 1) // BYTES_PER_MEBIBYTE:
             calibrated_budget_mib = parsed_budget_mib
-
-    admission_policy = resource_policy["trialSlotAdmission"]
-    maximum_admitted_slots = (
-        admission_policy["maximumUncalibratedSlotCapacity"]
-        if calibrated_budget_mib is None
-        else admission_policy["maximumCalibratedSlotCapacity"]
-    )
-    if trial_slot_count > maximum_admitted_slots:
-        raise ValidationError(
-            f"Memory preflight refused {trial_slot_count} Trial slot(s): the shared resource policy "
-            f"allows at most {maximum_admitted_slots} without a reviewed calibration budget."
-        )
 
     effective_memory_limit = snapshot.get("effectiveMemoryLimitBytes")
     if (
@@ -2219,20 +2470,43 @@ def planned_resource_budget(
         0, trial_slot_count - 1
     )
     planned_total = planned_runtime_bytes + planned_additional_trial_bytes + reserve
+    minimum_available = int(memory["minimumAvailableMemoryBytes"])
     available = snapshot.get("effectiveMemoryAvailableBytes")
-    if available is None and memory.get("requireKnownEffectiveMemoryLimit", True):
+    if available is not None and (
+        not isinstance(available, int)
+        or isinstance(available, bool)
+        or available < 0
+        or available > (1 << 64) - 1
+    ):
         raise ValidationError(
-            "Cannot start: neither host nor cgroup available memory is known."
+            "The effective available-memory sample must be a non-negative u64 integer or unknown."
         )
-    if available is not None and planned_total > max(0, available):
+    if available is None:
+        if memory.get("requireKnownEffectiveMemoryLimit", True):
+            raise ValidationError(
+                "Cannot start: neither host nor cgroup available memory is known."
+            )
+        # Match Rust's conservative unknown-memory source: do not infer that a
+        # larger Trial pool is safe merely because the campaign permits missing telemetry.
+        memory_supported_capacity = resource_policy["trialSlotAdmission"][
+            "unknownMemoryLimitFallbackCapacity"
+        ]
+    else:
+        memory_supported_capacity = memory_capacity_admitted_by_budget(
+            max(0, available - reserve - minimum_available),
+            planned_runtime_bytes,
+            marginal_trial_slot_bytes,
+        )
+    if (
+        memory_supported_capacity is not None
+        and trial_slot_count > memory_supported_capacity
+    ):
         raise ValidationError(
             f"Memory preflight refused the one-JVM point with {trial_slot_count} Trial slot(s): "
-            f"planned runtime, marginal-slot, and reserve budget {planned_total} B "
-            f"exceeds currently available {available} B."
+            f"the shared resource policy admits at most {memory_supported_capacity} "
+            f"slot(s) from {available} B available after reserving {reserve} B."
         )
-    if available is not None and available - planned_total < int(
-        memory["minimumAvailableMemoryBytes"]
-    ):
+    if available is not None and available - planned_total < minimum_available:
         raise ValidationError(
             f"Memory preflight refused the one-JVM point with {trial_slot_count} Trial slot(s): "
             "the runtime, marginal-slot budget, and application reserve would leave "
@@ -2248,13 +2522,14 @@ def planned_resource_budget(
         "plannedRuntimeMemoryBytes": planned_runtime_bytes,
         "perAdditionalTrialSlotBytes": marginal_trial_slot_bytes,
         "perAdditionalTrialSlotBudgetSource": marginal_budget_source,
+        "memorySupportedSlotCapacity": memory_supported_capacity,
         "plannedAdditionalTrialMemoryBytes": planned_additional_trial_bytes,
         "applicationReserveBytes": reserve,
         "plannedTotalBytes": planned_total,
         "remainingAvailableMemoryBytes": None
         if available is None
         else max(0, available - planned_total),
-        "minimumAvailableMemoryBytes": memory["minimumAvailableMemoryBytes"],
+        "minimumAvailableMemoryBytes": minimum_available,
         "requireKnownEffectiveMemoryLimit": memory.get(
             "requireKnownEffectiveMemoryLimit", True
         ),
@@ -3439,7 +3714,7 @@ def run_campaign(
             raise ValidationError("Campaign extension history was not persisted.")
         if memory_admission_signature is None:
             raise ValidationError(
-                "The eight-slot extension requires an approved calibrated memory-admission budget."
+                "The campaign extension requires a successful shared resource-policy memory preflight."
             )
         recorded_signature = extension_history[-1].get("memoryAdmission")
         if (

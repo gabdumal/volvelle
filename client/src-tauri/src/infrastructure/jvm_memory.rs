@@ -31,10 +31,6 @@ const MAXIMUM_JVM_MAX_HEAP_MEBIBYTES: u64 = 65_536;
 const BYTES_PER_MEBIBYTE: u64 = 1_048_576;
 #[cfg(test)]
 const BYTES_PER_GIBIBYTE: u64 = 1_073_741_824;
-const MINIMUM_NATIVE_OVERHEAD_BYTES: u64 = 512 * BYTES_PER_MEBIBYTE;
-const NATIVE_OVERHEAD_DIVISOR: u64 = 2;
-const MINIMUM_SYSTEM_APPLICATION_RESERVE_BYTES: u64 = 1_536 * BYTES_PER_MEBIBYTE;
-const UNKNOWN_MEMORY_LIMIT_TRIAL_SLOT_CAPACITY: usize = 1;
 const RESOURCE_ADMISSION_POLICY_JSON: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../scripts/backend-validation/resource-policy.json"
@@ -45,15 +41,69 @@ static RESOURCE_ADMISSION_POLICY: OnceLock<Option<ResourceAdmissionPolicy>> = On
 #[serde(rename_all = "camelCase")]
 struct ResourceAdmissionPolicy {
     schema_version: u32,
+    capacity_model: CapacityModelPolicy,
     trial_slot_admission: TrialSlotAdmissionPolicy,
     memory_envelope: MemoryEnvelopePolicy,
+    memory_calibration: MemoryCalibrationPolicy,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CapacityModelPolicy {
+    optimization_workload: String,
+    capacity_operation: String,
+    constraints: Vec<String>,
+    cpu: CpuCapacityPolicy,
+    memory: MemoryCapacityPolicy,
+    workload_correctness_ceiling: String,
+    operator_preference: String,
+    runtime_representation: RuntimeRepresentationPolicy,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CpuCapacityPolicy {
+    current_parallelism_source: String,
+    effective_limit_source: String,
+    physical_core_role: String,
+    oversubscription_policy: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MemoryCapacityPolicy {
+    effective_limit_source: String,
+    available_headroom_source: String,
+    shared_runtime_cost: String,
+    uncalibrated_marginal_slot_cost: String,
+    calibrated_marginal_slot_cost: String,
+    marginal_slots_start_at: usize,
+    total_capacity_formula: String,
+    live_admission_accounting: String,
+    capacity_conformance_cases: Vec<MemoryCapacityConformanceCase>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MemoryCapacityConformanceCase {
+    name: String,
+    usable_memory_bytes: u64,
+    shared_runtime_bytes: u64,
+    marginal_additional_slot_bytes: u64,
+    expected_capacity: usize,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RuntimeRepresentationPolicy {
+    maximum_slot_capacity: usize,
+    representation: String,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TrialSlotAdmissionPolicy {
-    maximum_uncalibrated_slot_capacity: usize,
-    maximum_calibrated_slot_capacity: usize,
+    unknown_memory_limit_fallback_capacity: usize,
     calibrated_memory_budget_environment_variable: String,
 }
 
@@ -66,6 +116,72 @@ struct MemoryEnvelopePolicy {
     system_application_reserve_divisor: u64,
     #[serde(rename = "minimumSystemApplicationReserveMiB")]
     minimum_system_application_reserve_mib: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MemoryCalibrationPolicy {
+    mode: String,
+    profiling_mode: String,
+    slot_counts: Vec<usize>,
+    required_slot_counts: Vec<usize>,
+    minimum_repetitions: usize,
+    percentile: f64,
+    percentile_method: String,
+    comparison_aggregation: String,
+    safety_factor: f64,
+    required_workload_kinds: Vec<String>,
+    agent_kind_map: std::collections::HashMap<String, String>,
+    workload_kind_precedence: Vec<String>,
+    evidence: MemoryCalibrationEvidence,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MemoryCalibrationEvidence {
+    review_status: String,
+    campaign_id: String,
+    source_resource_policy_sha256: String,
+    campaign_configuration_fingerprint: String,
+    campaign_validation: CampaignValidationEvidence,
+    profiling_mode: String,
+    runtime_process_count: usize,
+    workload_class_estimates: Vec<WorkloadClassMemoryEvidence>,
+    percentile: f64,
+    percentile_method: String,
+    safety_factor: f64,
+    recommended_per_additional_slot_budget_bytes: u64,
+    #[serde(rename = "recommendedPerAdditionalSlotBudgetMiB")]
+    recommended_per_additional_slot_budget_mib: u64,
+    runtime_identity: MemoryCalibrationRuntimeIdentity,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CampaignValidationEvidence {
+    expected_point_count: usize,
+    completed_point_count: usize,
+    validated_point_count: usize,
+    validation_error_count: usize,
+    missing_artifact_count: usize,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkloadClassMemoryEvidence {
+    workload_kind: String,
+    worst_workload_id: String,
+    marginal_p95_bytes_per_additional_slot: u64,
+    independent_repetition_sample_count: usize,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MemoryCalibrationRuntimeIdentity {
+    java_version: String,
+    ludii_version: String,
+    ludii_jar_sha256: String,
+    service_artifact_sha256: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -206,25 +322,47 @@ impl AdmissionOfLudiiRuntime {
         let (maximum_heap_mebibytes, source_of_heap_configuration) =
             resolve_maximum_heap_configuration(env::var(ENV_OF_JVM_MAX_HEAP_MEBIBYTES).ok());
         let maximum_heap_bytes = maximum_heap_mebibytes.saturating_mul(BYTES_PER_MEBIBYTE);
-        let policy = resource_admission_policy();
-        let memory_envelope = policy.as_ref().map(|policy| &policy.memory_envelope);
+        let Some(policy) = resource_admission_policy() else {
+            tracing::error!(
+                "The shared resource-admission policy is unavailable; refusing runtime admission"
+            );
+            let plan = PlanOfLudiiRuntimeMemory {
+                maximum_heap_bytes,
+                native_overhead_bytes: 0,
+                estimated_jvm_memory_bytes: maximum_heap_bytes,
+                per_trial_slot_memory_budget_bytes: maximum_heap_bytes,
+                source_of_trial_slot_memory_budget:
+                    SourceOfTrialSlotMemoryBudget::ResourcePolicyUnavailable,
+                source_of_heap_configuration,
+                source_of_memory_limit: SourceOfJvmMemoryLimit::ConservativeFallback,
+                effective_memory_limit_bytes: None,
+                available_memory_at_start_bytes: None,
+                system_application_reserve_bytes: None,
+                usable_memory_budget_bytes: 0,
+                maximum_trial_slot_capacity_by_memory: 0,
+            };
+            return Self {
+                inner: Arc::new(InnerOfLudiiRuntimeAdmission {
+                    plan,
+                    is_runtime_reserved: AtomicBool::new(false),
+                }),
+            };
+        };
+
+        let memory_envelope = &policy.memory_envelope;
         let native_overhead_bytes = native_overhead_for_heap(maximum_heap_bytes, memory_envelope);
         let estimated_jvm_memory_bytes = maximum_heap_bytes.saturating_add(native_overhead_bytes);
-        let calibrated_budget_value = policy.as_ref().and_then(|policy| {
-            let environment_variable = &policy
+        let calibrated_budget_value = env::var(
+            &policy
                 .trial_slot_admission
-                .calibrated_memory_budget_environment_variable;
-            env::var(environment_variable).ok()
-        });
-        let (
-            per_trial_slot_memory_budget_bytes,
-            source_of_trial_slot_memory_budget,
-            maximum_slot_capacity_by_policy,
-        ) = resolve_trial_slot_memory_budget(
-            estimated_jvm_memory_bytes,
-            policy.as_ref().map(|policy| &policy.trial_slot_admission),
-            calibrated_budget_value.as_deref(),
-        );
+                .calibrated_memory_budget_environment_variable,
+        )
+        .ok();
+        let (per_trial_slot_memory_budget_bytes, source_of_trial_slot_memory_budget) =
+            resolve_trial_slot_memory_budget(
+                estimated_jvm_memory_bytes,
+                calibrated_budget_value.as_deref(),
+            );
 
         let detected_memory = detect_available_memory(capabilities);
         let (
@@ -243,8 +381,7 @@ impl AdmissionOfLudiiRuntime {
                     usable_bytes,
                     estimated_jvm_memory_bytes,
                     per_trial_slot_memory_budget_bytes,
-                )
-                .min(maximum_slot_capacity_by_policy);
+                );
                 (
                     source,
                     Some(memory_limit_bytes),
@@ -255,15 +392,17 @@ impl AdmissionOfLudiiRuntime {
                 )
             }
             None => {
-                // Without a trustworthy host/cgroup sample, do not infer additional
-                // capacity. Keep the existing conservative one-runtime/one-slot fallback.
+                // Without a trustworthy host/cgroup sample, use the policy's explicit
+                // conservative fallback rather than inferring additional capacity.
                 (
                     SourceOfJvmMemoryLimit::ConservativeFallback,
                     None,
                     None,
                     None,
                     estimated_jvm_memory_bytes,
-                    UNKNOWN_MEMORY_LIMIT_TRIAL_SLOT_CAPACITY,
+                    policy
+                        .trial_slot_admission
+                        .unknown_memory_limit_fallback_capacity,
                 )
             }
         };
@@ -294,7 +433,6 @@ impl AdmissionOfLudiiRuntime {
             estimated_jvm_memory_bytes,
             per_trial_slot_memory_budget_bytes,
             trial_slot_memory_budget_source = source_of_trial_slot_memory_budget.as_str(),
-            maximum_slot_capacity_by_policy,
             maximum_trial_slot_capacity_by_memory,
             "Configured the single Ludii runtime memory-admission budget"
         );
@@ -410,43 +548,194 @@ impl AdmissionOfLudiiRuntime {
 fn resource_admission_policy() -> Option<&'static ResourceAdmissionPolicy> {
     RESOURCE_ADMISSION_POLICY
         .get_or_init(|| {
-            let policy = serde_json::from_str::<ResourceAdmissionPolicy>(
-                RESOURCE_ADMISSION_POLICY_JSON,
-            )
-            .map_err(|error| {
-                tracing::error!(%error, "The shared resource-admission policy is invalid");
-            })
-            .ok()?;
-            let admission = &policy.trial_slot_admission;
-            let memory_envelope = &policy.memory_envelope;
-            if policy.schema_version != 1
-                || admission.maximum_uncalibrated_slot_capacity == 0
-                || admission.maximum_calibrated_slot_capacity
-                    < admission.maximum_uncalibrated_slot_capacity
-                || !is_valid_environment_variable_name(
-                    &admission.calibrated_memory_budget_environment_variable,
-                )
-                || memory_envelope.native_overhead_divisor == 0
-                || memory_envelope.minimum_native_overhead_mib == 0
-                || memory_envelope
-                    .minimum_native_overhead_mib
-                    .checked_mul(BYTES_PER_MEBIBYTE)
-                    .is_none()
-                || memory_envelope.system_application_reserve_divisor == 0
-                || memory_envelope.minimum_system_application_reserve_mib == 0
-                || memory_envelope
-                    .minimum_system_application_reserve_mib
-                    .checked_mul(BYTES_PER_MEBIBYTE)
-                    .is_none()
-            {
+            let policy =
+                serde_json::from_str::<ResourceAdmissionPolicy>(RESOURCE_ADMISSION_POLICY_JSON)
+                    .map_err(|error| {
+                        tracing::error!(%error, "The shared resource-admission policy is invalid");
+                    })
+                    .ok()?;
+            if !is_valid_resource_admission_policy(&policy) {
                 tracing::error!(
-                    "The shared resource-admission policy has invalid capacity or environment settings"
+                    "The shared resource-admission policy has invalid capacity or evidence settings"
                 );
                 return None;
             }
             Some(policy)
         })
         .as_ref()
+}
+
+fn is_valid_resource_admission_policy(policy: &ResourceAdmissionPolicy) -> bool {
+    let capacity_model = &policy.capacity_model;
+    let cpu = &capacity_model.cpu;
+    let memory = &capacity_model.memory;
+    let runtime_representation = &capacity_model.runtime_representation;
+    let admission = &policy.trial_slot_admission;
+    let envelope = &policy.memory_envelope;
+    let calibration = &policy.memory_calibration;
+    let evidence = &calibration.evidence;
+    let validation = &evidence.campaign_validation;
+    let runtime_identity = &evidence.runtime_identity;
+
+    let expected_constraints = [
+        "cpu-capacity",
+        "memory-capacity",
+        "workload-correctness-ceiling",
+        "operator-preference-ceiling",
+        "runtime-representation-limit",
+    ];
+    let expected_workload_kinds = ["random-only", "uct-containing"];
+    let has_complete_workload_class_evidence = evidence.workload_class_estimates.len()
+        == expected_workload_kinds.len()
+        && expected_workload_kinds.iter().all(|kind| {
+            evidence.workload_class_estimates.iter().any(|estimate| {
+                estimate.workload_kind == *kind
+                    && !estimate.worst_workload_id.trim().is_empty()
+                    && estimate.marginal_p95_bytes_per_additional_slot > 0
+                    && estimate.independent_repetition_sample_count
+                        == calibration.minimum_repetitions
+            })
+        });
+    let has_valid_capacity_conformance_cases = memory.capacity_conformance_cases.len() >= 4
+        && memory
+            .capacity_conformance_cases
+            .iter()
+            .enumerate()
+            .all(|(index, case)| {
+                !case.name.trim().is_empty()
+                    && !memory.capacity_conformance_cases[..index]
+                        .iter()
+                        .any(|previous| previous.name == case.name)
+                    && trial_slot_capacity_admitted_by_budget(
+                        case.usable_memory_bytes,
+                        case.shared_runtime_bytes,
+                        case.marginal_additional_slot_bytes,
+                    ) == case.expected_capacity
+            });
+    let maximum_class_marginal = evidence
+        .workload_class_estimates
+        .iter()
+        .map(|estimate| estimate.marginal_p95_bytes_per_additional_slot)
+        .max()
+        .unwrap_or(0);
+    let expected_recommended_bytes =
+        ((maximum_class_marginal as f64) * calibration.safety_factor).ceil();
+    let expected_recommended_mib = (expected_recommended_bytes / BYTES_PER_MEBIBYTE as f64).ceil();
+
+    policy.schema_version == 1
+        && capacity_model.optimization_workload == "uct-uct"
+        && capacity_model.capacity_operation == "minimum-of-resource-and-policy-constraints"
+        && capacity_model
+            .constraints
+            .iter()
+            .map(String::as_str)
+            .eq(expected_constraints)
+        && cpu.current_parallelism_source == "process-available-parallelism"
+        && cpu.effective_limit_source
+            == "minimum-of-process-affinity-online-logical-cpus-and-finite-cgroup-quota"
+        && cpu.physical_core_role
+            == "record-when-detectable; do-not-substitute-for-logical-parallelism"
+        && cpu.oversubscription_policy == "requires-sustained-benchmark-evidence"
+        && memory.effective_limit_source == "minimum-of-host-visible-total-and-finite-cgroup-limit"
+        && memory.available_headroom_source
+            == "minimum-of-host-available-and-finite-cgroup-headroom"
+        && memory.shared_runtime_cost == "configured-maximum-heap-plus-native-jvm-overhead"
+        && memory.uncalibrated_marginal_slot_cost == "shared-runtime-cost"
+        && memory.calibrated_marginal_slot_cost == "operator-reviewed-workload-class-calibration"
+        && memory.marginal_slots_start_at == 2
+        && memory.total_capacity_formula
+            == "1+floor((usable-memory-shared-runtime-cost)/marginal-additional-slot-cost)"
+        && memory.live_admission_accounting
+            == concat!(
+                "live-free-headroom-already-includes-shared-runtime; ",
+                "subtract-reserve-and-marginal-cost-for-new-slots-only"
+            )
+        && has_valid_capacity_conformance_cases
+        && capacity_model.workload_correctness_ceiling
+            == "exact-verified-profile-maximumConcurrentTrials"
+        && capacity_model.operator_preference == "saved-global-trial-slot-preference-is-a-ceiling"
+        && runtime_representation.maximum_slot_capacity == i32::MAX as usize
+        && runtime_representation.representation == "signed-32-bit"
+        && admission.unknown_memory_limit_fallback_capacity > 0
+        && admission.unknown_memory_limit_fallback_capacity
+            <= runtime_representation.maximum_slot_capacity
+        && is_valid_environment_variable_name(
+            &admission.calibrated_memory_budget_environment_variable,
+        )
+        && envelope.native_overhead_divisor > 0
+        && envelope.minimum_native_overhead_mib > 0
+        && envelope
+            .minimum_native_overhead_mib
+            .checked_mul(BYTES_PER_MEBIBYTE)
+            .is_some()
+        && envelope.system_application_reserve_divisor > 0
+        && envelope.minimum_system_application_reserve_mib > 0
+        && envelope
+            .minimum_system_application_reserve_mib
+            .checked_mul(BYTES_PER_MEBIBYTE)
+            .is_some()
+        && calibration.mode == "fixed-work"
+        && calibration.profiling_mode == "unprofiled"
+        && calibration.slot_counts.len() >= 2
+        && calibration.slot_counts.first() == Some(&1)
+        && calibration
+            .slot_counts
+            .windows(2)
+            .all(|pair| pair[0] < pair[1])
+        && calibration.required_slot_counts == calibration.slot_counts
+        && calibration.minimum_repetitions >= 2
+        && calibration.percentile.is_finite()
+        && calibration.percentile > 0.0
+        && calibration.percentile <= 1.0
+        && calibration.percentile_method == "nearest-rank"
+        && calibration.comparison_aggregation == "maximum-per-repetition"
+        && calibration.safety_factor.is_finite()
+        && calibration.safety_factor >= 1.0
+        && calibration
+            .required_workload_kinds
+            .iter()
+            .map(String::as_str)
+            .eq(expected_workload_kinds)
+        && calibration.agent_kind_map.len() == 2
+        && calibration.agent_kind_map.get("Random").map(String::as_str) == Some("random-only")
+        && calibration.agent_kind_map.get("UCT").map(String::as_str) == Some("uct-containing")
+        && calibration
+            .workload_kind_precedence
+            .iter()
+            .map(String::as_str)
+            .eq(["uct-containing", "random-only"])
+        && evidence.review_status == "ready_for_operator_review_not_automatically_approved"
+        && !evidence.campaign_id.trim().is_empty()
+        && is_sha256(&evidence.source_resource_policy_sha256)
+        && is_sha256(&evidence.campaign_configuration_fingerprint)
+        && validation.expected_point_count > 0
+        && validation.completed_point_count == validation.expected_point_count
+        && validation.validated_point_count == validation.expected_point_count
+        && validation.validation_error_count == 0
+        && validation.missing_artifact_count == 0
+        && evidence.profiling_mode == "unprofiled"
+        && evidence.runtime_process_count == 1
+        && has_complete_workload_class_evidence
+        && evidence.percentile == calibration.percentile
+        && evidence.percentile_method == calibration.percentile_method
+        && evidence.safety_factor == calibration.safety_factor
+        && maximum_class_marginal > 0
+        && expected_recommended_bytes.is_finite()
+        && expected_recommended_bytes <= u64::MAX as f64
+        && evidence.recommended_per_additional_slot_budget_bytes
+            == expected_recommended_bytes as u64
+        && evidence.recommended_per_additional_slot_budget_mib == expected_recommended_mib as u64
+        && !runtime_identity.java_version.trim().is_empty()
+        && runtime_identity.ludii_version == "1.3.14"
+        && is_sha256(&runtime_identity.ludii_jar_sha256)
+        && is_sha256(&runtime_identity.service_artifact_sha256)
+}
+
+fn is_sha256(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|character| character.is_ascii_digit() || (b'a'..=b'f').contains(&character))
 }
 
 fn is_valid_environment_variable_name(value: &str) -> bool {
@@ -471,17 +760,8 @@ fn parse_calibrated_budget_mebibytes(value: &str) -> Option<u64> {
 
 fn resolve_trial_slot_memory_budget(
     conservative_runtime_budget_bytes: u64,
-    policy: Option<&TrialSlotAdmissionPolicy>,
     calibrated_budget_mebibytes: Option<&str>,
-) -> (u64, SourceOfTrialSlotMemoryBudget, usize) {
-    let Some(policy) = policy else {
-        return (
-            conservative_runtime_budget_bytes,
-            SourceOfTrialSlotMemoryBudget::ResourcePolicyUnavailable,
-            UNKNOWN_MEMORY_LIMIT_TRIAL_SLOT_CAPACITY,
-        );
-    };
-
+) -> (u64, SourceOfTrialSlotMemoryBudget) {
     let calibrated_budget_bytes =
         calibrated_budget_mebibytes.and_then(parse_calibrated_budget_mebibytes);
 
@@ -489,12 +769,10 @@ fn resolve_trial_slot_memory_budget(
         Some(budget_bytes) => (
             budget_bytes,
             SourceOfTrialSlotMemoryBudget::CampaignCalibration,
-            policy.maximum_calibrated_slot_capacity,
         ),
         None => (
             conservative_runtime_budget_bytes,
             SourceOfTrialSlotMemoryBudget::ConservativeRuntimeEnvelope,
-            policy.maximum_uncalibrated_slot_capacity,
         ),
     }
 }
@@ -572,25 +850,17 @@ fn parse_maximum_heap_mebibytes(value: &str) -> Result<u64, String> {
     Ok(maximum_heap_mebibytes)
 }
 
-fn native_overhead_for_heap(maximum_heap_bytes: u64, policy: Option<&MemoryEnvelopePolicy>) -> u64 {
-    let divisor = policy.map_or(NATIVE_OVERHEAD_DIVISOR, |policy| {
-        policy.native_overhead_divisor
-    });
-    let minimum_overhead = policy.map_or(MINIMUM_NATIVE_OVERHEAD_BYTES, |policy| {
-        policy.minimum_native_overhead_mib * BYTES_PER_MEBIBYTE
-    });
-    (maximum_heap_bytes / divisor).max(minimum_overhead)
+fn native_overhead_for_heap(maximum_heap_bytes: u64, policy: &MemoryEnvelopePolicy) -> u64 {
+    let minimum_overhead = policy.minimum_native_overhead_mib * BYTES_PER_MEBIBYTE;
+    (maximum_heap_bytes / policy.native_overhead_divisor).max(minimum_overhead)
 }
 
 fn reserve_for_system_and_application(
     memory_limit_bytes: u64,
-    policy: Option<&MemoryEnvelopePolicy>,
+    policy: &MemoryEnvelopePolicy,
 ) -> u64 {
-    let divisor = policy.map_or(20, |policy| policy.system_application_reserve_divisor);
-    let minimum_reserve = policy.map_or(MINIMUM_SYSTEM_APPLICATION_RESERVE_BYTES, |policy| {
-        policy.minimum_system_application_reserve_mib * BYTES_PER_MEBIBYTE
-    });
-    let proportional_reserve = memory_limit_bytes / divisor;
+    let minimum_reserve = policy.minimum_system_application_reserve_mib * BYTES_PER_MEBIBYTE;
+    let proportional_reserve = memory_limit_bytes / policy.system_application_reserve_divisor;
     minimum_reserve.max(proportional_reserve)
 }
 
@@ -986,76 +1256,112 @@ mod tests {
     }
 
     #[test]
-    fn memory_slot_admission_uses_shared_uncalibrated_and_calibrated_limits() {
+    fn shared_resource_policy_defines_the_capacity_model_and_calibration_evidence() {
         let resource_policy = resource_admission_policy()
             .expect("The embedded resource-admission policy must be valid.");
-        let policy = &resource_policy.trial_slot_admission;
-        let conservative_budget = 2_304 * BYTES_PER_MEBIBYTE;
+        let admission = &resource_policy.trial_slot_admission;
+        let capacity_model = &resource_policy.capacity_model;
+        let calibration = &resource_policy.memory_calibration;
 
-        assert_eq!(policy.maximum_uncalibrated_slot_capacity, 4);
-        assert_eq!(policy.maximum_calibrated_slot_capacity, 8);
-        let envelope = &resource_policy.memory_envelope;
-        assert_eq!(envelope.native_overhead_divisor, NATIVE_OVERHEAD_DIVISOR);
+        assert_eq!(capacity_model.optimization_workload, "uct-uct");
+        assert_eq!(
+            capacity_model.runtime_representation.maximum_slot_capacity,
+            i32::MAX as usize
+        );
+        assert_eq!(admission.unknown_memory_limit_fallback_capacity, 1);
+        assert_eq!(
+            admission.calibrated_memory_budget_environment_variable,
+            "VOLVELLE_TRIAL_SLOT_MEMORY_MIB"
+        );
+        assert!(is_valid_resource_admission_policy(resource_policy));
+        assert!(capacity_model.memory.capacity_conformance_cases.len() >= 4);
+        for case in &capacity_model.memory.capacity_conformance_cases {
+            assert_eq!(
+                trial_slot_capacity_admitted_by_budget(
+                    case.usable_memory_bytes,
+                    case.shared_runtime_bytes,
+                    case.marginal_additional_slot_bytes,
+                ),
+                case.expected_capacity,
+                "capacity formula diverged for {}",
+                case.name,
+            );
+        }
+        assert_eq!(calibration.slot_counts.as_slice(), &[1, 2, 4]);
+        assert_eq!(calibration.minimum_repetitions, 5);
+        assert_eq!(
+            calibration
+                .evidence
+                .recommended_per_additional_slot_budget_bytes,
+            223_713_280
+        );
+        assert_eq!(
+            calibration
+                .evidence
+                .recommended_per_additional_slot_budget_mib,
+            214
+        );
+        assert_eq!(
+            calibration.evidence.review_status,
+            "ready_for_operator_review_not_automatically_approved"
+        );
+    }
+
+    #[test]
+    fn memory_slot_budget_uses_the_shared_calibration_override_when_valid() {
+        let conservative_budget = 2_304 * BYTES_PER_MEBIBYTE;
+        let policy = resource_admission_policy()
+            .expect("The embedded resource-admission policy must be valid.");
+        let envelope = &policy.memory_envelope;
+
+        assert_eq!(envelope.native_overhead_divisor, 2);
         assert_eq!(envelope.minimum_native_overhead_mib, 512);
         assert_eq!(envelope.system_application_reserve_divisor, 20);
         assert_eq!(envelope.minimum_system_application_reserve_mib, 1_536);
         assert_eq!(
-            native_overhead_for_heap(1_536 * BYTES_PER_MEBIBYTE, Some(envelope)),
+            native_overhead_for_heap(1_536 * BYTES_PER_MEBIBYTE, envelope),
             768 * BYTES_PER_MEBIBYTE,
         );
         assert_eq!(
-            reserve_for_system_and_application(16 * BYTES_PER_GIBIBYTE, Some(envelope)),
+            reserve_for_system_and_application(16 * BYTES_PER_GIBIBYTE, envelope),
             1_536 * BYTES_PER_MEBIBYTE,
         );
         assert_eq!(
-            resolve_trial_slot_memory_budget(conservative_budget, Some(policy), None),
+            resolve_trial_slot_memory_budget(conservative_budget, None),
             (
                 conservative_budget,
                 SourceOfTrialSlotMemoryBudget::ConservativeRuntimeEnvelope,
-                policy.maximum_uncalibrated_slot_capacity,
             )
         );
         assert_eq!(
-            resolve_trial_slot_memory_budget(conservative_budget, Some(policy), Some("128")),
+            resolve_trial_slot_memory_budget(conservative_budget, Some("128")),
             (
                 128 * BYTES_PER_MEBIBYTE,
                 SourceOfTrialSlotMemoryBudget::CampaignCalibration,
-                policy.maximum_calibrated_slot_capacity,
             )
         );
         assert_eq!(
-            resolve_trial_slot_memory_budget(conservative_budget, Some(policy), Some("0")),
+            resolve_trial_slot_memory_budget(conservative_budget, Some("0")),
             (
                 conservative_budget,
                 SourceOfTrialSlotMemoryBudget::ConservativeRuntimeEnvelope,
-                policy.maximum_uncalibrated_slot_capacity,
             )
         );
         for invalid_value in ["", " 128", "128 ", "+128", "128MiB", "-128"] {
             assert_eq!(
-                resolve_trial_slot_memory_budget(
-                    conservative_budget,
-                    Some(policy),
-                    Some(invalid_value),
-                ),
+                resolve_trial_slot_memory_budget(conservative_budget, Some(invalid_value)),
                 (
                     conservative_budget,
                     SourceOfTrialSlotMemoryBudget::ConservativeRuntimeEnvelope,
-                    policy.maximum_uncalibrated_slot_capacity,
                 ),
-                "invalid calibration value {invalid_value:?} must not unlock calibrated capacity",
+                "invalid calibration value {invalid_value:?} must not enable calibrated budgeting",
             );
         }
         assert_eq!(
-            resolve_trial_slot_memory_budget(
-                conservative_budget,
-                Some(policy),
-                Some("18446744073709551615"),
-            ),
+            resolve_trial_slot_memory_budget(conservative_budget, Some("18446744073709551615"),),
             (
                 conservative_budget,
                 SourceOfTrialSlotMemoryBudget::ConservativeRuntimeEnvelope,
-                policy.maximum_uncalibrated_slot_capacity,
             )
         );
         assert!(is_valid_environment_variable_name(
@@ -1070,14 +1376,32 @@ mod tests {
         assert!(!is_valid_environment_variable_name(
             "VOLVELLE-TRIAL-SLOT-MEMORY"
         ));
-        assert_eq!(
-            resolve_trial_slot_memory_budget(conservative_budget, None, Some("128")),
-            (
-                conservative_budget,
-                SourceOfTrialSlotMemoryBudget::ResourcePolicyUnavailable,
-                UNKNOWN_MEMORY_LIMIT_TRIAL_SLOT_CAPACITY,
-            )
-        );
+    }
+
+    #[test]
+    fn resource_policy_rejects_unreviewed_or_mismatched_calibration_evidence() {
+        let mut policy: serde_json::Value = serde_json::from_str(RESOURCE_ADMISSION_POLICY_JSON)
+            .expect("the canonical policy should be JSON");
+        policy["memoryCalibration"]["evidence"]["reviewStatus"] =
+            serde_json::Value::String("approved".to_owned());
+        let decoded: ResourceAdmissionPolicy =
+            serde_json::from_value(policy).expect("the policy shape remains valid");
+        assert!(!is_valid_resource_admission_policy(&decoded));
+
+        let mut policy: serde_json::Value = serde_json::from_str(RESOURCE_ADMISSION_POLICY_JSON)
+            .expect("the canonical policy should be JSON");
+        policy["capacityModel"]["constraints"] = serde_json::json!(["memory-capacity"]);
+        let decoded: ResourceAdmissionPolicy =
+            serde_json::from_value(policy).expect("the policy shape remains valid");
+        assert!(!is_valid_resource_admission_policy(&decoded));
+
+        let mut policy: serde_json::Value = serde_json::from_str(RESOURCE_ADMISSION_POLICY_JSON)
+            .expect("the canonical policy should be JSON");
+        policy["capacityModel"]["memory"]["capacityConformanceCases"][2]["expectedCapacity"] =
+            serde_json::json!(99);
+        let decoded: ResourceAdmissionPolicy =
+            serde_json::from_value(policy).expect("the policy shape remains valid");
+        assert!(!is_valid_resource_admission_policy(&decoded));
     }
 
     #[test]
@@ -1121,29 +1445,38 @@ mod tests {
     }
 
     #[test]
-    fn native_overhead_is_at_least_half_the_heap_or_512_mib() {
+    fn native_overhead_uses_the_shared_policy_divisor_and_minimum() {
+        let policy = resource_admission_policy()
+            .expect("The embedded resource-admission policy must be valid.");
+        let envelope = &policy.memory_envelope;
         let small_heap = 512 * BYTES_PER_MEBIBYTE;
         let large_heap = 2_048 * BYTES_PER_MEBIBYTE;
+        let minimum_overhead = envelope.minimum_native_overhead_mib * BYTES_PER_MEBIBYTE;
 
         assert_eq!(
-            (small_heap / NATIVE_OVERHEAD_DIVISOR).max(MINIMUM_NATIVE_OVERHEAD_BYTES),
-            MINIMUM_NATIVE_OVERHEAD_BYTES
+            native_overhead_for_heap(small_heap, envelope),
+            minimum_overhead
         );
         assert_eq!(
-            (large_heap / NATIVE_OVERHEAD_DIVISOR).max(MINIMUM_NATIVE_OVERHEAD_BYTES),
-            1_024 * BYTES_PER_MEBIBYTE
+            native_overhead_for_heap(large_heap, envelope),
+            large_heap / envelope.native_overhead_divisor
         );
     }
 
     #[test]
-    fn system_reserve_is_the_greater_of_1536_mib_or_five_percent() {
+    fn system_reserve_uses_the_shared_policy_divisor_and_minimum() {
+        let policy = resource_admission_policy()
+            .expect("The embedded resource-admission policy must be valid.");
+        let envelope = &policy.memory_envelope;
+        let minimum_reserve = envelope.minimum_system_application_reserve_mib * BYTES_PER_MEBIBYTE;
+
         assert_eq!(
-            reserve_for_system_and_application(16 * BYTES_PER_GIBIBYTE, None),
-            MINIMUM_SYSTEM_APPLICATION_RESERVE_BYTES
+            reserve_for_system_and_application(16 * BYTES_PER_GIBIBYTE, envelope),
+            minimum_reserve
         );
         assert_eq!(
-            reserve_for_system_and_application(64 * BYTES_PER_GIBIBYTE, None),
-            (64 * BYTES_PER_GIBIBYTE) / 20
+            reserve_for_system_and_application(64 * BYTES_PER_GIBIBYTE, envelope),
+            (64 * BYTES_PER_GIBIBYTE) / envelope.system_application_reserve_divisor
         );
     }
 
@@ -1206,18 +1539,18 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_memory_limit_uses_a_one_slot_runtime_fallback() {
+    fn an_unknown_memory_limit_uses_the_policy_fallback_capacity() {
+        let policy = resource_admission_policy()
+            .expect("The embedded resource-admission policy must be valid.");
+        let maximum_heap_bytes = DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE;
+        let native_overhead_bytes =
+            native_overhead_for_heap(maximum_heap_bytes, &policy.memory_envelope);
+        let estimated_runtime_bytes = maximum_heap_bytes + native_overhead_bytes;
         let fallback = PlanOfLudiiRuntimeMemory {
-            maximum_heap_bytes: DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE,
-            native_overhead_bytes: (DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE
-                / NATIVE_OVERHEAD_DIVISOR)
-                .max(MINIMUM_NATIVE_OVERHEAD_BYTES),
-            estimated_jvm_memory_bytes: DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE
-                + (DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE / NATIVE_OVERHEAD_DIVISOR)
-                    .max(MINIMUM_NATIVE_OVERHEAD_BYTES),
-            per_trial_slot_memory_budget_bytes: DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE
-                + (DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE / NATIVE_OVERHEAD_DIVISOR)
-                    .max(MINIMUM_NATIVE_OVERHEAD_BYTES),
+            maximum_heap_bytes,
+            native_overhead_bytes,
+            estimated_jvm_memory_bytes: estimated_runtime_bytes,
+            per_trial_slot_memory_budget_bytes: estimated_runtime_bytes,
             source_of_trial_slot_memory_budget:
                 SourceOfTrialSlotMemoryBudget::ConservativeRuntimeEnvelope,
             source_of_heap_configuration: SourceOfJvmHeapConfiguration::Default,
@@ -1225,10 +1558,10 @@ mod tests {
             effective_memory_limit_bytes: None,
             available_memory_at_start_bytes: None,
             system_application_reserve_bytes: None,
-            usable_memory_budget_bytes: DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE
-                + (DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE / NATIVE_OVERHEAD_DIVISOR)
-                    .max(MINIMUM_NATIVE_OVERHEAD_BYTES),
-            maximum_trial_slot_capacity_by_memory: UNKNOWN_MEMORY_LIMIT_TRIAL_SLOT_CAPACITY,
+            usable_memory_budget_bytes: estimated_runtime_bytes,
+            maximum_trial_slot_capacity_by_memory: policy
+                .trial_slot_admission
+                .unknown_memory_limit_fallback_capacity,
         };
 
         let admission = AdmissionOfLudiiRuntime {

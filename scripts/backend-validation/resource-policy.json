@@ -1,10 +1,5 @@
 {
   "schemaVersion": 1,
-  "trialSlotAdmission": {
-    "maximumUncalibratedSlotCapacity": 4,
-    "maximumCalibratedSlotCapacity": 8,
-    "calibratedMemoryBudgetEnvironmentVariable": "VOLVELLE_TRIAL_SLOT_MEMORY_MIB"
-  },
   "memoryCalibration": {
     "mode": "fixed-work",
     "profilingMode": "unprofiled",
@@ -34,12 +29,126 @@
     "workloadKindPrecedence": [
       "uct-containing",
       "random-only"
-    ]
+    ],
+    "evidence": {
+      "reviewStatus": "ready_for_operator_review_not_automatically_approved",
+      "campaignId": "random-uct-workload-matrix-memory-calibration-v3",
+      "sourceResourcePolicySha256": "ceeed68a3f385485b5a13d6b1ec147f18f4541f9115bbf52aab36042f27dda2b",
+      "campaignConfigurationFingerprint": "9a1b40eeb8245ebffc68f468db7844b84ea31d4b55637f9d7c0739a99f5e2b6f",
+      "campaignValidation": {
+        "expectedPointCount": 120,
+        "completedPointCount": 120,
+        "validatedPointCount": 120,
+        "validationErrorCount": 0,
+        "missingArtifactCount": 0
+      },
+      "profilingMode": "unprofiled",
+      "runtimeProcessCount": 1,
+      "workloadClassEstimates": [
+        {
+          "workloadKind": "random-only",
+          "worstWorkloadId": "connect-four-1d-random-random",
+          "marginalP95BytesPerAdditionalSlot": 19301288,
+          "independentRepetitionSampleCount": 5
+        },
+        {
+          "workloadKind": "uct-containing",
+          "worstWorkloadId": "connect-four-1d-uct-uct",
+          "marginalP95BytesPerAdditionalSlot": 178970624,
+          "independentRepetitionSampleCount": 5
+        }
+      ],
+      "percentile": 0.95,
+      "percentileMethod": "nearest-rank",
+      "safetyFactor": 1.25,
+      "recommendedPerAdditionalSlotBudgetBytes": 223713280,
+      "recommendedPerAdditionalSlotBudgetMiB": 214,
+      "runtimeIdentity": {
+        "javaVersion": "25.0.5.1",
+        "ludiiVersion": "1.3.14",
+        "ludiiJarSha256": "248a8bde801f347bc380a4957fdb48012b4bdf234a5591c9bf7479913d73068e",
+        "serviceArtifactSha256": "4477ba5db5de40a580e19993b1c068fce5b2ff2810ffd2bebf6216985d1a84cc"
+      }
+    }
   },
   "memoryEnvelope": {
     "nativeOverheadDivisor": 2,
     "minimumNativeOverheadMiB": 512,
     "systemApplicationReserveDivisor": 20,
     "minimumSystemApplicationReserveMiB": 1536
+  },
+  "capacityModel": {
+    "optimizationWorkload": "uct-uct",
+    "capacityOperation": "minimum-of-resource-and-policy-constraints",
+    "constraints": [
+      "cpu-capacity",
+      "memory-capacity",
+      "workload-correctness-ceiling",
+      "operator-preference-ceiling",
+      "runtime-representation-limit"
+    ],
+    "cpu": {
+      "currentParallelismSource": "process-available-parallelism",
+      "effectiveLimitSource": "minimum-of-process-affinity-online-logical-cpus-and-finite-cgroup-quota",
+      "physicalCoreRole": "record-when-detectable; do-not-substitute-for-logical-parallelism",
+      "oversubscriptionPolicy": "requires-sustained-benchmark-evidence"
+    },
+    "memory": {
+      "effectiveLimitSource": "minimum-of-host-visible-total-and-finite-cgroup-limit",
+      "availableHeadroomSource": "minimum-of-host-available-and-finite-cgroup-headroom",
+      "sharedRuntimeCost": "configured-maximum-heap-plus-native-jvm-overhead",
+      "uncalibratedMarginalSlotCost": "shared-runtime-cost",
+      "calibratedMarginalSlotCost": "operator-reviewed-workload-class-calibration",
+      "marginalSlotsStartAt": 2,
+      "totalCapacityFormula": "1+floor((usable-memory-shared-runtime-cost)/marginal-additional-slot-cost)",
+      "liveAdmissionAccounting": "live-free-headroom-already-includes-shared-runtime; subtract-reserve-and-marginal-cost-for-new-slots-only",
+      "capacityConformanceCases": [
+        {
+          "name": "below-shared-runtime-baseline",
+          "usableMemoryBytes": 10,
+          "sharedRuntimeBytes": 11,
+          "marginalAdditionalSlotBytes": 1,
+          "expectedCapacity": 0
+        },
+        {
+          "name": "single-slot-only",
+          "usableMemoryBytes": 100,
+          "sharedRuntimeBytes": 60,
+          "marginalAdditionalSlotBytes": 60,
+          "expectedCapacity": 1
+        },
+        {
+          "name": "three-slots-exact-fit",
+          "usableMemoryBytes": 180,
+          "sharedRuntimeBytes": 60,
+          "marginalAdditionalSlotBytes": 60,
+          "expectedCapacity": 3
+        },
+        {
+          "name": "partial-additional-slot-is-not-rounded-up",
+          "usableMemoryBytes": 179,
+          "sharedRuntimeBytes": 60,
+          "marginalAdditionalSlotBytes": 60,
+          "expectedCapacity": 2
+        },
+        {
+          "name": "zero-marginal-cost-is-invalid",
+          "usableMemoryBytes": 200,
+          "sharedRuntimeBytes": 60,
+          "marginalAdditionalSlotBytes": 0,
+          "expectedCapacity": 0
+        }
+      ]
+    },
+    "workloadCorrectnessCeiling": "exact-verified-profile-maximumConcurrentTrials",
+    "operatorPreference": "saved-global-trial-slot-preference-is-a-ceiling",
+    "runtimeRepresentation": {
+      "maximumSlotCapacity": 2147483647,
+      "representation": "signed-32-bit"
+    }
+  },
+  "trialSlotAdmission": {
+    "unknownMemoryLimitFallbackCapacity": 1,
+    "calibratedMemoryBudgetEnvironmentVariable": "VOLVELLE_TRIAL_SLOT_MEMORY_MIB"
   }
 }
