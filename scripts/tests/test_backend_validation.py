@@ -1474,14 +1474,20 @@ class TestBackendValidationStatistics(unittest.TestCase):
         self.assertEqual(budget["trialSlotCount"], 8)
 
     @mock.patch.object(validation.os, "sched_getaffinity", return_value=set(range(10)))
-    @mock.patch.object(validation.os, "cpu_count", return_value=16)
+    @mock.patch.object(validation, "online_logical_processor_count", return_value=16)
     def test_estimated_cpu_parallelism_uses_affinity_and_visible_cgroup_quota(
-        self, _cpu_count: object, _affinity: object
+        self, _online_processors: object, _affinity: object
     ) -> None:
         self.assertEqual(
             validation.estimated_cpu_parallelism_cores({"cpuQuotaCores": 8.0}),
             8.0,
         )
+
+    @mock.patch.object(validation.os, "sched_getaffinity", return_value=set())
+    def test_process_parallelism_uses_one_slot_when_affinity_is_empty(
+        self, _affinity: object
+    ) -> None:
+        self.assertEqual(validation.process_available_parallelism_count(), 1)
 
     def test_campaign_requires_declared_cpu_parallelism_capacity(self) -> None:
         config = {"resources": {"minimumCpuParallelismCores": 8}}
@@ -3507,6 +3513,48 @@ class TestBackendValidationTrace(unittest.TestCase):
 
 
 class TestCgroupSampling(unittest.TestCase):
+    def test_physical_core_probe_counts_socket_and_core_pairs(self) -> None:
+        cpuinfo = "processor : 0\nphysical id : 0\ncore id : 0\n\nprocessor : 1\nphysical id : 0\ncore id : 0\n\nprocessor : 2\nphysical id : 0\ncore id : 1\n\nprocessor : 3\nphysical id : 1\ncore id : 0"
+        self.assertEqual(validation.parse_linux_physical_core_count(cpuinfo), 3)
+        self.assertIsNone(
+            validation.parse_linux_physical_core_count("processor : 0\ncore id : 0")
+        )
+
+    def test_linux_cpu_list_parser_counts_ranges_and_rejects_invalid_values(
+        self,
+    ) -> None:
+        self.assertEqual(validation.parse_linux_cpu_list("0-3,5,8-9\n"), 7)
+        self.assertEqual(validation.parse_linux_cpu_list("2"), 1)
+        self.assertIsNone(validation.parse_linux_cpu_list(""))
+        self.assertIsNone(validation.parse_linux_cpu_list("0-2,4-"))
+        self.assertIsNone(validation.parse_linux_cpu_list("4-2"))
+        self.assertIsNone(validation.parse_linux_cpu_list("0-x"))
+
+    def test_online_logical_cpu_probe_uses_sysfs_and_falls_back_when_unavailable(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            online = Path(directory) / "online"
+            online.write_text("0-3,6\n", encoding="utf-8")
+            self.assertEqual(validation.online_logical_processor_count(online, 2), 5)
+            self.assertEqual(
+                validation.online_logical_processor_count(
+                    Path(directory) / "missing", 2
+                ),
+                2,
+            )
+
+    def test_cgroup_directory_rejects_parent_traversal(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "cgroup"
+            root.mkdir()
+            with self.assertRaisesRegex(ValueError, "parent-directory"):
+                validation.safe_cgroup_directory(root, "/../../etc")
+            self.assertEqual(
+                validation.safe_cgroup_directory(root, "/tenant/job"),
+                root / "tenant" / "job",
+            )
+
     def test_parses_unified_and_controller_memberships(self) -> None:
         unified = validation.parse_cgroup_memberships("0::/tenant/workload\n")
         self.assertEqual(unified["unifiedPath"], "/tenant/workload")
@@ -3572,6 +3620,401 @@ class TestCgroupSampling(unittest.TestCase):
         self.assertEqual(result["cpuQuotaCores"], 0.5)
         self.assertEqual(result["cpuStats"]["throttled_usec"], 2500)
 
+    def test_v2_cgroup_capacity_uses_strictest_memory_and_cpu_ancestor(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            parent = root / "tenant"
+            leaf = parent / "job"
+            leaf.mkdir(parents=True)
+            (parent / "memory.max").write_text("8192\n", encoding="utf-8")
+            (parent / "memory.current").write_text("7168\n", encoding="utf-8")
+            (parent / "cpu.max").write_text("200000 100000\n", encoding="utf-8")
+            (leaf / "memory.max").write_text("16384\n", encoding="utf-8")
+            (leaf / "memory.current").write_text("1024\n", encoding="utf-8")
+            (leaf / "cpu.max").write_text("max 100000\n", encoding="utf-8")
+            (leaf / "memory.events").write_text(
+                "high 3\nmax 2\noom 1\noom_kill 1\n", encoding="utf-8"
+            )
+            (leaf / "cpu.stat").write_text(
+                "nr_throttled 7\nthrottled_usec 900\n", encoding="utf-8"
+            )
+            (leaf / "memory.pressure").write_text(
+                "some avg10=1.25 avg60=0.50 avg300=0.10 total=500\n",
+                encoding="utf-8",
+            )
+            membership = root / "proc-cgroup"
+            membership.write_text("0::/tenant/job\n", encoding="utf-8")
+
+            result = validation.read_cgroup_metrics(membership, root)
+
+        self.assertEqual(result["memoryLimitBytes"], 8192)
+        self.assertEqual(result["memoryAvailableBytes"], 1024)
+        self.assertEqual(result["memoryCurrentBytes"], 1024)
+        self.assertEqual(result["cpuQuotaCores"], 2.0)
+        self.assertEqual(result["memoryEvents"]["oom_kill"], 1)
+        self.assertEqual(result["cpuStats"]["throttled_usec"], 900)
+        self.assertEqual(result["memoryPressureAvg10Percent"], 1.25)
+
+    def test_v2_unlimited_cgroup_memory_and_cpu_do_not_become_finite_limits(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            leaf = root / "tenant"
+            leaf.mkdir()
+            (leaf / "memory.max").write_text("max\n", encoding="utf-8")
+            (leaf / "memory.current").write_text("1234\n", encoding="utf-8")
+            (leaf / "cpu.max").write_text("max 100000\n", encoding="utf-8")
+            membership = root / "proc-cgroup"
+            membership.write_text("0::/tenant\n", encoding="utf-8")
+
+            result = validation.read_cgroup_metrics(membership, root)
+
+        self.assertEqual(result["status"], "readable")
+        self.assertIsNone(result["memoryLimitBytes"])
+        self.assertIsNone(result["memoryAvailableBytes"])
+        self.assertIsNone(result["cpuQuotaCores"])
+        self.assertEqual(result["memoryCurrentBytes"], 1234)
+
+    def test_v2_unlimited_memory_does_not_require_an_unneeded_usage_sample(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            leaf = root / "tenant" / "job"
+            leaf.mkdir(parents=True)
+            (leaf / "memory.max").write_text("max\n", encoding="utf-8")
+            (leaf / "cpu.max").write_text("max 100000\n", encoding="utf-8")
+            membership = root / "proc-cgroup"
+            membership.write_text("0::/tenant/job\n", encoding="utf-8")
+
+            result = validation.read_cgroup_metrics(membership, root)
+
+        self.assertEqual(result["status"], "readable")
+        self.assertIsNone(result["memoryCurrentBytes"])
+        self.assertIsNone(result["memoryLimitBytes"])
+        self.assertIsNone(result["memoryAvailableBytes"])
+
+    def test_v2_finite_memory_limit_requires_a_readable_usage_sample(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            leaf = root / "tenant" / "job"
+            leaf.mkdir(parents=True)
+            (leaf / "memory.max").write_text("8192\n", encoding="utf-8")
+            membership = root / "proc-cgroup"
+            membership.write_text("0::/tenant/job\n", encoding="utf-8")
+
+            result = validation.read_cgroup_metrics(membership, root)
+
+        self.assertEqual(result["status"], "unreadable")
+
+    def test_v2_finite_ancestor_limit_is_used_when_leaf_has_no_memory_limit(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            parent = root / "tenant"
+            leaf = parent / "job"
+            leaf.mkdir(parents=True)
+            (parent / "memory.max").write_text("8192\n", encoding="utf-8")
+            (parent / "memory.current").write_text("6144\n", encoding="utf-8")
+            (leaf / "cpu.max").write_text("max 100000\n", encoding="utf-8")
+            membership = root / "proc-cgroup"
+            membership.write_text("0::/tenant/job\n", encoding="utf-8")
+
+            result = validation.read_cgroup_metrics(membership, root)
+
+        self.assertEqual(result["status"], "readable")
+        self.assertEqual(result["memoryLimitBytes"], 8192)
+        self.assertEqual(result["memoryAvailableBytes"], 2048)
+        self.assertIsNone(result["memoryCurrentBytes"])
+
+    def test_v2_cpu_only_cgroup_is_readable_without_memory_controller_files(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            leaf = root / "tenant" / "job"
+            leaf.mkdir(parents=True)
+            (leaf / "cpu.max").write_text("150000 100000\n", encoding="utf-8")
+            membership = root / "proc-cgroup"
+            membership.write_text("0::/tenant/job\n", encoding="utf-8")
+
+            result = validation.read_cgroup_metrics(membership, root)
+
+        self.assertEqual(result["status"], "readable")
+        self.assertIsNone(result["memoryLimitBytes"])
+        self.assertEqual(result["cpuQuotaCores"], 1.5)
+
+    def test_v1_cpu_only_cgroup_preserves_the_ancestor_quota(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            parent = root / "cpu" / "tenant"
+            leaf = parent / "job"
+            leaf.mkdir(parents=True)
+            (parent / "cpu.cfs_quota_us").write_text("200000\n", encoding="utf-8")
+            (parent / "cpu.cfs_period_us").write_text("100000\n", encoding="utf-8")
+            (leaf / "cpu.cfs_quota_us").write_text("-1\n", encoding="utf-8")
+            (leaf / "cpu.cfs_period_us").write_text("100000\n", encoding="utf-8")
+            membership = root / "proc-cgroup"
+            membership.write_text("7:cpu:/tenant/job\n", encoding="utf-8")
+
+            result = validation.read_cgroup_metrics(membership, root)
+
+        self.assertEqual(result["status"], "readable")
+        self.assertIsNone(result["memoryLimitBytes"])
+        self.assertEqual(result["cpuQuotaCores"], 2.0)
+
+    def test_unreadable_membership_or_missing_cgroup_directory_fails_closed(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            missing_membership = validation.read_cgroup_metrics(
+                root / "missing-cgroup-file", root
+            )
+            membership = root / "proc-cgroup"
+            membership.write_text("0::/tenant/job\n", encoding="utf-8")
+            missing_directory = validation.read_cgroup_metrics(membership, root)
+
+        self.assertEqual(missing_membership["status"], "unreadable")
+        self.assertEqual(missing_directory["status"], "unreadable")
+
+    def test_v1_ancestor_limits_and_cpu_quota_are_the_strictest_bounds(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            memory_parent = root / "memory" / "tenant"
+            memory_leaf = memory_parent / "job"
+            cpu_parent = root / "cpu,cpuacct" / "tenant"
+            cpu_leaf = cpu_parent / "job"
+            memory_leaf.mkdir(parents=True)
+            cpu_leaf.mkdir(parents=True)
+            (memory_parent / "memory.limit_in_bytes").write_text(
+                "8192\n", encoding="utf-8"
+            )
+            (memory_parent / "memory.usage_in_bytes").write_text(
+                "7168\n", encoding="utf-8"
+            )
+            (memory_leaf / "memory.limit_in_bytes").write_text(
+                "16384\n", encoding="utf-8"
+            )
+            (memory_leaf / "memory.usage_in_bytes").write_text(
+                "1024\n", encoding="utf-8"
+            )
+            (cpu_parent / "cpu.cfs_quota_us").write_text("200000\n", encoding="utf-8")
+            (cpu_parent / "cpu.cfs_period_us").write_text("100000\n", encoding="utf-8")
+            (cpu_leaf / "cpu.cfs_quota_us").write_text("-1\n", encoding="utf-8")
+            (cpu_leaf / "cpu.cfs_period_us").write_text("100000\n", encoding="utf-8")
+            (cpu_leaf / "cpu.stat").write_text(
+                "nr_periods 10\nthrottled_time 2500000\n", encoding="utf-8"
+            )
+            membership = root / "proc-cgroup"
+            membership.write_text(
+                "5:memory:/tenant/job\n7:cpu,cpuacct:/tenant/job\n",
+                encoding="utf-8",
+            )
+
+            result = validation.read_cgroup_metrics(membership, root)
+
+        self.assertEqual(result["memoryLimitBytes"], 8192)
+        self.assertEqual(result["memoryAvailableBytes"], 1024)
+        self.assertEqual(result["cpuQuotaCores"], 2.0)
+        self.assertEqual(result["cpuStats"]["throttled_usec"], 2500)
+
+    def test_v1_finite_ancestor_limit_requires_its_own_usage_sample(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            parent = root / "memory" / "tenant"
+            leaf = parent / "job"
+            leaf.mkdir(parents=True)
+            (parent / "memory.limit_in_bytes").write_text("8192\n", encoding="utf-8")
+            membership = root / "proc-cgroup"
+            membership.write_text("5:memory:/tenant/job\n", encoding="utf-8")
+
+            result = validation.read_cgroup_metrics(membership, root)
+
+        self.assertEqual(result["status"], "unreadable")
+        self.assertIn("usage sample", result["reason"])
+
+    def test_v1_finite_ancestor_limit_is_used_when_leaf_has_no_memory_files(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            parent = root / "memory" / "tenant"
+            leaf = parent / "job"
+            leaf.mkdir(parents=True)
+            (parent / "memory.limit_in_bytes").write_text("8192\n", encoding="utf-8")
+            (parent / "memory.usage_in_bytes").write_text("6144\n", encoding="utf-8")
+            membership = root / "proc-cgroup"
+            membership.write_text("5:memory:/tenant/job\n", encoding="utf-8")
+
+            result = validation.read_cgroup_metrics(membership, root)
+
+        self.assertEqual(result["status"], "readable")
+        self.assertEqual(result["memoryLimitBytes"], 8192)
+        self.assertEqual(result["memoryAvailableBytes"], 2048)
+        self.assertIsNone(result["memoryCurrentBytes"])
+
+    def test_memory_pressure_parser_validates_psi_some_avg10(self) -> None:
+        self.assertEqual(
+            validation.parse_pressure_avg10(
+                "some avg10=0.75 avg60=0.50 avg300=0.25 total=100\n"
+                "full avg10=0.01 avg60=0.01 avg300=0.01 total=2\n"
+            ),
+            0.75,
+        )
+        self.assertIsNone(validation.parse_pressure_avg10("full avg10=1.0 total=1\n"))
+        self.assertIsNone(validation.parse_pressure_avg10("some avg10=101.0 total=1\n"))
+
+    @mock.patch.object(validation.os, "sched_getaffinity", return_value=set(range(6)))
+    def test_affinity_processor_count_reports_the_allowed_cpu_set(
+        self, _affinity: object
+    ) -> None:
+        self.assertEqual(validation.affinity_processor_count(), 6)
+
+    def test_cgroup_headroom_tracks_changes_in_current_memory_usage(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            leaf = root / "tenant" / "job"
+            leaf.mkdir(parents=True)
+            (leaf / "memory.max").write_text("8192\n", encoding="utf-8")
+            current_path = leaf / "memory.current"
+            current_path.write_text("1024\n", encoding="utf-8")
+            membership = root / "proc-cgroup"
+            membership.write_text("0::/tenant/job\n", encoding="utf-8")
+
+            first = validation.read_cgroup_metrics(membership, root)
+            current_path.write_text("6144\n", encoding="utf-8")
+            second = validation.read_cgroup_metrics(membership, root)
+
+        self.assertEqual(first["memoryAvailableBytes"], 7168)
+        self.assertEqual(second["memoryAvailableBytes"], 2048)
+
+    def test_resource_snapshot_uses_minimum_host_and_cgroup_memory_limit_and_headroom(
+        self,
+    ) -> None:
+        with (
+            mock.patch.object(
+                validation,
+                "read_meminfo",
+                return_value={
+                    "MemTotal": 16 * 1024**3,
+                    "MemAvailable": 2 * 1024**3,
+                    "SwapTotal": 4 * 1024**3,
+                    "SwapFree": 3 * 1024**3,
+                },
+            ),
+            mock.patch.object(
+                validation,
+                "read_cgroup_metrics",
+                return_value={
+                    "status": "readable",
+                    "memoryLimitBytes": 8 * 1024**3,
+                    "memoryAvailableBytes": 3 * 1024**3,
+                    "memoryPressureAvg10Percent": 0.75,
+                },
+            ),
+            mock.patch.object(
+                validation, "estimated_cpu_parallelism_cores", return_value=4.0
+            ),
+            mock.patch.object(validation, "physical_core_count", return_value=6),
+            mock.patch.object(validation, "read_load_average", return_value=None),
+        ):
+            snapshot = validation.current_resource_snapshot()
+
+        self.assertEqual(snapshot["physicalCoreCount"], 6)
+        self.assertEqual(snapshot["effectiveMemoryLimitBytes"], 8 * 1024**3)
+        self.assertEqual(snapshot["effectiveMemoryAvailableBytes"], 2 * 1024**3)
+        self.assertEqual(snapshot["swapTotalBytes"], 4 * 1024**3)
+        self.assertEqual(snapshot["swapFreeBytes"], 3 * 1024**3)
+        self.assertEqual(snapshot["memoryPressureAvg10Percent"], 0.75)
+
+    def test_unreadable_cgroup_does_not_fall_back_to_host_available_memory(
+        self,
+    ) -> None:
+        with (
+            mock.patch.object(
+                validation,
+                "read_meminfo",
+                return_value={"MemTotal": 16 * 1024**3, "MemAvailable": 12 * 1024**3},
+            ),
+            mock.patch.object(
+                validation,
+                "read_cgroup_metrics",
+                return_value={"status": "unreadable", "memoryAvailableBytes": None},
+            ),
+            mock.patch.object(
+                validation, "estimated_cpu_parallelism_cores", return_value=4.0
+            ),
+            mock.patch.object(validation, "read_load_average", return_value=None),
+        ):
+            snapshot = validation.current_resource_snapshot()
+
+        self.assertIsNone(snapshot["effectiveMemoryAvailableBytes"])
+
+    def test_resource_snapshot_preserves_a_zero_finite_cgroup_memory_limit(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            leaf = root / "leaf"
+            leaf.mkdir()
+            (leaf / "memory.max").write_text("0\n", encoding="utf-8")
+            (leaf / "memory.current").write_text("0\n", encoding="utf-8")
+            membership = root / "proc-cgroup"
+            membership.write_text("0::/leaf\n", encoding="utf-8")
+            cgroup = validation.read_cgroup_metrics(membership, root)
+            with (
+                mock.patch.object(
+                    validation,
+                    "read_meminfo",
+                    return_value={"MemTotal": 16_384, "MemAvailable": 12_288},
+                ),
+                mock.patch.object(
+                    validation, "read_cgroup_metrics", return_value=cgroup
+                ),
+                mock.patch.object(
+                    validation, "read_memory_pressure_avg10", return_value=None
+                ),
+            ):
+                snapshot = validation.current_resource_snapshot()
+
+        self.assertEqual(cgroup["memoryLimitBytes"], 0)
+        self.assertEqual(snapshot["effectiveMemoryLimitBytes"], 0)
+        self.assertEqual(snapshot["effectiveMemoryAvailableBytes"], 0)
+
+    def test_resource_snapshot_reports_swap_and_host_memory_pressure(self) -> None:
+        with (
+            mock.patch.object(
+                validation,
+                "read_meminfo",
+                return_value={
+                    "MemTotal": 16 * 1024**3,
+                    "MemAvailable": 8 * 1024**3,
+                    "SwapTotal": 2 * 1024**3,
+                    "SwapFree": 1536 * 1024**2,
+                },
+            ),
+            mock.patch.object(
+                validation,
+                "read_cgroup_metrics",
+                return_value={"status": "not-mounted", "memoryAvailableBytes": None},
+            ),
+            mock.patch.object(
+                validation, "read_memory_pressure_avg10", return_value=2.5
+            ),
+            mock.patch.object(
+                validation, "estimated_cpu_parallelism_cores", return_value=4.0
+            ),
+            mock.patch.object(validation, "read_load_average", return_value=None),
+        ):
+            snapshot = validation.current_resource_snapshot()
+
+        self.assertEqual(snapshot["swapTotalBytes"], 2 * 1024**3)
+        self.assertEqual(snapshot["swapFreeBytes"], 1536 * 1024**2)
+        self.assertEqual(snapshot["memoryPressureAvg10Percent"], 2.5)
+
     def test_does_not_fall_back_to_looser_parent_when_leaf_is_unreadable(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -3580,13 +4023,14 @@ class TestCgroupSampling(unittest.TestCase):
             (parent / "memory.current").write_text("0\n", encoding="utf-8")
             leaf = root / "nested" / "leaf"
             leaf.mkdir(parents=True)
+            (leaf / "memory.max").write_text("4096\n", encoding="utf-8")
             membership = root / "proc-cgroup"
             membership.write_text("0::/nested/leaf\n", encoding="utf-8")
 
             result = validation.read_cgroup_metrics(membership, root)
 
         self.assertEqual(result["status"], "unreadable")
-        self.assertIn("process cgroup", result["reason"])
+        self.assertIn("usage sample", result["reason"])
 
 
 class TestTraceSampling(unittest.TestCase):

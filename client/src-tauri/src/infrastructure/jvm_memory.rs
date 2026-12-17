@@ -16,10 +16,12 @@ use std::{
 
 use serde::Deserialize;
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", test))]
 use std::{fs, path::Path};
 
 use crate::infrastructure::machine_resources::CapabilitiesOfMachine;
+#[cfg(target_os = "linux")]
+use crate::infrastructure::resource_probe::detect_diagnostics_of_machine_resources;
 
 #[cfg(test)]
 use std::sync::atomic::AtomicUsize;
@@ -55,6 +57,7 @@ struct CapacityModelPolicy {
     constraints: Vec<String>,
     cpu: CpuCapacityPolicy,
     memory: MemoryCapacityPolicy,
+    diagnostics: ResourceDiagnosticsPolicy,
     workload_correctness_ceiling: String,
     operator_preference: String,
     runtime_representation: RuntimeRepresentationPolicy,
@@ -65,8 +68,22 @@ struct CapacityModelPolicy {
 struct CpuCapacityPolicy {
     current_parallelism_source: String,
     effective_limit_source: String,
+    online_logical_count_source: String,
+    physical_core_count_source: String,
+    process_affinity_source: String,
+    cgroup_quota_source: String,
+    effective_slot_capacity_rule: String,
     physical_core_role: String,
     oversubscription_policy: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ResourceDiagnosticsPolicy {
+    memory_pressure_source: String,
+    swap_source: String,
+    memory_events_source: String,
+    cpu_throttling_source: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -236,6 +253,15 @@ impl SourceOfJvmHeapConfiguration {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkloadMemoryCapacityEstimate {
+    pub workload_kind: String,
+    pub worst_workload_id: String,
+    pub marginal_slot_memory_budget_bytes: u64,
+    /// Evidence-derived capacity only; it is not an admission limit until reviewed and opted in.
+    pub candidate_maximum_trial_slot_capacity: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlanOfLudiiRuntimeMemory {
     pub maximum_heap_bytes: u64,
     pub native_overhead_bytes: u64,
@@ -252,6 +278,7 @@ pub struct PlanOfLudiiRuntimeMemory {
     pub system_application_reserve_bytes: Option<u64>,
     pub usable_memory_budget_bytes: u64,
     pub maximum_trial_slot_capacity_by_memory: usize,
+    pub workload_memory_capacity_estimates: Vec<WorkloadMemoryCapacityEstimate>,
 }
 
 impl PlanOfLudiiRuntimeMemory {
@@ -340,6 +367,7 @@ impl AdmissionOfLudiiRuntime {
                 system_application_reserve_bytes: None,
                 usable_memory_budget_bytes: 0,
                 maximum_trial_slot_capacity_by_memory: 0,
+                workload_memory_capacity_estimates: Vec::new(),
             };
             return Self {
                 inner: Arc::new(InnerOfLudiiRuntimeAdmission {
@@ -381,6 +409,12 @@ impl AdmissionOfLudiiRuntime {
                     usable_bytes,
                     estimated_jvm_memory_bytes,
                     per_trial_slot_memory_budget_bytes,
+                )
+                .min(
+                    policy
+                        .capacity_model
+                        .runtime_representation
+                        .maximum_slot_capacity,
                 );
                 (
                     source,
@@ -407,6 +441,16 @@ impl AdmissionOfLudiiRuntime {
             }
         };
 
+        let workload_memory_capacity_estimates = workload_memory_capacity_estimates(
+            &policy.memory_calibration,
+            usable_memory_budget_bytes,
+            estimated_jvm_memory_bytes,
+            policy
+                .capacity_model
+                .runtime_representation
+                .maximum_slot_capacity,
+        );
+
         let plan = PlanOfLudiiRuntimeMemory {
             maximum_heap_bytes,
             native_overhead_bytes,
@@ -420,6 +464,7 @@ impl AdmissionOfLudiiRuntime {
             system_application_reserve_bytes,
             usable_memory_budget_bytes,
             maximum_trial_slot_capacity_by_memory,
+            workload_memory_capacity_estimates,
         };
 
         tracing::info!(
@@ -436,6 +481,17 @@ impl AdmissionOfLudiiRuntime {
             maximum_trial_slot_capacity_by_memory,
             "Configured the single Ludii runtime memory-admission budget"
         );
+
+        for estimate in &plan.workload_memory_capacity_estimates {
+            tracing::info!(
+                workload_kind = %estimate.workload_kind,
+                worst_workload_id = %estimate.worst_workload_id,
+                marginal_slot_memory_budget_bytes = estimate.marginal_slot_memory_budget_bytes,
+                candidate_maximum_trial_slot_capacity = estimate.candidate_maximum_trial_slot_capacity,
+                evidence_review_status = %policy.memory_calibration.evidence.review_status,
+                "Calculated diagnostic workload-class memory capacity from calibration evidence"
+            );
+        }
 
         if source_of_memory_limit == SourceOfJvmMemoryLimit::ConservativeFallback {
             tracing::warn!(
@@ -630,12 +686,30 @@ fn is_valid_resource_admission_policy(policy: &ResourceAdmissionPolicy) -> bool 
             .iter()
             .map(String::as_str)
             .eq(expected_constraints)
-        && cpu.current_parallelism_source == "process-available-parallelism"
+        && cpu.current_parallelism_source
+            == "strictest-of-process-parallelism-affinity-online-logical-count-and-finite-cgroup-quota"
+        && cpu.effective_slot_capacity_rule
+            == "floor-finite-quota-to-whole-slots;positive-subcore-quota-admits-one-throttled-slot"
         && cpu.effective_limit_source
             == "minimum-of-process-affinity-online-logical-cpus-and-finite-cgroup-quota"
+        && cpu.online_logical_count_source
+            == "linux-sysfs-online;sysinfo-online-cpu-topology-fallback"
+        && cpu.physical_core_count_source
+            == "sysinfo-topology-rust;proc-cpuinfo-socket-core-pairs-python;unknown-when-not-exposed"
+        && cpu.process_affinity_source
+            == "linux-proc-self-status-cpus_allowed_list;python-sched_getaffinity"
+        && cpu.cgroup_quota_source
+            == "strictest-finite-v1-v2-cpu-quota-across-process-cgroup-ancestors"
         && cpu.physical_core_role
             == "record-when-detectable; do-not-substitute-for-logical-parallelism"
         && cpu.oversubscription_policy == "requires-sustained-benchmark-evidence"
+        && capacity_model.diagnostics.memory_pressure_source
+            == "host-and-cgroup-psi-memory-some-avg10"
+        && capacity_model.diagnostics.swap_source == "host-proc-meminfo-swap-total-and-swap-free"
+        && capacity_model.diagnostics.memory_events_source
+            == "cgroup-memory-events-high-max-oom-oom_kill;v1-failcnt-and-oom-control"
+        && capacity_model.diagnostics.cpu_throttling_source
+            == "cgroup-cpu-stat-nr_throttled-and-throttled_usec;v1-throttled_time-normalized-to-microseconds"
         && memory.effective_limit_source == "minimum-of-host-visible-total-and-finite-cgroup-limit"
         && memory.available_headroom_source
             == "minimum-of-host-available-and-finite-cgroup-headroom"
@@ -777,6 +851,40 @@ fn resolve_trial_slot_memory_budget(
     }
 }
 
+fn workload_memory_capacity_estimates(
+    calibration: &MemoryCalibrationPolicy,
+    usable_memory_budget_bytes: u64,
+    estimated_jvm_memory_bytes: u64,
+    maximum_slot_capacity: usize,
+) -> Vec<WorkloadMemoryCapacityEstimate> {
+    calibration
+        .evidence
+        .workload_class_estimates
+        .iter()
+        .filter_map(|estimate| {
+            let budget = (estimate.marginal_p95_bytes_per_additional_slot as f64
+                * calibration.safety_factor)
+                .ceil();
+            if !budget.is_finite() || budget <= 0.0 || budget > u64::MAX as f64 {
+                return None;
+            }
+            let marginal_slot_memory_budget_bytes = budget as u64;
+            let candidate_maximum_trial_slot_capacity = trial_slot_capacity_admitted_by_budget(
+                usable_memory_budget_bytes,
+                estimated_jvm_memory_bytes,
+                marginal_slot_memory_budget_bytes,
+            )
+            .min(maximum_slot_capacity);
+            Some(WorkloadMemoryCapacityEstimate {
+                workload_kind: estimate.workload_kind.clone(),
+                worst_workload_id: estimate.worst_workload_id.clone(),
+                marginal_slot_memory_budget_bytes,
+                candidate_maximum_trial_slot_capacity,
+            })
+        })
+        .collect()
+}
+
 fn trial_slot_capacity_admitted_by_budget(
     usable_memory_budget_bytes: u64,
     estimated_jvm_memory_bytes: u64,
@@ -867,22 +975,27 @@ fn reserve_for_system_and_application(
 fn detect_available_memory(
     capabilities: &CapabilitiesOfMachine,
 ) -> Option<(SourceOfJvmMemoryLimit, u64, u64)> {
-    #[cfg(target_os = "linux")]
-    if let Some(snapshot) = detect_cgroup_memory_snapshot() {
-        let physical_memory_limit = capabilities.total_memory_bytes;
-        let effective_limit_bytes = if physical_memory_limit > 0 {
-            snapshot.limit_bytes.min(physical_memory_limit)
+    let diagnostics = &capabilities.resource_diagnostics;
+    if let Some(cgroup_limit_bytes) = diagnostics.cgroup_memory_limit_bytes {
+        // A finite cgroup limit with an unavailable usage sample is not permission to
+        // fall back to host RAM: doing so could admit more Trials than the container allows.
+        let cgroup_available_bytes = diagnostics.cgroup_memory_available_bytes?;
+        let effective_limit_bytes = if capabilities.total_memory_bytes > 0 {
+            cgroup_limit_bytes.min(capabilities.total_memory_bytes)
         } else {
-            snapshot.limit_bytes
+            cgroup_limit_bytes
         };
-        let available_bytes = if capabilities.total_memory_bytes > 0 {
-            snapshot
-                .available_bytes
-                .min(capabilities.available_memory_bytes)
-        } else {
-            snapshot.available_bytes
+        let available_bytes = cgroup_available_bytes.min(capabilities.available_memory_bytes);
+        let source = match diagnostics.cgroup_version {
+            Some(1) => SourceOfJvmMemoryLimit::CgroupV1,
+            Some(2) => SourceOfJvmMemoryLimit::CgroupV2,
+            _ => return None,
         };
-        return Some((snapshot.source, effective_limit_bytes, available_bytes));
+        return Some((source, effective_limit_bytes, available_bytes));
+    }
+
+    if diagnostics.cgroup_status == "unreadable" {
+        return None;
     }
 
     if capabilities.total_memory_bytes > 0
@@ -906,33 +1019,53 @@ struct SnapshotOfCgroupMemory {
     available_bytes: u64,
 }
 
-#[cfg(target_os = "linux")]
-fn detect_cgroup_memory_snapshot() -> Option<SnapshotOfCgroupMemory> {
-    let contents_of_cgroup = fs::read_to_string("/proc/self/cgroup").ok()?;
+#[cfg(all(target_os = "linux", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ErrorOfCgroupMemorySnapshot;
 
-    if let Some(group_path) = path_of_cgroup_v2(&contents_of_cgroup)
-        && let Some(snapshot) = read_cgroup_memory_snapshot_for_hierarchy(
-            Path::new("/sys/fs/cgroup"),
-            group_path,
-            "memory.max",
-            "memory.current",
-            SourceOfJvmMemoryLimit::CgroupV2,
-        )
-    {
-        return Some(snapshot);
+#[cfg(all(target_os = "linux", test))]
+fn read_current_cgroup_memory_snapshot_for_hierarchy(
+    cgroup_mount: &Path,
+    group_path: &str,
+    name_of_memory_limit_file: &str,
+    name_of_current_usage_file: &str,
+    source: SourceOfJvmMemoryLimit,
+) -> Option<SnapshotOfCgroupMemory> {
+    let mut directory = cgroup_mount.join(group_path.trim_start_matches('/'));
+    let mut most_restrictive_snapshot: Option<SnapshotOfCgroupMemory> = None;
+
+    loop {
+        match read_cgroup_memory_snapshot(
+            &directory,
+            name_of_memory_limit_file,
+            name_of_current_usage_file,
+            source,
+        ) {
+            Ok(Some(snapshot)) => {
+                most_restrictive_snapshot = Some(match most_restrictive_snapshot {
+                    Some(previous) => SnapshotOfCgroupMemory {
+                        source,
+                        limit_bytes: previous.limit_bytes.min(snapshot.limit_bytes),
+                        available_bytes: previous.available_bytes.min(snapshot.available_bytes),
+                    },
+                    None => snapshot,
+                });
+            }
+            Ok(None) => {}
+            // A finite limit without a trustworthy usage sample makes the hierarchy
+            // unknown. Do not silently fall back to a less restrictive ancestor.
+            Err(ErrorOfCgroupMemorySnapshot) => return None,
+        }
+
+        if directory == cgroup_mount || !directory.pop() {
+            break;
+        }
     }
 
-    let group_path = path_of_cgroup_v1_memory(&contents_of_cgroup)?;
-    read_cgroup_memory_snapshot_for_hierarchy(
-        Path::new("/sys/fs/cgroup/memory"),
-        group_path,
-        "memory.limit_in_bytes",
-        "memory.usage_in_bytes",
-        SourceOfJvmMemoryLimit::CgroupV1,
-    )
+    most_restrictive_snapshot
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", test))]
 fn read_cgroup_memory_snapshot_for_hierarchy(
     cgroup_mount: &Path,
     group_path: &str,
@@ -940,132 +1073,83 @@ fn read_cgroup_memory_snapshot_for_hierarchy(
     name_of_current_usage_file: &str,
     source: SourceOfJvmMemoryLimit,
 ) -> Option<SnapshotOfCgroupMemory> {
-    let mut directory = cgroup_mount.join(group_path.trim_start_matches('/'));
-    let mut most_restrictive_snapshot: Option<SnapshotOfCgroupMemory> = None;
-
-    loop {
-        if let Some(snapshot) = read_cgroup_memory_snapshot(
-            &directory,
-            name_of_memory_limit_file,
-            name_of_current_usage_file,
-            source,
-        ) {
-            most_restrictive_snapshot = Some(match most_restrictive_snapshot {
-                Some(previous) => SnapshotOfCgroupMemory {
-                    source,
-                    limit_bytes: previous.limit_bytes.min(snapshot.limit_bytes),
-                    available_bytes: previous.available_bytes.min(snapshot.available_bytes),
-                },
-                None => snapshot,
-            });
-        }
-
-        if directory == cgroup_mount || !directory.pop() {
-            break;
-        }
-    }
-
-    most_restrictive_snapshot
+    read_current_cgroup_memory_snapshot_for_hierarchy(
+        cgroup_mount,
+        group_path,
+        name_of_memory_limit_file,
+        name_of_current_usage_file,
+        source,
+    )
 }
 
 #[cfg(target_os = "linux")]
 fn detect_current_cgroup_memory_snapshot(
     source: SourceOfJvmMemoryLimit,
 ) -> Option<SnapshotOfCgroupMemory> {
-    let contents_of_cgroup = fs::read_to_string("/proc/self/cgroup").ok()?;
-    let (cgroup_mount, group_path, name_of_limit_file, name_of_usage_file) = match source {
-        SourceOfJvmMemoryLimit::CgroupV2 => (
-            Path::new("/sys/fs/cgroup"),
-            path_of_cgroup_v2(&contents_of_cgroup)?,
-            "memory.max",
-            "memory.current",
-        ),
-        SourceOfJvmMemoryLimit::CgroupV1 => (
-            Path::new("/sys/fs/cgroup/memory"),
-            path_of_cgroup_v1_memory(&contents_of_cgroup)?,
-            "memory.limit_in_bytes",
-            "memory.usage_in_bytes",
-        ),
+    // Reuse the canonical probe so startup admission and live adaptive admission apply
+    // identical v1/v2 parsing, ancestor limits, and fail-closed behavior.
+    let diagnostics = detect_diagnostics_of_machine_resources();
+    let expected_version = match source {
+        SourceOfJvmMemoryLimit::CgroupV1 => 1,
+        SourceOfJvmMemoryLimit::CgroupV2 => 2,
         SourceOfJvmMemoryLimit::HostAvailableMemory
         | SourceOfJvmMemoryLimit::ConservativeFallback => return None,
     };
-
-    read_current_cgroup_memory_snapshot_for_hierarchy(
-        cgroup_mount,
-        group_path,
-        name_of_limit_file,
-        name_of_usage_file,
-        source,
-    )
-}
-
-#[cfg(target_os = "linux")]
-fn read_current_cgroup_memory_snapshot_for_hierarchy(
-    cgroup_mount: &Path,
-    group_path: &str,
-    name_of_limit_file: &str,
-    name_of_usage_file: &str,
-    source: SourceOfJvmMemoryLimit,
-) -> Option<SnapshotOfCgroupMemory> {
-    let mut directory = cgroup_mount.join(group_path.trim_start_matches('/'));
-    let mut most_restrictive_snapshot: Option<SnapshotOfCgroupMemory> = None;
-
-    loop {
-        // An explicitly unlimited ancestor does not impose a memory bound. Any
-        // unreadable limit or finite-limit usage sample makes the whole reading
-        // unknown rather than allowing a less restrictive partial hierarchy.
-        let limit_contents = fs::read_to_string(directory.join(name_of_limit_file)).ok()?;
-        if let Some(limit_bytes) = parse_finite_cgroup_limit(&limit_contents) {
-            let current_usage_bytes = fs::read_to_string(directory.join(name_of_usage_file))
-                .ok()?
-                .trim()
-                .parse::<u64>()
-                .ok()?;
-            let snapshot = SnapshotOfCgroupMemory {
-                source,
-                limit_bytes,
-                available_bytes: limit_bytes.saturating_sub(current_usage_bytes),
-            };
-            most_restrictive_snapshot = Some(match most_restrictive_snapshot {
-                Some(previous) => SnapshotOfCgroupMemory {
-                    source,
-                    limit_bytes: previous.limit_bytes.min(snapshot.limit_bytes),
-                    available_bytes: previous.available_bytes.min(snapshot.available_bytes),
-                },
-                None => snapshot,
-            });
-        }
-
-        if directory == cgroup_mount || !directory.pop() {
-            break;
-        }
+    if diagnostics.cgroup_version != Some(expected_version)
+        || diagnostics.cgroup_status != "readable"
+    {
+        return None;
     }
 
-    most_restrictive_snapshot
+    Some(SnapshotOfCgroupMemory {
+        source,
+        limit_bytes: diagnostics.cgroup_memory_limit_bytes?,
+        available_bytes: diagnostics.cgroup_memory_available_bytes?,
+    })
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", test))]
 fn read_cgroup_memory_snapshot(
     directory: &Path,
     name_of_memory_limit_file: &str,
     name_of_current_usage_file: &str,
     source: SourceOfJvmMemoryLimit,
-) -> Option<SnapshotOfCgroupMemory> {
-    let limit_contents = fs::read_to_string(directory.join(name_of_memory_limit_file)).ok()?;
-    let limit_bytes = parse_finite_cgroup_limit(&limit_contents)?;
-    let current_usage_bytes = fs::read_to_string(directory.join(name_of_current_usage_file))
-        .ok()
-        .and_then(|contents| contents.trim().parse::<u64>().ok())
-        .unwrap_or(limit_bytes);
+) -> Result<Option<SnapshotOfCgroupMemory>, ErrorOfCgroupMemorySnapshot> {
+    let limit_path = directory.join(name_of_memory_limit_file);
+    let limit_contents = match fs::read_to_string(limit_path) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(ErrorOfCgroupMemorySnapshot),
+    };
+    let limit_value = limit_contents.trim();
+    if limit_value == "max" {
+        return Ok(None);
+    }
 
-    Some(SnapshotOfCgroupMemory {
+    // Parse separately so malformed data fails closed while the cgroup v1 unlimited
+    // sentinel remains distinguishable from a finite limit.
+    let numeric_limit = limit_value
+        .parse::<u64>()
+        .map_err(|_| ErrorOfCgroupMemorySnapshot)?;
+    if numeric_limit >= (1_u64 << 60) {
+        return Ok(None);
+    }
+    let limit_bytes = parse_finite_cgroup_limit(limit_value).ok_or(ErrorOfCgroupMemorySnapshot)?;
+    let usage_contents = fs::read_to_string(directory.join(name_of_current_usage_file))
+        .map_err(|_| ErrorOfCgroupMemorySnapshot)?;
+    let current_usage_bytes = usage_contents
+        .trim()
+        .parse::<u64>()
+        .map_err(|_| ErrorOfCgroupMemorySnapshot)?;
+
+    Ok(Some(SnapshotOfCgroupMemory {
         source,
         limit_bytes,
         available_bytes: limit_bytes.saturating_sub(current_usage_bytes),
-    })
+    }))
 }
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(test)]
 fn parse_finite_cgroup_limit(contents: &str) -> Option<u64> {
     let value = contents.trim();
     if value.is_empty() || value == "max" {
@@ -1073,7 +1157,7 @@ fn parse_finite_cgroup_limit(contents: &str) -> Option<u64> {
     }
     let limit_bytes = value.parse::<u64>().ok()?;
     // cgroup v1 represents an unlimited limit with a very large sentinel value.
-    (limit_bytes > 0 && limit_bytes < (1_u64 << 60)).then_some(limit_bytes)
+    (limit_bytes < (1_u64 << 60)).then_some(limit_bytes)
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -1118,7 +1202,113 @@ mod tests {
             system_application_reserve_bytes: Some(2 * BYTES_PER_GIBIBYTE),
             usable_memory_budget_bytes,
             maximum_trial_slot_capacity_by_memory,
+            workload_memory_capacity_estimates: Vec::new(),
         }
+    }
+
+    #[test]
+    fn workload_capacity_estimates_use_distinct_calibrated_memory_budgets() {
+        let policy = resource_admission_policy()
+            .expect("The embedded resource-admission policy must be valid.");
+        let estimates = workload_memory_capacity_estimates(
+            &policy.memory_calibration,
+            8 * BYTES_PER_GIBIBYTE,
+            2 * BYTES_PER_GIBIBYTE,
+            policy
+                .capacity_model
+                .runtime_representation
+                .maximum_slot_capacity,
+        );
+        let random = estimates
+            .iter()
+            .find(|estimate| estimate.workload_kind == "random-only")
+            .expect("the random workload calibration should be present");
+        let uct = estimates
+            .iter()
+            .find(|estimate| estimate.workload_kind == "uct-containing")
+            .expect("the UCT workload calibration should be present");
+
+        assert_eq!(random.marginal_slot_memory_budget_bytes, 24_126_610);
+        assert_eq!(uct.marginal_slot_memory_budget_bytes, 223_713_280);
+        assert!(
+            random.candidate_maximum_trial_slot_capacity
+                > uct.candidate_maximum_trial_slot_capacity
+        );
+    }
+
+    #[test]
+    fn memory_capacity_is_bounded_by_runtime_representation_after_overflow_safe_calculation() {
+        let policy = resource_admission_policy()
+            .expect("The embedded resource-admission policy must be valid.");
+        let capacity = trial_slot_capacity_admitted_by_budget(u64::MAX, 1, 1).min(
+            policy
+                .capacity_model
+                .runtime_representation
+                .maximum_slot_capacity,
+        );
+
+        assert_eq!(capacity, i32::MAX as usize);
+    }
+
+    #[test]
+    fn finite_cgroup_capacity_uses_the_stricter_host_and_cgroup_memory_headroom() {
+        let capabilities = CapabilitiesOfMachine {
+            cpu_model: "Test CPU".to_owned(),
+            physical_core_count: Some(4),
+            logical_processor_count: 8,
+            available_parallelism: 8,
+            total_memory_bytes: 16 * BYTES_PER_GIBIBYTE,
+            available_memory_bytes: 2 * BYTES_PER_GIBIBYTE,
+            operating_system: "Test OS".to_owned(),
+            architecture: "test-architecture".to_owned(),
+            resource_diagnostics:
+                crate::infrastructure::resource_probe::DiagnosticsOfMachineResources {
+                    cgroup_version: Some(2),
+                    cgroup_status: "readable",
+                    cgroup_memory_limit_bytes: Some(8 * BYTES_PER_GIBIBYTE),
+                    cgroup_memory_available_bytes: Some(3 * BYTES_PER_GIBIBYTE),
+                    ..Default::default()
+                },
+        };
+
+        assert_eq!(
+            detect_available_memory(&capabilities),
+            Some((
+                SourceOfJvmMemoryLimit::CgroupV2,
+                8 * BYTES_PER_GIBIBYTE,
+                2 * BYTES_PER_GIBIBYTE,
+            ))
+        );
+    }
+
+    #[test]
+    fn low_memory_headroom_does_not_admit_the_shared_runtime() {
+        assert_eq!(trial_slot_capacity_admitted_by_budget(100, 101, 1), 0);
+        assert_eq!(trial_slot_capacity_admitted_by_budget(100, 100, 1), 1);
+    }
+
+    #[test]
+    fn finite_cgroup_limit_without_usage_sample_is_not_replaced_by_host_memory() {
+        let capabilities = CapabilitiesOfMachine {
+            cpu_model: "Test CPU".to_owned(),
+            physical_core_count: Some(4),
+            logical_processor_count: 8,
+            available_parallelism: 8,
+            total_memory_bytes: 16 * BYTES_PER_GIBIBYTE,
+            available_memory_bytes: 12 * BYTES_PER_GIBIBYTE,
+            operating_system: "Test OS".to_owned(),
+            architecture: "test-architecture".to_owned(),
+            resource_diagnostics:
+                crate::infrastructure::resource_probe::DiagnosticsOfMachineResources {
+                    cgroup_version: Some(2),
+                    cgroup_status: "readable",
+                    cgroup_memory_limit_bytes: Some(4 * BYTES_PER_GIBIBYTE),
+                    cgroup_memory_available_bytes: None,
+                    ..Default::default()
+                },
+        };
+
+        assert_eq!(detect_available_memory(&capabilities), None);
     }
 
     #[test]
@@ -1487,6 +1677,7 @@ mod tests {
             Some(BYTES_PER_GIBIBYTE)
         );
         assert_eq!(parse_finite_cgroup_limit("max"), None);
+        assert_eq!(parse_finite_cgroup_limit("0"), Some(0));
         assert_eq!(parse_finite_cgroup_limit("9223372036854771712"), None);
         assert_eq!(parse_finite_cgroup_limit("unavailable"), None);
     }
@@ -1562,6 +1753,7 @@ mod tests {
             maximum_trial_slot_capacity_by_memory: policy
                 .trial_slot_admission
                 .unknown_memory_limit_fallback_capacity,
+            workload_memory_capacity_estimates: Vec::new(),
         };
 
         let admission = AdmissionOfLudiiRuntime {

@@ -88,10 +88,15 @@
       "runtime-representation-limit"
     ],
     "cpu": {
-      "currentParallelismSource": "process-available-parallelism",
+      "currentParallelismSource": "strictest-of-process-parallelism-affinity-online-logical-count-and-finite-cgroup-quota",
       "effectiveLimitSource": "minimum-of-process-affinity-online-logical-cpus-and-finite-cgroup-quota",
+      "onlineLogicalCountSource": "linux-sysfs-online;sysinfo-online-cpu-topology-fallback",
+      "physicalCoreCountSource": "sysinfo-topology-rust;proc-cpuinfo-socket-core-pairs-python;unknown-when-not-exposed",
+      "processAffinitySource": "linux-proc-self-status-cpus_allowed_list;python-sched_getaffinity",
+      "cgroupQuotaSource": "strictest-finite-v1-v2-cpu-quota-across-process-cgroup-ancestors",
       "physicalCoreRole": "record-when-detectable; do-not-substitute-for-logical-parallelism",
-      "oversubscriptionPolicy": "requires-sustained-benchmark-evidence"
+      "oversubscriptionPolicy": "requires-sustained-benchmark-evidence",
+      "effectiveSlotCapacityRule": "floor-finite-quota-to-whole-slots;positive-subcore-quota-admits-one-throttled-slot"
     },
     "memory": {
       "effectiveLimitSource": "minimum-of-host-visible-total-and-finite-cgroup-limit",
@@ -145,6 +150,12 @@
     "runtimeRepresentation": {
       "maximumSlotCapacity": 2147483647,
       "representation": "signed-32-bit"
+    },
+    "diagnostics": {
+      "memoryPressureSource": "host-and-cgroup-psi-memory-some-avg10",
+      "swapSource": "host-proc-meminfo-swap-total-and-swap-free",
+      "memoryEventsSource": "cgroup-memory-events-high-max-oom-oom_kill;v1-failcnt-and-oom-control",
+      "cpuThrottlingSource": "cgroup-cpu-stat-nr_throttled-and-throttled_usec;v1-throttled_time-normalized-to-microseconds"
     }
   },
   "trialSlotAdmission": {

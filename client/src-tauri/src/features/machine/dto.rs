@@ -149,6 +149,7 @@ mod tests {
             available_memory_bytes: 16_000,
             operating_system: "Test OS".to_owned(),
             architecture: "test-architecture".to_owned(),
+            resource_diagnostics: Default::default(),
         }
     }
 
@@ -167,6 +168,7 @@ mod tests {
             system_application_reserve_bytes: Some(1_536),
             usable_memory_budget_bytes: u64::MAX,
             maximum_trial_slot_capacity_by_memory,
+            workload_memory_capacity_estimates: Vec::new(),
         }
     }
 
@@ -260,6 +262,7 @@ mod tests {
             available_memory_bytes: u64::MAX - 1,
             operating_system: "Test OS".to_owned(),
             architecture: "test-architecture".to_owned(),
+            resource_diagnostics: Default::default(),
         };
 
         let projected = CapabilitiesOfMachineForSettings::from(capabilities);

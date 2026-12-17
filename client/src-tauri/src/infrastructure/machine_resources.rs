@@ -1,13 +1,18 @@
 //! Read-only hardware capabilities and live system resource measurements.
 //!
-//! CPU measurements are informational. Volvelle configures global trial-slot capacity
-//! through its machine preference and applies one Rust-owned estimated runtime-memory
-//! admission budget; CPU scheduling and actual RSS remain under OS control.
+//! CPU utilization measurements are informational. Effective CPU capacity bounds the global
+//! trial-slot preference, and one Rust-owned estimated runtime-memory budget controls memory
+//! admission; actual CPU scheduling and RSS enforcement remain under OS control.
 
 use std::sync::Mutex;
 
 use serde::{Serialize, Serializer};
 use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
+
+use super::resource_probe::{
+    DiagnosticsOfMachineResources, detect_diagnostics_of_machine_resources,
+    detect_online_logical_processor_count, effective_cpu_parallelism,
+};
 
 pub const EVENT_OF_MACHINE_RESOURCE_USAGE: &str = "machine-resource-usage";
 pub const INTERVAL_OF_MACHINE_RESOURCE_SAMPLING_IN_SECONDS: u64 = 2;
@@ -30,6 +35,25 @@ pub struct CapabilitiesOfMachine {
     pub available_memory_bytes: u64,
     pub operating_system: String,
     pub architecture: String,
+    pub resource_diagnostics: DiagnosticsOfMachineResources,
+}
+
+fn effective_available_memory_bytes(
+    total_memory_bytes: u64,
+    host_available_memory_bytes: u64,
+    diagnostics: &DiagnosticsOfMachineResources,
+) -> u64 {
+    match (
+        diagnostics.cgroup_status,
+        diagnostics.cgroup_memory_limit_bytes,
+        diagnostics.cgroup_memory_available_bytes,
+    ) {
+        ("unreadable", _, _) => 0,
+        (_, Some(_), Some(cgroup_available)) if total_memory_bytes == 0 => cgroup_available,
+        (_, Some(_), Some(cgroup_available)) => host_available_memory_bytes.min(cgroup_available),
+        (_, Some(_), None) => 0,
+        _ => host_available_memory_bytes,
+    }
 }
 
 impl CapabilitiesOfMachine {
@@ -40,12 +64,29 @@ impl CapabilitiesOfMachine {
                 .with_memory(MemoryRefreshKind::everything()),
         )
         .ok();
-        let available_parallelism = available_parallelism_of_process();
+        let process_parallelism = available_parallelism_of_process();
+        let fallback_logical_processor_count = system
+            .as_ref()
+            .map_or(process_parallelism, |system| system.cpus().len().max(1));
+        let logical_processor_count =
+            detect_online_logical_processor_count(fallback_logical_processor_count);
+        let resource_diagnostics = detect_diagnostics_of_machine_resources();
+        let available_parallelism = effective_cpu_parallelism(
+            process_parallelism,
+            logical_processor_count,
+            resource_diagnostics.affinity_processor_count,
+            resource_diagnostics.cgroup_cpu_quota_millicores,
+        );
         let total_memory_bytes = system.as_ref().map_or(0, System::total_memory);
-        let available_memory_bytes = system
+        let host_available_memory_bytes = system
             .as_ref()
             .map_or(0, System::available_memory)
             .min(total_memory_bytes);
+        let available_memory_bytes = effective_available_memory_bytes(
+            total_memory_bytes,
+            host_available_memory_bytes,
+            &resource_diagnostics,
+        );
 
         Self {
             cpu_model: system
@@ -57,9 +98,7 @@ impl CapabilitiesOfMachine {
             physical_core_count: System::physical_core_count()
                 .ok()
                 .filter(|count| *count > 0),
-            logical_processor_count: system
-                .as_ref()
-                .map_or(available_parallelism, |system| system.cpus().len().max(1)),
+            logical_processor_count,
             available_parallelism,
             total_memory_bytes,
             available_memory_bytes,
@@ -67,6 +106,7 @@ impl CapabilitiesOfMachine {
                 .or_else(|_| System::name())
                 .unwrap_or_else(|_| std::env::consts::OS.to_owned()),
             architecture: std::env::consts::ARCH.to_owned(),
+            resource_diagnostics,
         }
     }
 }
@@ -195,6 +235,58 @@ mod tests {
         assert!(capabilities.logical_processor_count >= 1);
         assert!(!capabilities.architecture.is_empty());
         assert!(!capabilities.operating_system.is_empty());
+    }
+
+    #[test]
+    fn finite_cgroup_headroom_is_usable_when_host_memory_totals_are_unavailable() {
+        let diagnostics = DiagnosticsOfMachineResources {
+            cgroup_status: "readable",
+            cgroup_version: Some(2),
+            cgroup_memory_limit_bytes: Some(8_192),
+            cgroup_memory_available_bytes: Some(6_144),
+            ..Default::default()
+        };
+
+        assert_eq!(effective_available_memory_bytes(0, 0, &diagnostics), 6_144);
+    }
+
+    #[test]
+    fn effective_memory_headroom_uses_the_stricter_host_and_cgroup_sample() {
+        let diagnostics = DiagnosticsOfMachineResources {
+            cgroup_status: "readable",
+            cgroup_version: Some(2),
+            cgroup_memory_limit_bytes: Some(8_192),
+            cgroup_memory_available_bytes: Some(6_144),
+            ..Default::default()
+        };
+
+        assert_eq!(
+            effective_available_memory_bytes(16_384, 4_096, &diagnostics),
+            4_096
+        );
+    }
+
+    #[test]
+    fn unreadable_or_incomplete_finite_cgroup_memory_fails_closed() {
+        let unreadable = DiagnosticsOfMachineResources {
+            cgroup_status: "unreadable",
+            ..Default::default()
+        };
+        let missing_usage = DiagnosticsOfMachineResources {
+            cgroup_status: "readable",
+            cgroup_memory_limit_bytes: Some(8_192),
+            cgroup_memory_available_bytes: None,
+            ..Default::default()
+        };
+
+        assert_eq!(
+            effective_available_memory_bytes(16_384, 12_288, &unreadable),
+            0
+        );
+        assert_eq!(
+            effective_available_memory_bytes(16_384, 12_288, &missing_usage),
+            0
+        );
     }
 
     #[test]

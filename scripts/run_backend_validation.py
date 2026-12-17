@@ -855,9 +855,20 @@ def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
         != "minimum-of-resource-and-policy-constraints"
         or capacity_model.get("constraints") != expected_constraints
         or not isinstance(cpu_model, dict)
-        or cpu_model.get("currentParallelismSource") != "process-available-parallelism"
+        or cpu_model.get("currentParallelismSource")
+        != "strictest-of-process-parallelism-affinity-online-logical-count-and-finite-cgroup-quota"
+        or cpu_model.get("effectiveSlotCapacityRule")
+        != "floor-finite-quota-to-whole-slots;positive-subcore-quota-admits-one-throttled-slot"
         or cpu_model.get("effectiveLimitSource")
         != "minimum-of-process-affinity-online-logical-cpus-and-finite-cgroup-quota"
+        or cpu_model.get("onlineLogicalCountSource")
+        != "linux-sysfs-online;sysinfo-online-cpu-topology-fallback"
+        or cpu_model.get("physicalCoreCountSource")
+        != "sysinfo-topology-rust;proc-cpuinfo-socket-core-pairs-python;unknown-when-not-exposed"
+        or cpu_model.get("processAffinitySource")
+        != "linux-proc-self-status-cpus_allowed_list;python-sched_getaffinity"
+        or cpu_model.get("cgroupQuotaSource")
+        != "strictest-finite-v1-v2-cpu-quota-across-process-cgroup-ancestors"
         or cpu_model.get("physicalCoreRole")
         != "record-when-detectable; do-not-substitute-for-logical-parallelism"
         or cpu_model.get("oversubscriptionPolicy")
@@ -894,6 +905,15 @@ def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
         raise ValidationError(
             "Resource policy capacityModel must define the canonical UCT/UCT minimum-constraint resource model."
         )
+
+    expected_diagnostics = {
+        "memoryPressureSource": "host-and-cgroup-psi-memory-some-avg10",
+        "swapSource": "host-proc-meminfo-swap-total-and-swap-free",
+        "memoryEventsSource": "cgroup-memory-events-high-max-oom-oom_kill;v1-failcnt-and-oom-control",
+        "cpuThrottlingSource": "cgroup-cpu-stat-nr_throttled-and-throttled_usec;v1-throttled_time-normalized-to-microseconds",
+    }
+    if capacity_model.get("diagnostics") != expected_diagnostics:
+        raise ValidationError("Resource policy diagnostic signal contract is invalid.")
 
     capacity_cases = memory_model.get("capacityConformanceCases")
     if (
@@ -1242,6 +1262,74 @@ def ensure_architecture_approval(root: Path) -> dict[str, Any]:
     }
 
 
+def parse_linux_physical_core_count(cpuinfo: str) -> int | None:
+    """Count distinct physical socket/core pairs without guessing missing topology."""
+    physical_cores: set[tuple[int, int]] = set()
+    for processor in re.split(r"\n\s*\n", cpuinfo.strip()):
+        fields: dict[str, int] = {}
+        for line in processor.splitlines():
+            key, separator, value = line.partition(":")
+            if not separator:
+                continue
+            normalized_key = key.strip().lower()
+            if normalized_key in {"physical id", "core id"}:
+                try:
+                    fields[normalized_key] = int(value.strip())
+                except ValueError:
+                    fields.pop(normalized_key, None)
+        if "physical id" in fields and "core id" in fields:
+            physical_cores.add((fields["physical id"], fields["core id"]))
+    return len(physical_cores) if physical_cores else None
+
+
+def physical_core_count() -> int | None:
+    """Detect physical cores on Linux; return unknown when topology is not exposed."""
+    try:
+        cpuinfo = Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    return parse_linux_physical_core_count(cpuinfo)
+
+
+def parse_linux_cpu_list(value: str) -> int | None:
+    """Count Linux CPU-list ranges such as ``0-3,5,8-9`` safely."""
+    count = 0
+    found = False
+    for part in value.strip().split(","):
+        if not part:
+            return None
+        start_text, separator, end_text = part.partition("-")
+        try:
+            start = int(start_text)
+            end = int(end_text) if separator else start
+        except ValueError:
+            return None
+        if start < 0 or end < start:
+            return None
+        count += end - start + 1
+        if count > sys.maxsize:
+            return None
+        found = True
+    return count if found and count > 0 else None
+
+
+def online_logical_processor_count(
+    online_path: Path = Path("/sys/devices/system/cpu/online"),
+    fallback: int | None = None,
+) -> int | None:
+    """Read online logical CPUs, falling back only when sysfs is unavailable."""
+    try:
+        count = parse_linux_cpu_list(online_path.read_text(encoding="utf-8"))
+    except OSError:
+        count = None
+    if count is not None:
+        return count
+    if isinstance(fallback, int) and not isinstance(fallback, bool) and fallback > 0:
+        return fallback
+    configured = os.cpu_count()
+    return configured if isinstance(configured, int) and configured > 0 else None
+
+
 def read_meminfo() -> dict[str, int]:
     values: dict[str, int] = {}
     path = Path("/proc/meminfo")
@@ -1277,69 +1365,199 @@ def parse_key_value_file(path: Path) -> dict[str, int]:
     return values
 
 
-def read_cgroup_v2(root: Path) -> dict[str, Any]:
-    limit_path = root / "memory.max"
-    current_path = root / "memory.current"
-    if not limit_path.is_file() or not current_path.is_file():
+def safe_cgroup_directory(mount_root: Path, group_path: str) -> Path:
+    """Resolve a proc cgroup path without allowing traversal outside its mount."""
+    relative = Path(group_path.lstrip("/"))
+    if any(part == ".." for part in relative.parts):
+        raise ValueError(
+            "The process cgroup path contains a parent-directory component."
+        )
+    directory = mount_root / relative
+    if not directory.is_relative_to(mount_root):
+        raise ValueError("The process cgroup path escapes its controller mount.")
+    return directory
+
+
+def cgroup_directories_from_leaf_to_root(leaf: Path, mount_root: Path) -> list[Path]:
+    directories: list[Path] = []
+    current = leaf
+    while True:
+        directories.append(current)
+        if current == mount_root or not current.is_relative_to(mount_root):
+            break
+        current = current.parent
+    return directories
+
+
+def parse_pressure_avg10(contents: str) -> float | None:
+    for line in contents.splitlines():
+        if not line.startswith("some "):
+            continue
+        for field in line.split():
+            if field.startswith("avg10="):
+                try:
+                    value = float(field.partition("=")[2])
+                except ValueError:
+                    return None
+                return value if math.isfinite(value) and 0 <= value <= 100 else None
+    return None
+
+
+def read_memory_pressure_avg10(
+    path: Path = Path("/proc/pressure/memory"),
+) -> float | None:
+    try:
+        return parse_pressure_avg10(path.read_text(encoding="utf-8"))
+    except OSError:
+        return None
+
+
+def read_cgroup_v2(root: Path, mount_root: Path) -> dict[str, Any]:
+    if not root.is_dir():
         return {
             "status": "unreadable",
-            "reason": "The process cgroup has no readable v2 memory controller files.",
+            "reason": "The process cgroup v2 directory is unavailable.",
         }
-    raw_limit = limit_path.read_text(encoding="utf-8").strip()
-    current = int(current_path.read_text(encoding="utf-8").strip())
-    limit = None if raw_limit == "max" else int(raw_limit)
-    cpu_quota = None
-    cpu_path = root / "cpu.max"
-    if cpu_path.is_file():
+
+    directories = cgroup_directories_from_leaf_to_root(root, mount_root)
+    leaf_current_path = root / "memory.current"
+    leaf_current: int | None = None
+    if leaf_current_path.is_file():
+        leaf_current = int(leaf_current_path.read_text(encoding="utf-8").strip())
+
+    finite_limits: list[int] = []
+    available_headrooms: list[int] = []
+    for ancestor in directories:
+        ancestor_limit_path = ancestor / "memory.max"
+        if not ancestor_limit_path.is_file():
+            continue
+        raw_limit = ancestor_limit_path.read_text(encoding="utf-8").strip()
+        if raw_limit == "max":
+            continue
+        limit = int(raw_limit)
+        if limit < 0:
+            raise ValueError("A cgroup v2 memory limit cannot be negative.")
+        usage_path = ancestor / "memory.current"
+        if not usage_path.is_file():
+            raise ValueError(
+                "A finite cgroup memory limit has no readable usage sample."
+            )
+        usage = int(usage_path.read_text(encoding="utf-8").strip())
+        finite_limits.append(limit)
+        available_headrooms.append(max(0, limit - usage))
+
+    cpu_quotas: list[float] = []
+    for ancestor in directories:
+        cpu_path = ancestor / "cpu.max"
+        if not cpu_path.is_file():
+            continue
         parts = cpu_path.read_text(encoding="utf-8").split()
-        if len(parts) >= 2 and parts[0] != "max" and int(parts[1]) > 0:
-            cpu_quota = int(parts[0]) / int(parts[1])
-    events_path = root / "memory.events"
-    memory_events = parse_key_value_file(events_path) if events_path.is_file() else {}
+        if len(parts) != 2:
+            raise ValueError(
+                "A cgroup v2 CPU quota must contain exactly quota and period."
+            )
+        quota_text, period_text = parts
+        period = int(period_text)
+        if period <= 0:
+            raise ValueError("A cgroup v2 CPU quota period must be positive.")
+        if quota_text == "max":
+            continue
+        quota = int(quota_text)
+        if quota <= 0:
+            raise ValueError("A finite cgroup v2 CPU quota must be positive.")
+        cpu_quotas.append(quota / period)
+
+    memory_events_path = root / "memory.events"
+    memory_events = (
+        parse_key_value_file(memory_events_path) if memory_events_path.is_file() else {}
+    )
     cpu_stats_path = root / "cpu.stat"
     cpu_stats = parse_key_value_file(cpu_stats_path) if cpu_stats_path.is_file() else {}
+    pressure_path = root / "memory.pressure"
+    pressure = (
+        read_memory_pressure_avg10(pressure_path) if pressure_path.is_file() else None
+    )
     return {
         "version": 2,
         "source": str(root),
-        "memoryLimitBytes": limit,
-        "memoryCurrentBytes": current,
-        "memoryAvailableBytes": None if limit is None else max(0, limit - current),
-        "cpuQuotaCores": cpu_quota,
+        "memoryLimitBytes": min(finite_limits) if finite_limits else None,
+        "memoryCurrentBytes": leaf_current,
+        "memoryAvailableBytes": min(available_headrooms)
+        if available_headrooms
+        else None,
+        "cpuQuotaCores": min(cpu_quotas) if cpu_quotas else None,
+        "memoryPressureAvg10Percent": pressure,
         "memoryEvents": memory_events,
         "cpuStats": cpu_stats,
         "status": "readable",
     }
 
 
-def read_cgroup_v1(memory_root: Path, cpu_root: Path | None) -> dict[str, Any]:
-    limit_path = memory_root / "memory.limit_in_bytes"
+def read_cgroup_v1(
+    memory_root: Path,
+    cpu_root: Path | None,
+    memory_mount_root: Path,
+    cpu_mount_root: Path | None,
+) -> dict[str, Any]:
     current_path = memory_root / "memory.usage_in_bytes"
-    if not limit_path.is_file() or not current_path.is_file():
-        return {
-            "version": 1,
-            "source": str(memory_root),
-            "status": "unreadable",
-            "reason": "The process cgroup has no readable v1 memory controller files.",
-        }
-    limit = int(limit_path.read_text(encoding="utf-8").strip())
-    current = int(current_path.read_text(encoding="utf-8").strip())
-    if limit >= (1 << 60):
-        limit = None
-    cpu_quota = None
+    leaf_current: int | None = None
+    memory_controller_is_present = False
+    if current_path.is_file():
+        leaf_current = int(current_path.read_text(encoding="utf-8").strip())
+        memory_controller_is_present = True
+
+    finite_limits: list[int] = []
+    available_headrooms: list[int] = []
+    for ancestor in cgroup_directories_from_leaf_to_root(
+        memory_root, memory_mount_root
+    ):
+        ancestor_limit_path = ancestor / "memory.limit_in_bytes"
+        if not ancestor_limit_path.is_file():
+            continue
+        memory_controller_is_present = True
+        limit = int(ancestor_limit_path.read_text(encoding="utf-8").strip())
+        if limit < 0:
+            raise ValueError("A cgroup v1 memory limit cannot be negative.")
+        if limit < (1 << 60):
+            usage_path = ancestor / "memory.usage_in_bytes"
+            if not usage_path.is_file():
+                raise ValueError(
+                    "A finite cgroup v1 memory limit has no readable usage sample."
+                )
+            usage = int(usage_path.read_text(encoding="utf-8").strip())
+            finite_limits.append(limit)
+            available_headrooms.append(max(0, limit - usage))
+    if not memory_controller_is_present:
+        raise ValueError(
+            "The process cgroup has no readable v1 memory controller files."
+        )
+
+    cpu_quotas: list[float] = []
     cpu_stats: dict[str, int] = {}
     if cpu_root is not None:
-        quota_path = cpu_root / "cpu.cfs_quota_us"
-        period_path = cpu_root / "cpu.cfs_period_us"
-        if quota_path.is_file() and period_path.is_file():
-            quota = int(quota_path.read_text(encoding="utf-8").strip())
-            period = int(period_path.read_text(encoding="utf-8").strip())
-            if quota > 0 and period > 0:
-                cpu_quota = quota / period
+        for ancestor in cgroup_directories_from_leaf_to_root(
+            cpu_root, cpu_mount_root or cpu_root
+        ):
+            quota_path = ancestor / "cpu.cfs_quota_us"
+            period_path = ancestor / "cpu.cfs_period_us"
+            if quota_path.is_file() or period_path.is_file():
+                if not quota_path.is_file() or not period_path.is_file():
+                    raise ValueError(
+                        "A v1 CPU quota has an incomplete quota/period pair."
+                    )
+                quota = int(quota_path.read_text(encoding="utf-8").strip())
+                period = int(period_path.read_text(encoding="utf-8").strip())
+                if quota == -1 and period > 0:
+                    continue
+                if quota <= 0 or period <= 0:
+                    raise ValueError("A v1 CPU quota or period is invalid.")
+                cpu_quotas.append(quota / period)
         stats_path = cpu_root / "cpu.stat"
         if stats_path.is_file():
             cpu_stats = parse_key_value_file(stats_path)
             if "throttled_time" in cpu_stats:
                 cpu_stats["throttled_usec"] = cpu_stats["throttled_time"] // 1_000
+
     events_path = memory_root / "memory.oom_control"
     memory_events = parse_key_value_file(events_path) if events_path.is_file() else {}
     fail_count_path = memory_root / "memory.failcnt"
@@ -1350,11 +1568,47 @@ def read_cgroup_v1(memory_root: Path, cpu_root: Path | None) -> dict[str, Any]:
     return {
         "version": 1,
         "source": str(memory_root),
-        "memoryLimitBytes": limit,
-        "memoryCurrentBytes": current,
-        "memoryAvailableBytes": None if limit is None else max(0, limit - current),
-        "cpuQuotaCores": cpu_quota,
+        "memoryLimitBytes": min(finite_limits) if finite_limits else None,
+        "memoryCurrentBytes": leaf_current,
+        "memoryAvailableBytes": min(available_headrooms)
+        if available_headrooms
+        else None,
+        "cpuQuotaCores": min(cpu_quotas) if cpu_quotas else None,
+        "memoryPressureAvg10Percent": read_memory_pressure_avg10(),
         "memoryEvents": memory_events,
+        "cpuStats": cpu_stats,
+        "status": "readable",
+    }
+
+
+def read_cgroup_v1_cpu(cpu_root: Path, cpu_mount_root: Path) -> dict[str, Any]:
+    cpu_quotas: list[float] = []
+    for ancestor in cgroup_directories_from_leaf_to_root(cpu_root, cpu_mount_root):
+        quota_path = ancestor / "cpu.cfs_quota_us"
+        period_path = ancestor / "cpu.cfs_period_us"
+        if quota_path.is_file() or period_path.is_file():
+            if not quota_path.is_file() or not period_path.is_file():
+                raise ValueError("A v1 CPU quota has an incomplete quota/period pair.")
+            quota = int(quota_path.read_text(encoding="utf-8").strip())
+            period = int(period_path.read_text(encoding="utf-8").strip())
+            if quota == -1 and period > 0:
+                continue
+            if quota <= 0 or period <= 0:
+                raise ValueError("A v1 CPU quota or period is invalid.")
+            cpu_quotas.append(quota / period)
+    stats_path = cpu_root / "cpu.stat"
+    cpu_stats = parse_key_value_file(stats_path) if stats_path.is_file() else {}
+    if "throttled_time" in cpu_stats:
+        cpu_stats["throttled_usec"] = cpu_stats["throttled_time"] // 1_000
+    return {
+        "version": 1,
+        "source": str(cpu_root),
+        "memoryLimitBytes": None,
+        "memoryCurrentBytes": None,
+        "memoryAvailableBytes": None,
+        "cpuQuotaCores": min(cpu_quotas) if cpu_quotas else None,
+        "memoryPressureAvg10Percent": read_memory_pressure_avg10(),
+        "memoryEvents": {},
         "cpuStats": cpu_stats,
         "status": "readable",
     }
@@ -1364,60 +1618,101 @@ def read_cgroup_metrics(
     membership_path: Path = Path("/proc/self/cgroup"),
     mount_root: Path = Path("/sys/fs/cgroup"),
 ) -> dict[str, Any]:
-    """Read the current process's cgroup leaf for v1/v2, including nested containers.
+    """Read cgroup v1/v2 counters and the strictest finite ancestor resource bounds.
 
-    When membership identifies a leaf but its controller files are unreadable, report that
-    state. Do not silently fall back to an ancestor with a potentially looser limit.
+    Memory and CPU controllers are read independently. Finite ancestor limits further
+    restrict effective capacity; unreadable finite memory/CPU samples are reported unknown.
     """
     try:
-        memberships = parse_cgroup_memberships(
-            membership_path.read_text(encoding="utf-8")
-        )
-    except OSError:
-        memberships = {"unifiedPath": None, "controllers": {}}
+        membership_contents = membership_path.read_text(encoding="utf-8")
+    except OSError as error:
+        return {
+            "version": None,
+            "source": str(membership_path),
+            "status": "unreadable",
+            "reason": f"Cannot read the process cgroup membership: {error}",
+        }
+    memberships = parse_cgroup_memberships(membership_contents)
 
     unified_path = memberships.get("unifiedPath")
     if isinstance(unified_path, str):
-        root = mount_root / unified_path.lstrip("/")
-        if root.is_dir():
-            try:
-                return read_cgroup_v2(root)
-            except (OSError, ValueError) as error:
-                return {
-                    "version": 2,
-                    "source": str(root),
-                    "status": "unreadable",
-                    "reason": str(error),
-                }
+        root = safe_cgroup_directory(mount_root, unified_path)
+        if not root.is_dir():
+            return {
+                "version": 2,
+                "source": str(root),
+                "status": "unreadable",
+                "reason": "The process cgroup v2 directory is unavailable.",
+            }
+        try:
+            return read_cgroup_v2(root, mount_root)
+        except (OSError, ValueError) as error:
+            return {
+                "version": 2,
+                "source": str(root),
+                "status": "unreadable",
+                "reason": str(error),
+            }
 
     controllers = memberships.get("controllers", {})
-    memory_relative = (
-        controllers.get("memory") if isinstance(controllers, dict) else None
-    )
-    if isinstance(memory_relative, str):
-        memory_root = mount_root / "memory" / memory_relative.lstrip("/")
-        cpu_relative = None
-        for name in ("cpu", "cpuacct"):
-            if name in controllers:
-                cpu_relative = controllers[name]
+    if not isinstance(controllers, dict):
+        controllers = {}
+    memory_relative = controllers.get("memory")
+    cpu_relative = controllers.get("cpu") or controllers.get("cpuacct")
+    cpu_root = None
+    cpu_mount_root = None
+    if isinstance(cpu_relative, str):
+        for controller_mount in ("cpu,cpuacct", "cpu", "cpuacct"):
+            candidate_mount_root = mount_root / controller_mount
+            candidate = safe_cgroup_directory(candidate_mount_root, cpu_relative)
+            if candidate.is_dir():
+                cpu_root = candidate
+                cpu_mount_root = candidate_mount_root
                 break
-        cpu_root = None
-        if isinstance(cpu_relative, str):
-            for controller_mount in ("cpu,cpuacct", "cpu", "cpuacct"):
-                candidate = mount_root / controller_mount / cpu_relative.lstrip("/")
-                if candidate.is_dir():
-                    cpu_root = candidate
-                    break
-        if memory_root.is_dir():
-            try:
-                return read_cgroup_v1(memory_root, cpu_root)
-            except (OSError, ValueError) as error:
-                return {
-                    "version": 1,
-                    "source": str(memory_root),
-                    "status": "unreadable",
-                    "reason": str(error),
-                }
+
+    if "cpu" in controllers and cpu_root is None:
+        return {
+            "version": 1,
+            "source": str(membership_path),
+            "status": "unreadable",
+            "reason": "The process has a v1 CPU controller membership but no readable CPU controller mount.",
+        }
+
+    if isinstance(memory_relative, str):
+        memory_mount_root = mount_root / "memory"
+        memory_root = safe_cgroup_directory(memory_mount_root, memory_relative)
+        if not memory_root.is_dir():
+            return {
+                "version": 1,
+                "source": str(memory_root),
+                "status": "unreadable",
+                "reason": "The process has a v1 memory controller membership but no readable memory controller mount.",
+            }
+        try:
+            return read_cgroup_v1(
+                memory_root,
+                cpu_root,
+                memory_mount_root,
+                cpu_mount_root,
+            )
+        except (OSError, ValueError) as error:
+            return {
+                "version": 1,
+                "source": str(memory_root),
+                "status": "unreadable",
+                "reason": str(error),
+            }
+
+    if cpu_root is not None and cpu_mount_root is not None:
+        try:
+            return read_cgroup_v1_cpu(cpu_root, cpu_mount_root)
+        except (OSError, ValueError) as error:
+            return {
+                "version": 1,
+                "source": str(cpu_root),
+                "status": "unreadable",
+                "reason": str(error),
+            }
 
     return {
         "version": None,
@@ -1427,21 +1722,39 @@ def read_cgroup_metrics(
     }
 
 
+def process_available_parallelism_count() -> int:
+    """Match Rust's conservative process-visible CPU parallelism fallback."""
+    if hasattr(os, "sched_getaffinity"):
+        try:
+            count = len(os.sched_getaffinity(0))
+        except OSError:
+            return 1
+        return count if count > 0 else 1
+    configured = os.cpu_count()
+    return configured if isinstance(configured, int) and configured > 0 else 1
+
+
+def affinity_processor_count() -> int | None:
+    if not hasattr(os, "sched_getaffinity"):
+        return None
+    try:
+        count = len(os.sched_getaffinity(0))
+    except OSError:
+        return None
+    return count if count > 0 else None
+
+
 def estimated_cpu_parallelism_cores(
     cgroup: dict[str, Any] | None = None,
 ) -> float | None:
-    """Estimate CPU capacity from affinity and quota, not host core count alone."""
-    bounds: list[float] = []
-    logical_cores = os.cpu_count()
+    """Estimate CPU capacity from online topology, affinity, and quota."""
+    bounds: list[float] = [float(process_available_parallelism_count())]
+    logical_cores = online_logical_processor_count()
     if isinstance(logical_cores, int) and logical_cores > 0:
         bounds.append(float(logical_cores))
-    if hasattr(os, "sched_getaffinity"):
-        try:
-            affinity_count = len(os.sched_getaffinity(0))
-        except OSError:
-            affinity_count = 0
-        if affinity_count > 0:
-            bounds.append(float(affinity_count))
+    affinity_count = affinity_processor_count()
+    if affinity_count is not None:
+        bounds.append(float(affinity_count))
     if cgroup is None:
         cgroup = read_cgroup_metrics()
     quota_cores = cgroup.get("cpuQuotaCores") if isinstance(cgroup, dict) else None
@@ -1459,26 +1772,48 @@ def current_resource_snapshot() -> dict[str, Any]:
     cgroup = read_cgroup_metrics()
     available = memory.get("MemAvailable")
     cgroup_available = cgroup.get("memoryAvailableBytes")
-    effective_available = available
-    if isinstance(cgroup_available, int):
+    cgroup_status = cgroup.get("status") if isinstance(cgroup, dict) else None
+    if cgroup_status == "unreadable":
+        effective_available = None
+    elif isinstance(cgroup_available, int):
         effective_available = (
-            cgroup_available
-            if effective_available is None
-            else min(effective_available, cgroup_available)
+            cgroup_available if available is None else min(available, cgroup_available)
         )
+    else:
+        effective_available = available
     host_total = memory.get("MemTotal")
     cgroup_limit = cgroup.get("memoryLimitBytes") if isinstance(cgroup, dict) else None
-    memory_limits = [
-        value
-        for value in (host_total, cgroup_limit)
-        if isinstance(value, int) and not isinstance(value, bool) and value > 0
-    ]
+    memory_limits: list[int] = []
+    if (
+        isinstance(host_total, int)
+        and not isinstance(host_total, bool)
+        and host_total > 0
+    ):
+        memory_limits.append(host_total)
+    if (
+        isinstance(cgroup_limit, int)
+        and not isinstance(cgroup_limit, bool)
+        and cgroup_limit >= 0
+    ):
+        memory_limits.append(cgroup_limit)
     effective_limit = min(memory_limits) if memory_limits else None
+    cgroup_pressure = cgroup.get("memoryPressureAvg10Percent")
     return {
         "hostMemoryTotalBytes": host_total,
         "hostMemoryAvailableBytes": available,
         "effectiveMemoryLimitBytes": effective_limit,
         "effectiveMemoryAvailableBytes": effective_available,
+        "physicalCoreCount": physical_core_count(),
+        "onlineLogicalProcessorCount": online_logical_processor_count(),
+        "processAvailableParallelism": process_available_parallelism_count(),
+        "affinityProcessorCount": affinity_processor_count(),
+        "swapTotalBytes": memory.get("SwapTotal"),
+        "swapFreeBytes": memory.get("SwapFree"),
+        "memoryPressureAvg10Percent": (
+            cgroup_pressure
+            if cgroup_pressure is not None
+            else read_memory_pressure_avg10()
+        ),
         "estimatedCpuParallelismCores": estimated_cpu_parallelism_cores(cgroup),
         "cgroup": cgroup,
         "loadAverage": read_load_average(),
@@ -1567,7 +1902,9 @@ def detect_environment(
         "cpu": {
             "model": cpu_model,
             "logicalCores": os.cpu_count(),
-            "physicalCores": None,
+            "onlineLogicalCores": online_logical_processor_count(),
+            "processAvailableParallelism": process_available_parallelism_count(),
+            "physicalCores": physical_core_count(),
             "affinity": sorted(os.sched_getaffinity(0))
             if hasattr(os, "sched_getaffinity")
             else None,
@@ -1890,6 +2227,12 @@ def collect_sample(
                 "effectiveAvailableMemoryBytes": resources.get(
                     "effectiveMemoryAvailableBytes"
                 ),
+                "hostSwapTotalBytes": resources.get("swapTotalBytes"),
+                "hostSwapFreeBytes": resources.get("swapFreeBytes"),
+                "memoryPressureAvg10Percent": resources.get(
+                    "memoryPressureAvg10Percent"
+                ),
+                "cgroupCpuQuotaCores": cgroup.get("cpuQuotaCores"),
                 "cgroupMemoryCurrentBytes": cgroup.get("memoryCurrentBytes"),
                 "cgroupMemoryLimitBytes": cgroup.get("memoryLimitBytes"),
                 "cgroupCpuThrottledUsec": cpu_stats.get("throttled_usec"),
@@ -1917,6 +2260,10 @@ def collect_sample(
         "processTreeRssSampleComplete": process_tree_rss_sample_complete,
         "hostMemoryAvailableBytes": resources.get("hostMemoryAvailableBytes"),
         "effectiveAvailableMemoryBytes": resources.get("effectiveMemoryAvailableBytes"),
+        "hostSwapTotalBytes": resources.get("swapTotalBytes"),
+        "hostSwapFreeBytes": resources.get("swapFreeBytes"),
+        "memoryPressureAvg10Percent": resources.get("memoryPressureAvg10Percent"),
+        "cgroupCpuQuotaCores": cgroup.get("cpuQuotaCores"),
         "cgroupMemoryEvents": cgroup.get("memoryEvents", {}),
         "cgroupCpuStats": cpu_stats,
     }
@@ -1949,6 +2296,10 @@ def write_resource_samples(path: Path, rows: list[dict[str, Any]]) -> None:
         "processCount",
         "systemAvailableMemoryBytes",
         "effectiveAvailableMemoryBytes",
+        "hostSwapTotalBytes",
+        "hostSwapFreeBytes",
+        "memoryPressureAvg10Percent",
+        "cgroupCpuQuotaCores",
         "processTreeRssSampleComplete",
         "processTreeCpuSampleComplete",
         "cgroupMemoryCurrentBytes",

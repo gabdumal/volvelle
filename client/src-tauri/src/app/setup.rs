@@ -23,7 +23,8 @@ use crate::{
             INTERVAL_OF_MACHINE_RESOURCE_SAMPLING_IN_SECONDS, MonitorOfMachineResources,
         },
         machine_settings::{
-            FILE_NAME_OF_MACHINE_SETTINGS, StateOfMachineSettings, resolve_trial_slot_capacity,
+            FILE_NAME_OF_MACHINE_SETTINGS, StateOfMachineSettings, diagnose_resource_capacity,
+            resolve_trial_slot_capacity,
         },
     },
     integrations::ludii::RuntimeOfLudii,
@@ -312,7 +313,13 @@ pub fn run() {
             let store_of_machine_settings = match application.store(FILE_NAME_OF_MACHINE_SETTINGS) {
                 Ok(store) => Some(store),
                 Err(error) => {
-                    tracing::warn!(%error, "Could not open machine settings store; automatic trial-slot allocation will be used");
+                    tracing::warn!(
+                        %error,
+                        concat!(
+                            "Could not open machine settings store; automatic trial-slot ",
+                            "allocation will be used",
+                        )
+                    );
                     None
                 }
             };
@@ -320,13 +327,16 @@ pub fn run() {
             let total_memory_bytes = capabilities_of_machine.total_memory_bytes;
             let admission_of_ludii_runtime =
                 AdmissionOfLudiiRuntime::detect(&capabilities_of_machine);
-            let state_of_machine_settings =
-                StateOfMachineSettings::load(store_of_machine_settings);
+            let state_of_machine_settings = StateOfMachineSettings::load(store_of_machine_settings);
             let requested_execution_slot_capacity = state_of_machine_settings
                 .preference()
                 .effective_capacity(capabilities_of_machine.available_parallelism);
             let maximum_capacity_by_memory =
                 admission_of_ludii_runtime.maximum_trial_slot_capacity_by_memory();
+            let resource_capacity_diagnostic = diagnose_resource_capacity(
+                capabilities_of_machine.available_parallelism,
+                maximum_capacity_by_memory,
+            );
             let execution_slot_capacity = resolve_trial_slot_capacity(
                 state_of_machine_settings.preference(),
                 capabilities_of_machine.available_parallelism,
@@ -334,9 +344,56 @@ pub fn run() {
             );
             tracing::info!(
                 available_parallelism = capabilities_of_machine.available_parallelism,
+                physical_core_count = ?capabilities_of_machine.physical_core_count,
+                logical_processor_count = capabilities_of_machine.logical_processor_count,
                 requested_execution_slot_capacity,
                 execution_slot_capacity,
                 maximum_capacity_by_memory,
+                maximum_resource_safe_capacity =
+                    resource_capacity_diagnostic.maximum_resource_capacity,
+                limiting_constraint = resource_capacity_diagnostic.limiting_constraint,
+                capacity_explanation = %resource_capacity_diagnostic.explanation,
+                affinity_processor_count = ?capabilities_of_machine
+                    .resource_diagnostics
+                    .affinity_processor_count,
+                cgroup_status = capabilities_of_machine.resource_diagnostics.cgroup_status,
+                cgroup_version = ?capabilities_of_machine.resource_diagnostics.cgroup_version,
+                cgroup_cpu_quota_millicores = ?capabilities_of_machine
+                    .resource_diagnostics
+                    .cgroup_cpu_quota_millicores,
+                cgroup_memory_limit_bytes = ?capabilities_of_machine
+                    .resource_diagnostics
+                    .cgroup_memory_limit_bytes,
+                cgroup_memory_current_bytes = ?capabilities_of_machine
+                    .resource_diagnostics
+                    .cgroup_memory_current_bytes,
+                cgroup_memory_available_bytes = ?capabilities_of_machine
+                    .resource_diagnostics
+                    .cgroup_memory_available_bytes,
+                swap_total_bytes = ?capabilities_of_machine.resource_diagnostics.swap_total_bytes,
+                swap_free_bytes = ?capabilities_of_machine.resource_diagnostics.swap_free_bytes,
+                memory_pressure_avg10_basis_points = ?capabilities_of_machine
+                    .resource_diagnostics
+                    .memory_pressure_avg10_basis_points,
+                cgroup_memory_high_events = ?capabilities_of_machine
+                    .resource_diagnostics
+                    .cgroup_memory_high_events,
+                cgroup_memory_max_events = ?capabilities_of_machine
+                    .resource_diagnostics
+                    .cgroup_memory_max_events,
+                cgroup_memory_fail_count = ?capabilities_of_machine
+                    .resource_diagnostics
+                    .cgroup_memory_fail_count,
+                cgroup_oom_events = ?capabilities_of_machine.resource_diagnostics.cgroup_oom_events,
+                cgroup_oom_kill_events =
+                    ?capabilities_of_machine.resource_diagnostics.cgroup_oom_kill_events,
+                cgroup_under_oom = ?capabilities_of_machine.resource_diagnostics.cgroup_under_oom,
+                cgroup_cpu_throttled_periods = ?capabilities_of_machine
+                    .resource_diagnostics
+                    .cgroup_cpu_throttled_periods,
+                cgroup_cpu_throttled_usec = ?capabilities_of_machine
+                    .resource_diagnostics
+                    .cgroup_cpu_throttled_usec,
                 runtime_memory_admission = admission_of_ludii_runtime.can_admit_ludii_runtime(),
                 "Configured the single Ludii runtime and resource-admitted Trial-slot capacity"
             );
@@ -404,8 +461,8 @@ pub fn run() {
                 loop {
                     interval.tick().await;
                     let mut usage = monitor_of_machine_resources.sample();
-                    let available_memory_for_admission =
-                        admission_for_monitor.current_available_memory_bytes(
+                    let available_memory_for_admission = admission_for_monitor
+                        .current_available_memory_bytes(
                             usage
                                 .memory_measurement_is_available
                                 .then_some(usage.available_memory_bytes),

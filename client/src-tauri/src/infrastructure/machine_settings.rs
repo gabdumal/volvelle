@@ -15,6 +15,43 @@ use tauri_plugin_store::Store;
 pub const FILE_NAME_OF_MACHINE_SETTINGS: &str = "machine-settings.json";
 const KEY_OF_TRIAL_SLOT_PREFERENCE: &str = "trialSlots";
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiagnosticsOfTrialSlotCapacity {
+    pub cpu_capacity: usize,
+    pub memory_capacity: usize,
+    pub maximum_resource_capacity: usize,
+    pub limiting_constraint: &'static str,
+    pub explanation: String,
+}
+
+/// Explains the resource-derived ceiling before applying the operator preference.
+pub fn diagnose_resource_capacity(
+    cpu_capacity: usize,
+    memory_capacity: usize,
+) -> DiagnosticsOfTrialSlotCapacity {
+    let cpu_capacity = cpu_capacity.min(i32::MAX as usize);
+    let memory_capacity = memory_capacity.min(i32::MAX as usize);
+    let maximum_resource_capacity = cpu_capacity.min(memory_capacity);
+    let limiting_constraint = match cpu_capacity.cmp(&memory_capacity) {
+        std::cmp::Ordering::Less => "cpu",
+        std::cmp::Ordering::Greater => "memory",
+        std::cmp::Ordering::Equal => "cpu_and_memory",
+    };
+    let explanation = format!(
+        "CPU supports {cpu_capacity} Trial slots and the selected memory budget supports \
+         {memory_capacity}; the resource-derived maximum is {maximum_resource_capacity}, \
+         limited by {limiting_constraint}.",
+    );
+
+    DiagnosticsOfTrialSlotCapacity {
+        cpu_capacity,
+        memory_capacity,
+        maximum_resource_capacity,
+        limiting_constraint,
+        explanation,
+    }
+}
+
 /// Resolves the next-launch runtime allocator capacity from user preference and
 /// independently measured machine constraints. Workload-specific concurrency limits are
 /// applied by the Simulation dispatcher, not by the machine-wide slot allocator.
@@ -78,7 +115,8 @@ impl PreferenceOfTrialSlots {
                 let limit = usize::try_from(limit).unwrap_or(usize::MAX);
                 if limit > available_parallelism {
                     Err(format!(
-                        "The concurrent trial-slot limit cannot exceed the {available_parallelism} execution slots currently available."
+                        "The concurrent trial-slot limit cannot exceed the \
+                         {available_parallelism} execution slots currently available."
                     ))
                 } else {
                     Ok(())
@@ -153,7 +191,10 @@ fn load_preference_from_store(store: &Store<Wry>) -> PreferenceOfTrialSlots {
     if store.is_empty() {
         let preference = PreferenceOfTrialSlots::default();
         if let Err(error) = write_preference_to_store(store, preference) {
-            tracing::warn!(%error, "Could not initialize machine settings; using automatic trial-slot allocation");
+            tracing::warn!(
+                %error,
+                "Could not initialize machine settings; using automatic trial-slot allocation"
+            );
         }
         return preference;
     }
@@ -195,6 +236,29 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn resource_capacity_diagnostic_explains_the_limiting_constraint() {
+        let cpu_limited = diagnose_resource_capacity(6, 12);
+        assert_eq!(cpu_limited.maximum_resource_capacity, 6);
+        assert_eq!(cpu_limited.limiting_constraint, "cpu");
+        assert!(cpu_limited.explanation.contains("CPU supports 6"));
+
+        let memory_limited = diagnose_resource_capacity(12, 4);
+        assert_eq!(memory_limited.maximum_resource_capacity, 4);
+        assert_eq!(memory_limited.limiting_constraint, "memory");
+
+        let jointly_limited = diagnose_resource_capacity(8, 8);
+        assert_eq!(jointly_limited.limiting_constraint, "cpu_and_memory");
+    }
+
+    #[test]
+    fn resource_capacity_diagnostic_clamps_runtime_representation_overflow() {
+        let diagnostic = diagnose_resource_capacity(usize::MAX, usize::MAX);
+        assert_eq!(diagnostic.maximum_resource_capacity, i32::MAX as usize);
+        assert_eq!(diagnostic.cpu_capacity, i32::MAX as usize);
+        assert_eq!(diagnostic.memory_capacity, i32::MAX as usize);
+    }
 
     #[test]
     fn automatic_mode_uses_all_available_parallelism() {
