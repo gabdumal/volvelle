@@ -97,7 +97,7 @@ struct InnerOfLudiiRuntime {
 
 impl RuntimeOfLudii {
     /// Creates one lazy, application-wide runtime supervisor. Inspection, compilation,
-    /// agent discovery, and Trial execution all share this object and child process.
+    /// agent discovery, and trial execution all share this object and child process.
     pub fn start(
         application_handle: &AppHandle,
         admission_of_ludii_runtime: AdmissionOfLudiiRuntime,
@@ -263,7 +263,7 @@ impl RuntimeOfLudii {
     }
 
     /// Waits for the child-process monitor to confirm OS-level termination.
-    /// Call only after active Trial RPCs have drained and admission has closed.
+    /// Call only after active trial RPCs have drained and admission has closed.
     pub fn shutdown_and_wait(&self) {
         self.shutdown();
         let state = self.inner.state.lock().ok().and_then(|state| state.clone());
@@ -575,11 +575,11 @@ impl ServiceForLudiiTrialExecution for WorkerOfLudiiRuntimeGeneration {
             .request_typed(METHOD_OF_EXECUTE_LUDII_TRIAL, request)
             .map_err(|error| {
                 format!(
-                    "Could not send a Trial request to the captured runtime generation: {error}"
+                    "Could not send a trial request to the captured runtime generation: {error}"
                 )
             })?;
         let raw_response = call.wait().map_err(|error| {
-            format!("The captured runtime generation failed the Trial request: {error:?}")
+            format!("The captured runtime generation failed the trial request: {error:?}")
         })?;
         decode_ludii_response(METHOD_OF_EXECUTE_LUDII_TRIAL, raw_response.as_str())
     }

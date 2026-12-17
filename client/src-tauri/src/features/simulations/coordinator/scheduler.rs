@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use super::*;
 
 impl CoordinatorOfSimulations {
@@ -43,7 +45,7 @@ impl CoordinatorOfSimulations {
     }
 
     /// Returns runtime-slot occupancy for live queue monitoring. Occupied slots
-    /// include runtime startup and process-liveness checks as well as active Trial leases.
+    /// include runtime startup and process-liveness checks as well as active trial leases.
     pub fn trial_slot_occupancy(&self) -> (u32, u32) {
         (
             self.runtime_supervisor.count_of_leased_trial_slots() as u32,

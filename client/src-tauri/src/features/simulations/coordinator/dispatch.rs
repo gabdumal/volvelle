@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use crate::integrations::ludii_simulation::ConfigurationOfAgentForTrial;
 
 use super::*;
@@ -27,11 +29,10 @@ impl CoordinatorOfSimulations {
         let configuration = simulation.configuration().clone();
         // Runtime admission is resource-driven, not gated by benchmark certification.
         // The exact workload catalogue remains a benchmark fixture and does not decide
-        // how many Trials a user's Simulation may execute concurrently.
+        // how many trials a user's Simulation may execute concurrently.
         let maximum_execution_slot_capacity = self.runtime_supervisor.execution_slot_capacity();
-        self.begin_adaptive_admission_for_simulation(maximum_execution_slot_capacity);
         let mut executions = tokio::task::JoinSet::new();
-        let mut receiver_of_adaptive_admission = self.adaptive_trial_admission.subscribe();
+        let mut receiver_of_memory_safety_admission = self.memory_safety_admission.subscribe();
         let failure_message = (self.runtime_supervisor.execution_slot_capacity() == 0).then(|| {
             self.memory_admission.as_ref().map_or_else(
                 || "No simulation execution slots are configured.".to_owned(),
@@ -43,11 +44,11 @@ impl CoordinatorOfSimulations {
 
         loop {
             // Fill every available resource-admitted slot before waiting for a result.
-            // The Kotlin executor creates isolated mutable Ludii state for each Trial.
+            // The Kotlin executor creates isolated mutable Ludii state for each trial.
             while dispatch_enabled
                 && executions.len()
                     < execution_concurrency_limit(
-                        *receiver_of_adaptive_admission.borrow(),
+                        *receiver_of_memory_safety_admission.borrow(),
                         maximum_execution_slot_capacity,
                     )
             {
@@ -107,7 +108,7 @@ impl CoordinatorOfSimulations {
                 // a newly reduced admission ceiling.
                 if executions.len()
                     >= execution_concurrency_limit(
-                        *receiver_of_adaptive_admission.borrow(),
+                        *receiver_of_memory_safety_admission.borrow(),
                         maximum_execution_slot_capacity,
                     )
                 {
@@ -185,13 +186,13 @@ impl CoordinatorOfSimulations {
                         Ok(false) => break,
                         Ok(true) => {
                             let current_admission_capacity =
-                                *receiver_of_adaptive_admission.borrow_and_update();
+                                *receiver_of_memory_safety_admission.borrow_and_update();
                             if current_admission_capacity == 0 {
-                                // Sustained pressure can temporarily close admission entirely.
+                                // Memory safety pressure can temporarily close admission entirely.
                                 // Keep the Simulation lease but hold no trial/process slot while
                                 // waiting for memory recovery or a lifecycle directive.
                                 tokio::select! {
-                                    changed = receiver_of_adaptive_admission.changed() => {
+                                    changed = receiver_of_memory_safety_admission.changed() => {
                                         if changed.is_err() {
                                             dispatch_enabled = false;
                                         }
@@ -356,7 +357,12 @@ impl CoordinatorOfSimulations {
                                 outcome: Some(if persistence_succeeded { "committed" } else { "failed" }),
                             });
                             if persistence_succeeded && response_was_successful {
-                                self.record_trial_execution_completion(execution_duration);
+                                tracing::trace!(
+                                    simulation_id = %id,
+                                    trial_id = %id_of_trial,
+                                    execution_duration_ms = execution_duration.as_secs_f64() * 1_000.0,
+                                    "Recorded trial execution duration for performance diagnostics"
+                                );
                             }
                             drop(lease);
                             record_coordinator_event(CoordinatorTraceEvent {
@@ -390,7 +396,7 @@ impl CoordinatorOfSimulations {
                         dispatch_enabled = false;
                     }
                 }
-                changed = receiver_of_adaptive_admission.changed() => {
+                changed = receiver_of_memory_safety_admission.changed() => {
                     if changed.is_err() {
                         dispatch_enabled = false;
                     }

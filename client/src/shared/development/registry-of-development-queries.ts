@@ -55,7 +55,7 @@ type DataOfDevelopmentQuery<TIdOfQuery extends IdOfDevelopmentQuery> =
  * The Record constraint makes adding a query data type without registering its ID a type error.
  */
 const REGISTRY_OF_DEVELOPMENT_QUERIES = {
-  "machine:settings": "Machine capabilities and trial-slot settings",
+  "machine:settings": "Machine capabilities and memory-safe execution capacity",
   "projects:detail": "Project detail",
   "projects:list": "Project list",
   "prototypes:detail": "Prototype detail",

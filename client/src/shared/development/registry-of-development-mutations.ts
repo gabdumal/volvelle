@@ -1,11 +1,11 @@
 /**
- * Mutations submitted by entity forms that can surface submission errors in
- * LayoutOfFormOfEntity. Keep the IDs aligned with the corresponding mutation keys.
+ * Mutations with deterministic failure scenarios in development. Keep the IDs aligned
+ * with the corresponding mutation keys.
  */
 const REGISTRY_OF_DEVELOPMENT_MUTATIONS = {
-  "machine:update-trial-slot-preference": "Save simulation trial-slot preference",
   "projects:create": "Create project",
   "projects:update": "Update project",
+  "machine:update-trial-slot-preference": "Save Trial-slot preference",
   "prototypes:create": "Create prototype",
   "prototypes:update": "Update prototype",
   "simulations:create": "Create simulation",

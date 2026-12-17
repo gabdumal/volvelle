@@ -126,7 +126,7 @@ describe("SectionOfUsage", () => {
 
     expect(
       await screen.findByText(
-        "Memory pressure is temporarily limiting new Trials to 2 of 16 slots. Running trials will finish normally.",
+        "Memory pressure is temporarily limiting new trials to 2 of 16 slots. Running trials will finish normally.",
       ),
     ).toBeInTheDocument();
   });

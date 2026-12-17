@@ -114,8 +114,8 @@ pub fn resolve_online_logical_processor_count(
         .unwrap_or(fallback_count.max(1))
 }
 
-/// Returns the strictest detected integer Trial-slot parallelism limit.
-/// A positive quota below one core still permits one scheduled Trial, albeit throttled.
+/// Returns the strictest detected integer trial-slot parallelism limit.
+/// A positive quota below one core still permits one scheduled trial, albeit throttled.
 pub fn effective_cpu_parallelism(
     process_parallelism: usize,
     online_logical_processors: usize,

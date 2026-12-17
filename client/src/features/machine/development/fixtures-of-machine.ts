@@ -9,7 +9,6 @@ const CPU_USAGE_PERCENT = 42;
 const COUNT_OF_AVAILABLE_PARALLELISM = 16;
 const COUNT_OF_LOGICAL_PROCESSORS = 16;
 const COUNT_OF_PHYSICAL_CORES = 8;
-const COUNT_OF_TRIAL_SLOTS = 1;
 const INITIAL_RUNTIME_SLOT_CAPACITY = 1;
 const GIBIBYTES_OF_AVAILABLE_MEMORY = 14n;
 const GIBIBYTES_OF_TOTAL_MEMORY = 32n;
@@ -30,19 +29,18 @@ const MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY =
   Number(
     (USABLE_MEMORY_BUDGET_BYTES - ESTIMATED_JVM_MEMORY_BYTES) / PER_TRIAL_SLOT_MEMORY_BUDGET_BYTES,
   ) + INITIAL_RUNTIME_SLOT_CAPACITY;
-const MILLISECONDS_OF_TRIAL_SLOT_PREFERENCE_SAVE_ERROR_DELAY = 500;
 
 const MACHINE_RESOURCE_USAGE: EventOfMachineResourceUsage = {
   availableMemoryBytes: String(AVAILABLE_MEMORY_BYTES),
   cpuUsagePercent: CPU_USAGE_PERCENT,
-  effectiveTrialSlotCapacity: COUNT_OF_TRIAL_SLOTS,
-  maximumTrialSlotCapacity: COUNT_OF_TRIAL_SLOTS,
+  effectiveTrialSlotCapacity: MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY,
+  maximumTrialSlotCapacity: MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY,
   totalMemoryBytes: String(TOTAL_MEMORY_BYTES),
   usedMemoryBytes: String(GIBIBYTES_OF_USED_MEMORY * BYTES_PER_GIBIBYTE),
 };
 
 const MACHINE_SETTINGS: ResponseOfMachineSettings = {
-  activeTrialSlotCapacity: COUNT_OF_TRIAL_SLOTS,
+  activeTrialSlotCapacity: MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY,
   capabilities: {
     architecture: "x86_64",
     availableMemoryBytes: String(AVAILABLE_MEMORY_BYTES),
@@ -67,11 +65,10 @@ const MACHINE_SETTINGS: ResponseOfMachineSettings = {
     usableMemoryBudgetBytes: String(USABLE_MEMORY_BUDGET_BYTES),
   },
   preference: { mode: "all_available" },
-  trialSlotCapacityAfterRestart: COUNT_OF_TRIAL_SLOTS,
+  trialSlotCapacityAfterRestart: MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY,
 };
 
 export {
   MACHINE_RESOURCE_USAGE,
   MACHINE_SETTINGS,
-  MILLISECONDS_OF_TRIAL_SLOT_PREFERENCE_SAVE_ERROR_DELAY,
 };

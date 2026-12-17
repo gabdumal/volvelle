@@ -52,14 +52,12 @@ struct ResourceAdmissionPolicy {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CapacityModelPolicy {
-    optimization_workload: String,
     capacity_operation: String,
     constraints: Vec<String>,
     cpu: CpuCapacityPolicy,
     memory: MemoryCapacityPolicy,
     diagnostics: ResourceDiagnosticsPolicy,
     workload_correctness_ceiling: String,
-    operator_preference: String,
     runtime_representation: RuntimeRepresentationPolicy,
 }
 
@@ -72,9 +70,8 @@ struct CpuCapacityPolicy {
     physical_core_count_source: String,
     process_affinity_source: String,
     cgroup_quota_source: String,
-    effective_slot_capacity_rule: String,
     physical_core_role: String,
-    oversubscription_policy: String,
+    admission_role: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -267,7 +264,7 @@ pub struct PlanOfLudiiRuntimeMemory {
     pub native_overhead_bytes: u64,
     /// Estimated whole-runtime heap plus native/JVM memory envelope.
     pub estimated_jvm_memory_bytes: u64,
-    /// Marginal memory estimate assigned to each additional Trial slot.
+    /// Marginal memory estimate assigned to each additional trial slot.
     /// This is the full runtime envelope until an operator opts into a reviewed calibration.
     pub per_trial_slot_memory_budget_bytes: u64,
     pub source_of_trial_slot_memory_budget: SourceOfTrialSlotMemoryBudget,
@@ -294,7 +291,7 @@ impl PlanOfLudiiRuntimeMemory {
         format!(
             concat!(
                 "The estimated Ludii runtime memory envelope is {} bytes ({} bytes heap + ",
-                "{} bytes native/JVM overhead). The per-additional-Trial-slot estimate is ",
+                "{} bytes native/JVM overhead). The per-additional-trial-slot estimate is ",
                 "{} bytes ({}); {} slots fit the {}-byte usable budget after system/application ",
                 "headroom.",
             ),
@@ -344,7 +341,7 @@ impl Drop for InnerOfLudiiRuntimeReservation {
 
 impl AdmissionOfLudiiRuntime {
     /// Detects memory constraints once at application startup and creates the immutable
-    /// memory budget for one lazy Ludii runtime and its bounded Trial slots.
+    /// memory budget for one lazy Ludii runtime and its bounded trial slots.
     pub fn detect(capabilities: &CapabilitiesOfMachine) -> Self {
         let (maximum_heap_mebibytes, source_of_heap_configuration) =
             resolve_maximum_heap_configuration(env::var(ENV_OF_JVM_MAX_HEAP_MEBIBYTES).ok());
@@ -550,7 +547,7 @@ impl AdmissionOfLudiiRuntime {
         }
     }
 
-    /// Whether the one runtime and at least one conservative Trial-slot budget fit.
+    /// Whether the one runtime and at least one conservative trial-slot budget fit.
     pub fn can_admit_ludii_runtime(&self) -> bool {
         self.maximum_trial_slot_capacity_by_memory() > 0
     }
@@ -633,12 +630,7 @@ fn is_valid_resource_admission_policy(policy: &ResourceAdmissionPolicy) -> bool 
     let validation = &evidence.campaign_validation;
     let runtime_identity = &evidence.runtime_identity;
 
-    let expected_constraints = [
-        "cpu-capacity",
-        "memory-capacity",
-        "operator-preference-ceiling",
-        "runtime-representation-limit",
-    ];
+    let expected_constraints = ["memory-capacity", "runtime-representation-limit"];
     let expected_workload_kinds = ["random-only", "uct-containing"];
     let has_complete_workload_class_evidence = evidence.workload_class_estimates.len()
         == expected_workload_kinds.len()
@@ -678,9 +670,8 @@ fn is_valid_resource_admission_policy(policy: &ResourceAdmissionPolicy) -> bool 
     let expected_recommended_mib = (expected_recommended_bytes / BYTES_PER_MEBIBYTE as f64).ceil();
 
     policy.schema_version == 1
-        && capacity_model.optimization_workload == "uct-uct"
         && capacity_model.capacity_operation
-            == "minimum-of-resource-and-operator-policy-constraints"
+            == "minimum-of-hard-memory-and-runtime-representation-constraints"
         && capacity_model
             .constraints
             .iter()
@@ -688,8 +679,6 @@ fn is_valid_resource_admission_policy(policy: &ResourceAdmissionPolicy) -> bool 
             .eq(expected_constraints)
         && cpu.current_parallelism_source
             == "strictest-of-process-parallelism-affinity-online-logical-count-and-finite-cgroup-quota"
-        && cpu.effective_slot_capacity_rule
-            == "floor-finite-quota-to-whole-slots;positive-subcore-quota-admits-one-throttled-slot"
         && cpu.effective_limit_source
             == "minimum-of-process-affinity-online-logical-cpus-and-finite-cgroup-quota"
         && cpu.online_logical_count_source
@@ -702,7 +691,7 @@ fn is_valid_resource_admission_policy(policy: &ResourceAdmissionPolicy) -> bool 
             == "strictest-finite-v1-v2-cpu-quota-across-process-cgroup-ancestors"
         && cpu.physical_core_role
             == "record-when-detectable; do-not-substitute-for-logical-parallelism"
-        && cpu.oversubscription_policy == "requires-sustained-benchmark-evidence"
+        && cpu.admission_role == "diagnostic-only-not-used-for-trial-slot-admission"
         && capacity_model.diagnostics.memory_pressure_source
             == "host-and-cgroup-psi-memory-some-avg10"
         && capacity_model.diagnostics.swap_source == "host-proc-meminfo-swap-total-and-swap-free"
@@ -727,7 +716,6 @@ fn is_valid_resource_admission_policy(policy: &ResourceAdmissionPolicy) -> bool 
         && has_valid_capacity_conformance_cases
         && capacity_model.workload_correctness_ceiling
             == "benchmark-catalogue-only-not-applied-to-application-runtime-admission"
-        && capacity_model.operator_preference == "saved-global-trial-slot-preference-is-a-ceiling"
         && runtime_representation.maximum_slot_capacity == i32::MAX as usize
         && runtime_representation.representation == "signed-32-bit"
         && admission.unknown_memory_limit_fallback_capacity > 0
@@ -978,7 +966,7 @@ fn detect_available_memory(
     let diagnostics = &capabilities.resource_diagnostics;
     if let Some(cgroup_limit_bytes) = diagnostics.cgroup_memory_limit_bytes {
         // A finite cgroup limit with an unavailable usage sample is not permission to
-        // fall back to host RAM: doing so could admit more Trials than the container allows.
+        // fall back to host RAM: doing so could admit more trials than the container allows.
         let cgroup_available_bytes = diagnostics.cgroup_memory_available_bytes?;
         let effective_limit_bytes = if capabilities.total_memory_bytes > 0 {
             cgroup_limit_bytes.min(capabilities.total_memory_bytes)
@@ -1453,7 +1441,6 @@ mod tests {
         let capacity_model = &resource_policy.capacity_model;
         let calibration = &resource_policy.memory_calibration;
 
-        assert_eq!(capacity_model.optimization_workload, "uct-uct");
         assert_eq!(
             capacity_model.runtime_representation.maximum_slot_capacity,
             i32::MAX as usize

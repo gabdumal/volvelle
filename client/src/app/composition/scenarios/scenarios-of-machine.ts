@@ -1,9 +1,6 @@
 import type { ScenarioOfDevelopment } from "@/shared/development/types-of-development-scenarios";
 
-import {
-  MACHINE_SETTINGS,
-  MILLISECONDS_OF_TRIAL_SLOT_PREFERENCE_SAVE_ERROR_DELAY,
-} from "@/features/machine/development/fixtures-of-machine";
+import { MACHINE_SETTINGS } from "@/features/machine/development/fixtures-of-machine";
 
 import {
   OVERRIDE_OF_ERROR_QUERY,
@@ -11,6 +8,8 @@ import {
   queryWithRefreshError,
   successfulQuery,
 } from "./helpers";
+
+const MILLISECONDS_OF_TRIAL_SLOT_PREFERENCE_SAVE_ERROR_DELAY = 500;
 
 const OVERRIDES_OF_MACHINE_SETTINGS = {
   "machine:settings": successfulQuery(MACHINE_SETTINGS),

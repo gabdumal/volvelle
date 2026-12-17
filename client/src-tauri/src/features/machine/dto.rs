@@ -45,7 +45,7 @@ fn count_for_typescript(count: usize) -> u32 {
     u32::try_from(count).unwrap_or(u32::MAX)
 }
 
-/// The startup memory-admission estimate for the one JVM and its logical Trial slots.
+/// The startup memory-admission estimate for the one JVM and its logical trial slots.
 /// Every byte count is serialized as a decimal string to preserve the full `u64` range.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -83,7 +83,8 @@ impl From<&PlanOfLudiiRuntimeMemory> for MemoryAdmissionForMachineSettings {
             estimated_jvm_memory_bytes: plan.estimated_jvm_memory_bytes.to_string(),
             per_trial_slot_memory_budget_bytes: plan.per_trial_slot_memory_budget_bytes.to_string(),
             maximum_trial_slot_capacity_by_memory: count_for_typescript(
-                plan.maximum_trial_slot_capacity_by_memory,
+                plan.maximum_trial_slot_capacity_by_memory
+                    .min(i32::MAX as usize),
             ),
         }
     }
@@ -116,7 +117,6 @@ impl ResponseOfMachineSettings {
     ) -> Self {
         let trial_slot_capacity_after_restart = resolve_trial_slot_capacity(
             preference,
-            capabilities.available_parallelism,
             memory_plan.maximum_trial_slot_capacity_by_memory,
         );
 
@@ -205,7 +205,7 @@ mod tests {
     }
 
     #[test]
-    fn response_clamps_next_session_capacity_to_cpu_preference_and_memory() {
+    fn response_does_not_clamp_user_preference_to_cpu_parallelism() {
         let response = ResponseOfMachineSettings::new(
             capabilities(2),
             PreferenceOfTrialSlots::Limited { limit: 4 },
@@ -213,7 +213,19 @@ mod tests {
             &memory_plan(8),
         );
 
-        assert_eq!(response.trial_slot_capacity_after_restart, 2);
+        assert_eq!(response.trial_slot_capacity_after_restart, 4);
+    }
+
+    #[test]
+    fn all_available_uses_hard_memory_capacity_even_when_cpu_parallelism_is_lower() {
+        let response = ResponseOfMachineSettings::new(
+            capabilities(2),
+            PreferenceOfTrialSlots::AllAvailable,
+            1,
+            &memory_plan(8),
+        );
+
+        assert_eq!(response.trial_slot_capacity_after_restart, 8);
     }
 
     #[test]
@@ -227,6 +239,24 @@ mod tests {
 
         assert_eq!(response.active_trial_slot_capacity, 0);
         assert_eq!(response.trial_slot_capacity_after_restart, 0);
+    }
+
+    #[test]
+    fn memory_admission_capacity_is_clamped_to_the_signed_runtime_representation() {
+        let response = ResponseOfMachineSettings::new(
+            capabilities(16),
+            PreferenceOfTrialSlots::AllAvailable,
+            usize::MAX,
+            &memory_plan(usize::MAX),
+        );
+
+        assert_eq!(
+            response
+                .memory_admission
+                .maximum_trial_slot_capacity_by_memory,
+            i32::MAX as u32
+        );
+        assert_eq!(response.trial_slot_capacity_after_restart, i32::MAX as u32);
     }
 
     #[test]

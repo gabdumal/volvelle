@@ -6,7 +6,6 @@ import {
 } from "@/features/machine/data-access/schemas-of-machine-settings";
 
 const COUNT_OF_AVAILABLE_PARALLELISM = 16;
-const COUNT_OF_ACTIVE_TRIAL_SLOTS = 1;
 const COUNT_OF_CUSTOM_TRIAL_SLOTS = 4;
 const BYTES_PER_MEBIBYTE = 1_048_576n;
 const DIVISOR_FOR_PROPORTIONAL_MEMORY_RESERVE = 20n;
@@ -31,7 +30,7 @@ const MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY =
 const NUMERIC_MEMORY_BYTES_FOR_REJECTION = 32_000;
 const MEMORY_BYTE_COUNT_ABOVE_UNSIGNED_64_BIT_MAXIMUM = "18446744073709551616";
 const MACHINE_SETTINGS = {
-  activeTrialSlotCapacity: COUNT_OF_ACTIVE_TRIAL_SLOTS,
+  activeTrialSlotCapacity: MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY,
   capabilities: {
     architecture: "x86_64",
     availableMemoryBytes: String(BYTES_OF_AVAILABLE_MEMORY),
@@ -56,7 +55,7 @@ const MACHINE_SETTINGS = {
     usableMemoryBudgetBytes: String(USABLE_MEMORY_BUDGET_BYTES),
   },
   preference: { mode: "all_available" },
-  trialSlotCapacityAfterRestart: 1,
+  trialSlotCapacityAfterRestart: MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY,
 };
 
 describe("machine settings schemas", () => {

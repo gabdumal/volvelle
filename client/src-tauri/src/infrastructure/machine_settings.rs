@@ -1,80 +1,28 @@
-//! Machine-local preferences that affect Volvelle's simulation execution.
+//! Machine-local user preferences that reduce, but never increase, hard trial-slot capacity.
 //!
-//! Hardware capabilities are detected at runtime and are deliberately not persisted.
-//! Only application-controlled preferences, currently the global concurrent trial-slot
-//! ceiling, are stored in Tauri's local Store.
+//! Hardware and resource limits are detected at runtime and are never persisted. The
+//! optional user preference is an upper bound selected by the user; it is applied only
+//! after the independently calculated memory-safety and runtime-representation limits.
 
-use std::sync::{Arc, RwLock};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::RwLock,
+};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use specta::Type;
-use tauri::Wry;
-use tauri_plugin_store::Store;
 
 pub const FILE_NAME_OF_MACHINE_SETTINGS: &str = "machine-settings.json";
 const KEY_OF_TRIAL_SLOT_PREFERENCE: &str = "trialSlots";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DiagnosticsOfTrialSlotCapacity {
-    pub cpu_capacity: usize,
-    pub memory_capacity: usize,
-    pub maximum_resource_capacity: usize,
-    pub limiting_constraint: &'static str,
-    pub explanation: String,
-}
-
-/// Explains the resource-derived ceiling before applying the operator preference.
-pub fn diagnose_resource_capacity(
-    cpu_capacity: usize,
-    memory_capacity: usize,
-) -> DiagnosticsOfTrialSlotCapacity {
-    let cpu_capacity = cpu_capacity.min(i32::MAX as usize);
-    let memory_capacity = memory_capacity.min(i32::MAX as usize);
-    let maximum_resource_capacity = cpu_capacity.min(memory_capacity);
-    let limiting_constraint = match cpu_capacity.cmp(&memory_capacity) {
-        std::cmp::Ordering::Less => "cpu",
-        std::cmp::Ordering::Greater => "memory",
-        std::cmp::Ordering::Equal => "cpu_and_memory",
-    };
-    let explanation = format!(
-        "CPU supports {cpu_capacity} Trial slots and the selected memory budget supports \
-         {memory_capacity}; the resource-derived maximum is {maximum_resource_capacity}, \
-         limited by {limiting_constraint}.",
-    );
-
-    DiagnosticsOfTrialSlotCapacity {
-        cpu_capacity,
-        memory_capacity,
-        maximum_resource_capacity,
-        limiting_constraint,
-        explanation,
-    }
-}
-
-/// Resolves the next-launch runtime allocator capacity from user preference and
-/// independently measured machine constraints. Every valid Simulation may use this
-/// resource-admitted pool; benchmark workload limits do not participate in admission.
-pub fn resolve_trial_slot_capacity(
-    preference: PreferenceOfTrialSlots,
-    available_parallelism: usize,
-    maximum_capacity_by_memory: usize,
-) -> usize {
-    preference
-        .effective_capacity(available_parallelism)
-        .min(maximum_capacity_by_memory)
-        // Kotlin's runtime admission and execution dispatcher use signed Int capacities.
-        .min(i32::MAX as usize)
-}
-
-/// User preference for the maximum number of concurrently executing Trials.
+/// Optional user-selected ceiling for concurrently executing trials.
 ///
-/// Trial slots are a concurrency ceiling in the single Ludii JVM, not a JVM process
-/// count, CPU-thread, CPU-utilization, or memory-allocation limit. Resource admission
-/// determines the global pool; every valid Simulation may use the resource-admitted slots.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+/// `AllAvailable` means use the complete hard resource-admitted capacity. `Limited`
+/// expresses the user's own lower ceiling; it is not inferred from CPU or performance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type, Default)]
 #[serde(tag = "mode", rename_all = "snake_case")]
-#[derive(Default)]
 pub enum PreferenceOfTrialSlots {
     #[default]
     AllAvailable,
@@ -84,28 +32,21 @@ pub enum PreferenceOfTrialSlots {
 }
 
 impl PreferenceOfTrialSlots {
-    /// Resolve the preference against the parallelism currently available to the process.
-    ///
-    /// A saved custom limit can exceed today's available parallelism if the computer's
-    /// resource restrictions change after the preference was saved. In that case the
-    /// effective capacity is clamped to the current available parallelism.
-    pub fn effective_capacity(self, available_parallelism: usize) -> usize {
-        let available_parallelism = available_parallelism.max(1);
+    /// Applies the optional user ceiling to hard memory/runtime capacity only.
+    pub fn effective_capacity(self, maximum_hard_capacity: usize) -> usize {
+        let maximum_hard_capacity = maximum_hard_capacity.min(i32::MAX as usize);
         match self {
-            Self::AllAvailable => available_parallelism,
+            Self::AllAvailable => maximum_hard_capacity,
             Self::Limited { limit } => usize::try_from(limit)
                 .unwrap_or(usize::MAX)
                 .max(1)
-                .min(available_parallelism),
+                .min(maximum_hard_capacity),
         }
     }
 
-    /// Validate a user-selected value against the parallelism currently available.
-    pub fn validate_for_available_parallelism(
-        self,
-        available_parallelism: usize,
-    ) -> Result<(), String> {
-        let available_parallelism = available_parallelism.max(1);
+    /// Validates a custom limit against hard capacity, never CPU parallelism or benchmarks.
+    pub fn validate_for_hard_capacity(self, maximum_hard_capacity: usize) -> Result<(), String> {
+        let maximum_hard_capacity = maximum_hard_capacity.min(i32::MAX as usize);
         match self {
             Self::AllAvailable => Ok(()),
             Self::Limited { limit: 0 } => {
@@ -113,10 +54,9 @@ impl PreferenceOfTrialSlots {
             }
             Self::Limited { limit } => {
                 let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-                if limit > available_parallelism {
+                if limit > maximum_hard_capacity {
                     Err(format!(
-                        "The concurrent trial-slot limit cannot exceed the \
-                         {available_parallelism} execution slots currently available."
+                        "The custom trial-slot limit cannot exceed the current hard memory/runtime capacity of {maximum_hard_capacity}."
                     ))
                 } else {
                     Ok(())
@@ -125,7 +65,6 @@ impl PreferenceOfTrialSlots {
         }
     }
 
-    /// A persisted preference must never request zero trial slots.
     fn is_valid(self) -> bool {
         match self {
             Self::AllAvailable => true,
@@ -134,27 +73,36 @@ impl PreferenceOfTrialSlots {
     }
 }
 
-/// Rust-owned access to machine settings persisted outside the SQLite database.
+/// Resolves the runtime trial-slot ceiling from hard capacity and the optional user cap.
+pub fn resolve_trial_slot_capacity(
+    preference: PreferenceOfTrialSlots,
+    maximum_hard_capacity: usize,
+) -> usize {
+    preference.effective_capacity(maximum_hard_capacity)
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct FileOfMachineSettings {
+    #[serde(rename = "trialSlots")]
+    trial_slots: PreferenceOfTrialSlots,
+}
+
+/// Rust-owned, machine-local user preference storage.
 ///
-/// The in-memory preference is loaded once at startup and is the source used to
-/// configure the initial single-JVM runtime and its logical Trial-slot allocator. Saving a later
-/// preference does not resize the allocator; the next application launch applies it.
+/// A saved preference is applied at the next application launch because the single JVM's
+/// slot allocator is created once during startup. Saving it never resizes or interrupts the
+/// current runtime. If hardware/memory constraints later decrease, the saved value is safely
+/// clamped at startup and the UI explains the changed maximum.
 pub struct StateOfMachineSettings {
-    store: Option<Arc<Store<Wry>>>,
+    path: PathBuf,
     preference: RwLock<PreferenceOfTrialSlots>,
 }
 
 impl StateOfMachineSettings {
-    /// Loads the canonical preference, defaulting to automatic parallelism when
-    /// the store is unavailable or the stored value is invalid.
-    pub fn load(store: Option<Arc<Store<Wry>>>) -> Self {
-        let preference = store
-            .as_ref()
-            .map(|store| load_preference_from_store(store))
-            .unwrap_or_default();
-
+    pub fn load(path: PathBuf) -> Self {
+        let preference = load_preference(&path);
         Self {
-            store,
+            path,
             preference: RwLock::new(preference),
         }
     }
@@ -165,217 +113,154 @@ impl StateOfMachineSettings {
             .map_or_else(|_| PreferenceOfTrialSlots::default(), |value| *value)
     }
 
-    /// Saves a preference immediately. The running JVM and Trial-slot allocator are
-    /// intentionally not resized; the saved value is applied when Volvelle is restarted.
     pub fn save_preference(
         &self,
         preference: PreferenceOfTrialSlots,
-        available_parallelism: usize,
+        maximum_hard_capacity: usize,
     ) -> Result<(), String> {
-        preference.validate_for_available_parallelism(available_parallelism)?;
+        preference.validate_for_hard_capacity(maximum_hard_capacity)?;
 
-        let store = self.store.as_ref().ok_or_else(|| {
-            "Machine settings storage is unavailable; the preference could not be saved.".to_owned()
-        })?;
         let mut current_preference = self
             .preference
             .write()
             .map_err(|_| "The machine settings lock was poisoned.".to_owned())?;
-        write_preference_to_store(store, preference)?;
+        let file = FileOfMachineSettings {
+            trial_slots: preference,
+        };
+        let serialized = serde_json::to_vec_pretty(&file)
+            .map_err(|error| format!("Could not serialize machine settings: {error}"))?;
+        fs::write(&self.path, serialized)
+            .map_err(|error| format!("Could not save machine settings: {error}"))?;
         *current_preference = preference;
         Ok(())
     }
 }
 
-fn load_preference_from_store(store: &Store<Wry>) -> PreferenceOfTrialSlots {
-    if store.is_empty() {
-        let preference = PreferenceOfTrialSlots::default();
-        if let Err(error) = write_preference_to_store(store, preference) {
-            tracing::warn!(
-                %error,
-                "Could not initialize machine settings; using automatic trial-slot allocation"
-            );
+fn load_preference(path: &Path) -> PreferenceOfTrialSlots {
+    let contents = match fs::read(path) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return PreferenceOfTrialSlots::default();
         }
-        return preference;
-    }
-
-    match parse_preference(store.get(KEY_OF_TRIAL_SLOT_PREFERENCE)) {
-        Ok(preference) => preference,
         Err(error) => {
-            tracing::warn!(%error, "Machine settings are invalid; using automatic trial-slot allocation");
+            tracing::warn!(%error, "Could not read machine settings; using all hard-admitted trial slots");
+            return PreferenceOfTrialSlots::default();
+        }
+    };
+
+    let value = match serde_json::from_slice::<Value>(&contents) {
+        Ok(value) => value,
+        Err(error) => {
+            tracing::warn!(%error, "Machine settings are invalid; using all hard-admitted trial slots");
+            return PreferenceOfTrialSlots::default();
+        }
+    };
+
+    match value
+        .get(KEY_OF_TRIAL_SLOT_PREFERENCE)
+        .cloned()
+        .ok_or("The saved Trial-slot preference is missing.".to_owned())
+        .and_then(|preference| {
+            serde_json::from_value::<PreferenceOfTrialSlots>(preference).map_err(|error| {
+                format!("Could not parse the saved Trial-slot preference: {error}")
+            })
+        }) {
+        Ok(preference) if preference.is_valid() => preference,
+        Ok(_) => {
+            tracing::warn!("Saved trial-slot limit is zero; using all hard-admitted trial slots");
+            PreferenceOfTrialSlots::default()
+        }
+        Err(error) => {
+            tracing::warn!(%error, "Machine settings are invalid; using all hard-admitted trial slots");
             PreferenceOfTrialSlots::default()
         }
     }
 }
 
-fn write_preference_to_store(
-    store: &Store<Wry>,
-    preference: PreferenceOfTrialSlots,
-) -> Result<(), String> {
-    let value = serde_json::to_value(preference)
-        .map_err(|error| format!("Could not serialize the trial-slot preference: {error}"))?;
-    store.set(KEY_OF_TRIAL_SLOT_PREFERENCE, value);
-    store
-        .save()
-        .map_err(|error| format!("Could not save machine settings: {error}"))
-}
-
-/// Parses the one canonical machine preference shape.
-fn parse_preference(value: Option<Value>) -> Result<PreferenceOfTrialSlots, String> {
-    let value = value.ok_or_else(|| "The trial-slot preference is missing.".to_owned())?;
-    let preference = serde_json::from_value::<PreferenceOfTrialSlots>(value)
-        .map_err(|error| format!("Could not parse the trial-slot preference: {error}"))?;
-    if !preference.is_valid() {
-        return Err("The saved concurrent trial-slot limit must be at least one.".to_owned());
-    }
-    Ok(preference)
-}
-
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
     #[test]
-    fn resource_capacity_diagnostic_explains_the_limiting_constraint() {
-        let cpu_limited = diagnose_resource_capacity(6, 12);
-        assert_eq!(cpu_limited.maximum_resource_capacity, 6);
-        assert_eq!(cpu_limited.limiting_constraint, "cpu");
-        assert!(cpu_limited.explanation.contains("CPU supports 6"));
-
-        let memory_limited = diagnose_resource_capacity(12, 4);
-        assert_eq!(memory_limited.maximum_resource_capacity, 4);
-        assert_eq!(memory_limited.limiting_constraint, "memory");
-
-        let jointly_limited = diagnose_resource_capacity(8, 8);
-        assert_eq!(jointly_limited.limiting_constraint, "cpu_and_memory");
-    }
-
-    #[test]
-    fn resource_capacity_diagnostic_clamps_runtime_representation_overflow() {
-        let diagnostic = diagnose_resource_capacity(usize::MAX, usize::MAX);
-        assert_eq!(diagnostic.maximum_resource_capacity, i32::MAX as usize);
-        assert_eq!(diagnostic.cpu_capacity, i32::MAX as usize);
-        assert_eq!(diagnostic.memory_capacity, i32::MAX as usize);
-    }
-
-    #[test]
-    fn automatic_mode_uses_all_available_parallelism() {
+    fn all_available_uses_hard_capacity_without_considering_cpu() {
         assert_eq!(
-            PreferenceOfTrialSlots::AllAvailable.effective_capacity(16),
-            16
+            resolve_trial_slot_capacity(PreferenceOfTrialSlots::AllAvailable, 10),
+            10
         );
     }
 
     #[test]
-    fn custom_mode_reduces_parallelism_without_an_arbitrary_upper_bound() {
+    fn user_custom_limit_reduces_hard_capacity() {
         assert_eq!(
-            PreferenceOfTrialSlots::Limited { limit: 4 }.effective_capacity(16),
-            4
-        );
-        assert_eq!(
-            PreferenceOfTrialSlots::Limited { limit: 64 }.effective_capacity(128),
-            64
-        );
-    }
-
-    #[test]
-    fn custom_mode_is_clamped_when_available_parallelism_decreases() {
-        assert_eq!(
-            PreferenceOfTrialSlots::Limited { limit: 12 }.effective_capacity(4),
+            resolve_trial_slot_capacity(PreferenceOfTrialSlots::Limited { limit: 4 }, 10),
             4
         );
     }
 
     #[test]
-    fn resolved_capacity_is_the_minimum_of_preference_cpu_and_memory() {
+    fn stored_custom_limit_is_clamped_when_hard_capacity_falls() {
         assert_eq!(
-            resolve_trial_slot_capacity(PreferenceOfTrialSlots::AllAvailable, 16, 8),
-            8
-        );
-        assert_eq!(
-            resolve_trial_slot_capacity(PreferenceOfTrialSlots::Limited { limit: 8 }, 16, 12),
-            8
-        );
-        assert_eq!(
-            resolve_trial_slot_capacity(PreferenceOfTrialSlots::Limited { limit: 8 }, 4, 12),
-            4
-        );
-        assert_eq!(
-            resolve_trial_slot_capacity(PreferenceOfTrialSlots::AllAvailable, 16, 0),
-            0
+            resolve_trial_slot_capacity(PreferenceOfTrialSlots::Limited { limit: 8 }, 6),
+            6
         );
     }
 
     #[test]
-    fn custom_limit_validation_rejects_zero_and_values_above_current_parallelism() {
-        assert!(
-            PreferenceOfTrialSlots::Limited { limit: 0 }
-                .validate_for_available_parallelism(8)
-                .is_err()
+    fn runtime_capacity_respects_kotlin_signed_integer_representation() {
+        assert_eq!(
+            resolve_trial_slot_capacity(PreferenceOfTrialSlots::AllAvailable, usize::MAX),
+            i32::MAX as usize
         );
+    }
+
+    #[test]
+    fn user_custom_limit_is_validated_against_hard_capacity_not_cpu_parallelism() {
         assert!(
-            PreferenceOfTrialSlots::Limited { limit: 9 }
-                .validate_for_available_parallelism(8)
-                .is_err()
-        );
-        assert!(
-            PreferenceOfTrialSlots::Limited { limit: 8 }
-                .validate_for_available_parallelism(8)
+            PreferenceOfTrialSlots::Limited { limit: 10 }
+                .validate_for_hard_capacity(10)
                 .is_ok()
         );
-    }
-
-    #[test]
-    fn effective_capacity_always_contains_at_least_one_slot() {
-        assert_eq!(
-            PreferenceOfTrialSlots::AllAvailable.effective_capacity(0),
-            1
-        );
-        assert_eq!(
-            PreferenceOfTrialSlots::Limited { limit: 0 }.effective_capacity(0),
-            1
-        );
-    }
-
-    #[test]
-    fn unavailable_store_uses_automatic_mode_and_rejects_persistence() {
-        let settings = StateOfMachineSettings::load(None);
-
-        assert_eq!(settings.preference(), PreferenceOfTrialSlots::AllAvailable);
         assert!(
-            settings
-                .save_preference(PreferenceOfTrialSlots::Limited { limit: 2 }, 8)
+            PreferenceOfTrialSlots::Limited { limit: 11 }
+                .validate_for_hard_capacity(10)
                 .is_err()
         );
+        assert!(
+            PreferenceOfTrialSlots::Limited { limit: 0 }
+                .validate_for_hard_capacity(10)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn preference_is_saved_and_reloaded_from_machine_settings_file() {
+        let directory = tempfile::tempdir().expect("temporary settings directory");
+        let path = directory.path().join(FILE_NAME_OF_MACHINE_SETTINGS);
+        let settings = StateOfMachineSettings::load(path.clone());
+
         assert_eq!(settings.preference(), PreferenceOfTrialSlots::AllAvailable);
-    }
+        settings
+            .save_preference(PreferenceOfTrialSlots::Limited { limit: 3 }, 10)
+            .expect("custom trial-slot preference should be saved");
 
-    #[test]
-    fn preference_serialization_matches_the_local_store_schema() {
+        let reloaded = StateOfMachineSettings::load(path);
         assert_eq!(
-            serde_json::to_value(PreferenceOfTrialSlots::AllAvailable).unwrap(),
-            json!({ "mode": "all_available" })
-        );
-        assert_eq!(
-            serde_json::to_value(PreferenceOfTrialSlots::Limited { limit: 4 }).unwrap(),
-            json!({ "mode": "limited", "limit": 4 })
+            reloaded.preference(),
+            PreferenceOfTrialSlots::Limited { limit: 3 }
         );
     }
 
     #[test]
-    fn parsing_rejects_missing_or_invalid_preferences() {
-        assert!(parse_preference(None).is_err());
-        assert!(parse_preference(Some(json!({ "mode": "limited", "limit": 0 }))).is_err());
-        assert!(parse_preference(Some(json!({ "mode": "unknown" }))).is_err());
-    }
+    fn saved_preference_file_round_trips_the_expected_json_shape() {
+        let directory = tempfile::tempdir().expect("temporary settings directory");
+        let path = directory.path().join(FILE_NAME_OF_MACHINE_SETTINGS);
+        fs::write(&path, br#"{"trialSlots":{"mode":"limited","limit":5}}"#)
+            .expect("settings file should be written");
 
-    #[test]
-    fn parsing_restores_the_canonical_trial_slot_preference() {
+        let settings = StateOfMachineSettings::load(path);
         assert_eq!(
-            parse_preference(Some(json!({ "mode": "limited", "limit": 4 }))).unwrap(),
-            PreferenceOfTrialSlots::Limited { limit: 4 }
+            settings.preference(),
+            PreferenceOfTrialSlots::Limited { limit: 5 }
         );
     }
 }

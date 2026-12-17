@@ -421,7 +421,7 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
     assert_architecture_is_approved(repository_root);
     assert!(
         configuration.count_of_trials > 0,
-        "a validation run must include measured Trials"
+        "a validation run must include measured trials"
     );
     assert_eq!(
         configuration.runtime_process_count, 1,
@@ -429,7 +429,7 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
     );
     assert!(
         configuration.trial_slot_count > 0,
-        "a validation run must request at least one Trial slot",
+        "a validation run must request at least one trial slot",
     );
     assert!(
         configuration.mode != "saturation"
@@ -449,7 +449,7 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
     );
     assert!(
         configuration.trial_slot_count <= configuration.workload.maximum_concurrent_trials,
-        "the requested Trial-slot count must not exceed the workload's verified concurrency ceiling",
+        "the requested trial-slot count must not exceed the workload's verified concurrency ceiling",
     );
     assert_eq!(
         configuration.workload.assignments.len(),
@@ -661,7 +661,7 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
                     .as_ref()
                     .is_none_or(|warmup_runtime_instance_id| warmup_runtime_instance_id
                         == &measured_runtime_instance_id),
-                "warm-up and measured Trials must use the same runtime generation",
+                "warm-up and measured trials must use the same runtime generation",
             );
             runtime_instance_id = Some(measured_runtime_instance_id);
         }
@@ -682,7 +682,7 @@ async fn run_backend_validation_driver(configuration: ConfigurationOfBackendVali
             );
             assert!(
                 completed_trials < configuration.count_of_trials,
-                "a planned saturation stop must leave queued Trials unconsumed",
+                "a planned saturation stop must leave queued trials unconsumed",
             );
         }
     }

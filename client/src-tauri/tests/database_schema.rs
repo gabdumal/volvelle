@@ -400,7 +400,7 @@ async fn current_schema_contains_the_option_item_origin_and_variant_model() {
     let attempt_columns = names_of_table_columns(&database, "trial_attempts").await;
     assert!(
         attempt_columns.contains("runtime_instance_id"),
-        "physical Trial attempts must use the canonical runtime-generation identity",
+        "physical trial attempts must use the canonical runtime-generation identity",
     );
     assert_eq!(
         attempt_columns,

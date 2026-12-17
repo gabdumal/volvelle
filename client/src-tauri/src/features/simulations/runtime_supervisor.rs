@@ -1,6 +1,6 @@
-//! One lazily-created Ludii runtime and its application-wide Trial-slot leases.
+//! One lazily-created Ludii runtime and its application-wide trial-slot leases.
 //!
-//! The Tokio semaphore is the only Trial admission allocator in Rust. Every lease
+//! The Tokio semaphore is the only trial admission allocator in Rust. Every lease
 //! references the same worker and therefore the same child-process generation and
 //! JSON-RPC peer. The persistent Simulation FIFO remains the outer scheduling gate.
 
@@ -144,7 +144,7 @@ impl SupervisorOfLudiiRuntime {
     }
 
     /// Called only after the coordinator has drained and persisted every in-flight
-    /// attempt. Closing the semaphore prevents new Trial leases before final shutdown.
+    /// attempt. Closing the semaphore prevents new trial leases before final shutdown.
     pub fn shutdown(&self) {
         self.inner.trial_slots.close();
         if let Some(worker) = self.inner.worker.get() {
@@ -166,7 +166,7 @@ impl LeaseOfLudiiRuntime {
         Arc::clone(&self.worker)
     }
 
-    /// A transport failure retires the shared generation, not an individual Trial slot.
+    /// A transport failure retires the shared generation, not an individual trial slot.
     /// Every concurrent request on the same peer will observe the closed connection.
     pub fn retire(&self) {
         self.worker.retire();
@@ -468,7 +468,7 @@ mod tests {
                         .try_acquire()
                         .await
                         .unwrap()
-                        .expect("all configured Trial slots should be admitted"),
+                        .expect("all configured trial slots should be admitted"),
                 );
             }
             assert_eq!(supervisor.count_of_leased_trial_slots(), capacity);

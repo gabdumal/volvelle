@@ -38,7 +38,6 @@ sqlx = { version = "0.9.1", default-features = false, features = [
 tauri = { version = "2.13.1", features = [] }
 tauri-plugin-dev-invoke = "0.3.1"
 tauri-plugin-shell = "2.6.0"
-tauri-plugin-store = "2.5.1"
 tauri-specta = { version = "2.0.0-rc.30", features = ["typescript"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "sync", "time"] }

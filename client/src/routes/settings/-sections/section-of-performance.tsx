@@ -93,7 +93,7 @@ const SectionOfPerformance = () => {
     setLimitOfTrialSlots(
       settings.preference.mode === "limited"
         ? String(settings.preference.limit)
-        : String(settings.capabilities.availableParallelism),
+        : String(settings.memoryAdmission.maximumTrialSlotCapacityByMemory),
     );
   }, [queryOfMachineSettings.data]);
 
@@ -104,19 +104,19 @@ const SectionOfPerformance = () => {
   if (typeof queryOfMachineSettings.data === "undefined") {
     if (queryOfMachineSettings.isLoading) {
       return (
-        <Section title="Performance">
+        <Section title="Execution resources">
           <StateOfPendingContent label="Loading machine information…" />
         </Section>
       );
     }
 
     return (
-      <Section title="Performance">
+      <Section title="Execution resources">
         <StateOfDataLoadingError
-          description="Machine information and performance settings could not be loaded."
+          description="Machine information and execution resource settings could not be loaded."
           error={queryOfMachineSettings.error ?? new Error("Machine settings are unavailable.")}
           onRetry={retryMachineSettings}
-          title="Unable to load performance settings"
+          title="Unable to load execution resources"
         />
       </Section>
     );
@@ -124,11 +124,12 @@ const SectionOfPerformance = () => {
 
   const settings = queryOfMachineSettings.data;
   const { capabilities } = settings;
+  const maximumTrialSlotCapacity = settings.memoryAdmission.maximumTrialSlotCapacityByMemory;
   const numericLimitOfTrialSlots = Number(limitOfTrialSlots);
   const isValidLimitOfTrialSlots =
     Number.isInteger(numericLimitOfTrialSlots) &&
     numericLimitOfTrialSlots >= MINIMUM_COUNT_OF_TRIAL_SLOTS &&
-    numericLimitOfTrialSlots <= capabilities.availableParallelism;
+    numericLimitOfTrialSlots <= maximumTrialSlotCapacity;
 
   let preferenceOfTrialSlotsToSave: TrialSlotPreference | null = null;
   if (modeOfTrialSlots === "all_available") {
@@ -161,7 +162,7 @@ const SectionOfPerformance = () => {
   };
 
   return (
-    <Section title="Performance">
+    <Section title="Execution resources">
       {queryOfMachineSettings.error === null ? null : (
         <DataRefreshWarning
           description="The latest machine information could not be loaded. Previously loaded settings remain available and may be out of date."
@@ -174,9 +175,8 @@ const SectionOfPerformance = () => {
       <FieldSet>
         <FieldLegend>Simulation execution</FieldLegend>
         <FieldDescription>
-          All valid Simulations may use the resource-admitted global Trial-slot pool. Benchmark
-          workload profiles determine benchmark eligibility only; they do not restrict normal
-          Simulation execution.
+          Choose the maximum number of trials Volvelle may run at once. By default, it uses all
+          memory-admitted slots. You may choose a lower limit. Changes apply after restart.
         </FieldDescription>
 
         <RadioGroup
@@ -188,10 +188,10 @@ const SectionOfPerformance = () => {
           <FieldLabel className="min-w-0 flex-1 basis-92" htmlFor="trial-slots-all-available">
             <Field orientation="horizontal">
               <FieldContent>
-                <FieldTitle>All available slots</FieldTitle>
+                <FieldTitle>All memory-admitted slots</FieldTitle>
                 <FieldDescription>
-                  Request up to {capabilities.availableParallelism} concurrent Trial slots, subject
-                  to global CPU and memory admission.
+                  Allow up to {maximumTrialSlotCapacity} concurrent trials, subject to memory-safety
+                  and runtime limits.
                 </FieldDescription>
               </FieldContent>
               <RadioGroupItem id="trial-slots-all-available" value="all_available" />
@@ -202,7 +202,9 @@ const SectionOfPerformance = () => {
             <Field orientation="horizontal">
               <FieldContent>
                 <FieldTitle>Custom limit</FieldTitle>
-                <FieldDescription>Choose a lower maximum concurrent trial count.</FieldDescription>
+                <FieldDescription>
+                  Choose a lower maximum concurrent amount of trials.
+                </FieldDescription>
               </FieldContent>
               <RadioGroupItem id="trial-slots-limited" value="limited" />
             </Field>
@@ -214,14 +216,14 @@ const SectionOfPerformance = () => {
             <FieldContent>
               <FieldLabel htmlFor="trial-slot-limit">Maximum concurrent trial slots</FieldLabel>
               <FieldDescription>
-                Choose between {MINIMUM_COUNT_OF_TRIAL_SLOTS} and{" "}
-                {capabilities.availableParallelism}.
+                Choose between {MINIMUM_COUNT_OF_TRIAL_SLOTS} and {maximumTrialSlotCapacity}. This
+                is your own concurrency ceiling, not a performance recommendation.
               </FieldDescription>
             </FieldContent>
 
             <Input
               id="trial-slot-limit"
-              max={capabilities.availableParallelism}
+              max={maximumTrialSlotCapacity}
               min={MINIMUM_COUNT_OF_TRIAL_SLOTS}
               onChange={(event) => {
                 setLimitOfTrialSlots(event.currentTarget.value);
@@ -232,10 +234,11 @@ const SectionOfPerformance = () => {
             />
 
             {settings.preference.mode === "limited" &&
-            settings.preference.limit > capabilities.availableParallelism ? (
+            settings.preference.limit > maximumTrialSlotCapacity ? (
               <FieldError>
-                The saved limit exceeds the parallelism currently available. Choose a lower limit or
-                switch to all available trial slots.
+                The saved limit exceeds the current hard memory/runtime capacity. Volvelle will
+                safely clamp it for this launch; choose a lower limit or use all memory-admitted
+                slots to update the saved preference.
               </FieldError>
             ) : null}
           </Field>
@@ -251,7 +254,7 @@ const SectionOfPerformance = () => {
             orientation="vertical"
             term={
               <span className="text-sm font-normal text-muted-foreground">
-                Active session slot ceiling
+                Current session concurrency ceiling
               </span>
             }
             valueClassName="font-medium wrap-anywhere"
@@ -263,7 +266,7 @@ const SectionOfPerformance = () => {
             orientation="vertical"
             term={
               <span className="text-sm font-normal text-muted-foreground">
-                Saved trial-slot capacity after restart
+                Saved maximum concurrent trials after restart
               </span>
             }
             valueClassName="font-medium wrap-anywhere"
@@ -282,7 +285,7 @@ const SectionOfPerformance = () => {
 
         {mutationOfTrialSlotPreference.isSuccess ? (
           <p className="text-sm text-muted-foreground" role="status">
-            Saved locally. Restart Volvelle for the saved trial-slot limit to take effect.
+            Saved locally. Restart Volvelle for the selected concurrency ceiling to take effect.
           </p>
         ) : null}
 
@@ -469,7 +472,7 @@ const SectionOfPerformance = () => {
             orientation="vertical"
             term={
               <span className="text-sm font-normal text-muted-foreground">
-                Memory-supported slot capacity
+                Hard memory-admitted capacity
               </span>
             }
             valueClassName="font-medium wrap-anywhere"

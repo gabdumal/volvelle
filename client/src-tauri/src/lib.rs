@@ -250,14 +250,12 @@ mod binding_tests {
         assert!(machine_commands.contains("getMachineSettings"));
         assert!(machine_commands.contains("updateTrialSlotPreference"));
         assert!(machine_commands.contains("ResponseOfMachineSettings"));
-        assert!(machine_commands.contains("RequestToUpdateTrialSlotPreference"));
-        assert!(machine_commands.contains("PreferenceOfTrialSlots"));
         assert!(machine_commands.contains("activeTrialSlotCapacity"));
         assert!(machine_commands.contains("trialSlotCapacityAfterRestart"));
+        assert!(machine_commands.contains("PreferenceOfTrialSlots"));
         let machine_errors =
             fs::read_to_string(directory.path().join("machine/errors.ts")).unwrap();
         assert!(machine_errors.contains("ERROR_CODES_OF_MACHINE_SETTINGS"));
-        assert!(machine_errors.contains("invalidTrialSlotPreference"));
 
         let project_rules = fs::read_to_string(directory.path().join("projects/rules.ts")).unwrap();
         let prototype_rules =

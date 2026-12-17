@@ -6,7 +6,6 @@ use std::{
 
 use specta_typescript::{Layout, Typescript};
 use tauri::{Emitter, Manager};
-use tauri_plugin_store::StoreExt;
 use tauri_specta::{Builder, ErrorHandlingMode, collect_commands};
 
 use crate::features::simulations::coordinator::CoordinatorOfSimulations;
@@ -23,8 +22,7 @@ use crate::{
             INTERVAL_OF_MACHINE_RESOURCE_SAMPLING_IN_SECONDS, MonitorOfMachineResources,
         },
         machine_settings::{
-            FILE_NAME_OF_MACHINE_SETTINGS, StateOfMachineSettings, diagnose_resource_capacity,
-            resolve_trial_slot_capacity,
+            FILE_NAME_OF_MACHINE_SETTINGS, StateOfMachineSettings, resolve_trial_slot_capacity,
         },
     },
     integrations::ludii::RuntimeOfLudii,
@@ -296,9 +294,7 @@ pub fn run() {
 
     let builder_of_commands = commands_builder();
 
-    let builder_of_application = tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
-        .plugin(tauri_plugin_store::Builder::default().build());
+    let builder_of_application = tauri::Builder::default().plugin(tauri_plugin_shell::init());
 
     // Dev Invoke is intentionally restricted to debug builds.
     #[cfg(debug_assertions)]
@@ -309,50 +305,27 @@ pub fn run() {
             let directory_of_application_data = application.path().app_data_dir()?;
             fs::create_dir_all(&directory_of_application_data)?;
             let path_of_database = directory_of_application_data.join("volvelle.sqlite3");
+            let path_of_machine_settings =
+                directory_of_application_data.join(FILE_NAME_OF_MACHINE_SETTINGS);
 
-            let store_of_machine_settings = match application.store(FILE_NAME_OF_MACHINE_SETTINGS) {
-                Ok(store) => Some(store),
-                Err(error) => {
-                    tracing::warn!(
-                        %error,
-                        concat!(
-                            "Could not open machine settings store; automatic trial-slot ",
-                            "allocation will be used",
-                        )
-                    );
-                    None
-                }
-            };
             let capabilities_of_machine = CapabilitiesOfMachine::detect();
             let total_memory_bytes = capabilities_of_machine.total_memory_bytes;
             let admission_of_ludii_runtime =
                 AdmissionOfLudiiRuntime::detect(&capabilities_of_machine);
-            let state_of_machine_settings = StateOfMachineSettings::load(store_of_machine_settings);
-            let requested_execution_slot_capacity = state_of_machine_settings
-                .preference()
-                .effective_capacity(capabilities_of_machine.available_parallelism);
-            let maximum_capacity_by_memory =
-                admission_of_ludii_runtime.maximum_trial_slot_capacity_by_memory();
-            let resource_capacity_diagnostic = diagnose_resource_capacity(
-                capabilities_of_machine.available_parallelism,
-                maximum_capacity_by_memory,
-            );
-            let execution_slot_capacity = resolve_trial_slot_capacity(
-                state_of_machine_settings.preference(),
-                capabilities_of_machine.available_parallelism,
-                maximum_capacity_by_memory,
-            );
+            let maximum_capacity_by_memory = admission_of_ludii_runtime
+                .maximum_trial_slot_capacity_by_memory()
+                .min(i32::MAX as usize);
+            let state_of_machine_settings = StateOfMachineSettings::load(path_of_machine_settings);
+            let trial_slot_preference = state_of_machine_settings.preference();
+            let execution_slot_capacity =
+                resolve_trial_slot_capacity(trial_slot_preference, maximum_capacity_by_memory);
             tracing::info!(
                 available_parallelism = capabilities_of_machine.available_parallelism,
                 physical_core_count = ?capabilities_of_machine.physical_core_count,
                 logical_processor_count = capabilities_of_machine.logical_processor_count,
-                requested_execution_slot_capacity,
+                trial_slot_preference = ?trial_slot_preference,
                 execution_slot_capacity,
                 maximum_capacity_by_memory,
-                maximum_resource_safe_capacity =
-                    resource_capacity_diagnostic.maximum_resource_capacity,
-                limiting_constraint = resource_capacity_diagnostic.limiting_constraint,
-                capacity_explanation = %resource_capacity_diagnostic.explanation,
                 affinity_processor_count = ?capabilities_of_machine
                     .resource_diagnostics
                     .affinity_processor_count,
@@ -395,15 +368,8 @@ pub fn run() {
                     .resource_diagnostics
                     .cgroup_cpu_throttled_usec,
                 runtime_memory_admission = admission_of_ludii_runtime.can_admit_ludii_runtime(),
-                "Configured the single Ludii runtime and resource-admitted Trial-slot capacity"
+                "Configured the single Ludii runtime using hard memory admission and the optional user trial-slot ceiling"
             );
-            if execution_slot_capacity < requested_execution_slot_capacity {
-                tracing::warn!(
-                    requested_execution_slot_capacity,
-                    execution_slot_capacity,
-                    "The requested Trial-slot capacity was reduced by CPU or memory admission"
-                );
-            }
             application.manage(capabilities_of_machine);
             application.manage(admission_of_ludii_runtime.clone());
             application.manage(state_of_machine_settings);
@@ -417,7 +383,7 @@ pub fn run() {
             });
 
             // One lazy runtime serves prototype inspection, compilation, agent discovery,
-            // and Trial execution. Merely launching the desktop application does not start Java.
+            // and trial execution. Merely launching the desktop application does not start Java.
             let ludii_runtime = RuntimeOfLudii::start(
                 application.handle(),
                 admission_of_ludii_runtime.clone(),
@@ -426,8 +392,7 @@ pub fn run() {
             application.manage(ludii_runtime.clone());
 
             // Prime sysinfo's CPU counters before the first published measurement and
-            // seed the adaptive admission policy from the same current memory source
-            // that produced the startup admission plan (host or cgroup).
+            // seed memory-safety admission from the same source used by startup planning.
             let monitor_of_machine_resources = MonitorOfMachineResources::new(total_memory_bytes);
             let initial_usage = monitor_of_machine_resources.sample();
             let admission_for_monitor = admission_of_ludii_runtime.clone();
@@ -445,7 +410,6 @@ pub fn run() {
                     .then_some(initial_usage.available_memory_bytes),
             );
             coordinator.observe_available_memory_for_admission(initial_available_memory);
-            coordinator.observe_cpu_utilization_for_admission(initial_usage.cpu_usage_percent);
             tauri::async_runtime::block_on(coordinator.recover_interrupted())?;
             application.manage(coordinator.clone());
 
@@ -470,8 +434,6 @@ pub fn run() {
                         );
                     coordinator_for_monitor
                         .observe_available_memory_for_admission(available_memory_for_admission);
-                    coordinator_for_monitor
-                        .observe_cpu_utilization_for_admission(usage.cpu_usage_percent);
                     usage.set_trial_slot_capacities(
                         coordinator_for_monitor.effective_execution_slot_capacity(),
                         coordinator_for_monitor.execution_slot_capacity(),

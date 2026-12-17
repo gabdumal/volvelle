@@ -271,27 +271,24 @@ class TestBackendValidationStatistics(unittest.TestCase):
             admission["calibratedMemoryBudgetEnvironmentVariable"],
             "VOLVELLE_TRIAL_SLOT_MEMORY_MIB",
         )
-        self.assertEqual(capacity_model["optimizationWorkload"], "uct-uct")
         self.assertEqual(
             capacity_model["capacityOperation"],
-            "minimum-of-resource-and-operator-policy-constraints",
+            "minimum-of-hard-memory-and-runtime-representation-constraints",
         )
         self.assertEqual(
             capacity_model["constraints"],
             [
-                "cpu-capacity",
                 "memory-capacity",
-                "operator-preference-ceiling",
                 "runtime-representation-limit",
             ],
         )
         self.assertEqual(
-            capacity_model["workloadCorrectnessCeiling"],
-            "benchmark-catalogue-only-not-applied-to-application-runtime-admission",
+            capacity_model["cpu"]["admissionRole"],
+            "diagnostic-only-not-used-for-trial-slot-admission",
         )
         self.assertEqual(
-            capacity_model["operatorPreference"],
-            "saved-global-trial-slot-preference-is-a-ceiling",
+            capacity_model["workloadCorrectnessCeiling"],
+            "benchmark-catalogue-only-not-applied-to-application-runtime-admission",
         )
         self.assertEqual(
             capacity_model["runtimeRepresentation"]["maximumSlotCapacity"],
@@ -407,7 +404,7 @@ class TestBackendValidationStatistics(unittest.TestCase):
         policy = validation.load_resource_policy()
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "resource-policy.json"
-            policy["capacityModel"]["optimizationWorkload"] = "random-only"
+            policy["capacityModel"]["cpu"]["admissionRole"] = "performance-gated"
             path.write_text(json.dumps(policy), encoding="utf-8")
             with self.assertRaisesRegex(validation.ValidationError, "capacityModel"):
                 validation.load_resource_policy(path)

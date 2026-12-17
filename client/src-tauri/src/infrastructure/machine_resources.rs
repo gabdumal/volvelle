@@ -1,8 +1,9 @@
 //! Read-only hardware capabilities and live system resource measurements.
 //!
-//! CPU utilization measurements are informational. Effective CPU capacity bounds the global
-//! trial-slot preference, and one Rust-owned estimated runtime-memory budget controls memory
-//! admission; actual CPU scheduling and RSS enforcement remain under OS control.
+//! CPU utilization and parallelism measurements are informational, not trial-slot ceilings.
+//! Rust uses the effective host/cgroup memory limit and available headroom for memory-safety
+//! admission; the operating system remains responsible for CPU scheduling and hard memory
+//! containment.
 
 use std::sync::Mutex;
 
@@ -24,7 +25,7 @@ pub fn available_parallelism_of_process() -> usize {
         .max(1)
 }
 
-/// Hardware facts used to describe the machine and choose an automatic trial-slot ceiling.
+/// Hardware facts used for diagnostics and the runtime memory-safety admission plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CapabilitiesOfMachine {
     pub cpu_model: String,

@@ -6,11 +6,11 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
-	/** Returns the startup machine-capability snapshot and the saved/running trial-slot settings. */
+	/** Returns the startup machine-capability snapshot and saved/current trial-slot settings. */
 	getMachineSettings: (options?: InvokeOptions) => __TAURI_INVOKE<ResponseOfMachineSettings_Serialize>("get_machine_settings", undefined, options),
 	/**
-	 * Persists a machine-local trial-slot preference for the next application launch.
-	 * The running runtime's slot allocator is not resized during the current session.
+	 * Saves the user's optional lower trial-slot ceiling for the next application launch.
+	 * The running JVM allocator is intentionally not resized during the current session.
 	 */
 	updateTrialSlotPreference: (request: RequestToUpdateTrialSlotPreference, options?: InvokeOptions) => typedError<ResponseOfMachineSettings_Serialize, CommandErrorOfMachineSettings>(__TAURI_INVOKE("update_trial_slot_preference", { request }, options)),
 };
@@ -106,13 +106,13 @@ export type CommandErrorOfMachineSettings = {
 };
 
 /**
- *  The startup memory-admission estimate for the one JVM and its logical Trial slots.
+ *  The startup memory-admission estimate for the one JVM and its logical trial slots.
  *  Every byte count is serialized as a decimal string to preserve the full `u64` range.
  */
 export type MemoryAdmissionForMachineSettings = MemoryAdmissionForMachineSettings_Serialize | MemoryAdmissionForMachineSettings_Deserialize;
 
 /**
- *  The startup memory-admission estimate for the one JVM and its logical Trial slots.
+ *  The startup memory-admission estimate for the one JVM and its logical trial slots.
  *  Every byte count is serialized as a decimal string to preserve the full `u64` range.
  */
 export type MemoryAdmissionForMachineSettings_Deserialize = {
@@ -130,7 +130,7 @@ export type MemoryAdmissionForMachineSettings_Deserialize = {
 };
 
 /**
- *  The startup memory-admission estimate for the one JVM and its logical Trial slots.
+ *  The startup memory-admission estimate for the one JVM and its logical trial slots.
  *  Every byte count is serialized as a decimal string to preserve the full `u64` range.
  */
 export type MemoryAdmissionForMachineSettings_Serialize = {
@@ -148,11 +148,10 @@ export type MemoryAdmissionForMachineSettings_Serialize = {
 };
 
 /**
- *  User preference for the maximum number of concurrently executing Trials.
+ *  Optional user-selected ceiling for concurrently executing trials.
  * 
- *  Trial slots are a concurrency ceiling in the single Ludii JVM, not a JVM process
- *  count, CPU-thread, CPU-utilization, or memory-allocation limit. Resource admission
- *  determines the global pool; every valid Simulation may use the resource-admitted slots.
+ *  `AllAvailable` means use the complete hard resource-admitted capacity. `Limited`
+ *  expresses the user's own lower ceiling; it is not inferred from CPU or performance.
  */
 export type PreferenceOfTrialSlots = { mode: "all_available" } | { mode: "limited"; limit: number };
 

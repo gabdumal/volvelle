@@ -899,25 +899,17 @@ def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
             "Resource policy must declare a valid calibrated memory-budget environment variable."
         )
 
-    expected_constraints = [
-        "cpu-capacity",
-        "memory-capacity",
-        "operator-preference-ceiling",
-        "runtime-representation-limit",
-    ]
+    expected_constraints = ["memory-capacity", "runtime-representation-limit"]
     runtime_representation = capacity_model.get("runtimeRepresentation")
     cpu_model = capacity_model.get("cpu")
     memory_model = capacity_model.get("memory")
     if (
-        capacity_model.get("optimizationWorkload") != "uct-uct"
-        or capacity_model.get("capacityOperation")
-        != "minimum-of-resource-and-operator-policy-constraints"
+        capacity_model.get("capacityOperation")
+        != "minimum-of-hard-memory-and-runtime-representation-constraints"
         or capacity_model.get("constraints") != expected_constraints
         or not isinstance(cpu_model, dict)
         or cpu_model.get("currentParallelismSource")
         != "strictest-of-process-parallelism-affinity-online-logical-count-and-finite-cgroup-quota"
-        or cpu_model.get("effectiveSlotCapacityRule")
-        != "floor-finite-quota-to-whole-slots;positive-subcore-quota-admits-one-throttled-slot"
         or cpu_model.get("effectiveLimitSource")
         != "minimum-of-process-affinity-online-logical-cpus-and-finite-cgroup-quota"
         or cpu_model.get("onlineLogicalCountSource")
@@ -930,8 +922,8 @@ def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
         != "strictest-finite-v1-v2-cpu-quota-across-process-cgroup-ancestors"
         or cpu_model.get("physicalCoreRole")
         != "record-when-detectable; do-not-substitute-for-logical-parallelism"
-        or cpu_model.get("oversubscriptionPolicy")
-        != "requires-sustained-benchmark-evidence"
+        or cpu_model.get("admissionRole")
+        != "diagnostic-only-not-used-for-trial-slot-admission"
         or not isinstance(memory_model, dict)
         or memory_model.get("effectiveLimitSource")
         != "minimum-of-host-visible-total-and-finite-cgroup-limit"
@@ -951,8 +943,6 @@ def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
         != "live-free-headroom-already-includes-shared-runtime; subtract-reserve-and-marginal-cost-for-new-slots-only"
         or capacity_model.get("workloadCorrectnessCeiling")
         != "benchmark-catalogue-only-not-applied-to-application-runtime-admission"
-        or capacity_model.get("operatorPreference")
-        != "saved-global-trial-slot-preference-is-a-ceiling"
         or not isinstance(runtime_representation, dict)
         or not isinstance(runtime_representation.get("maximumSlotCapacity"), int)
         or isinstance(runtime_representation.get("maximumSlotCapacity"), bool)
@@ -962,7 +952,7 @@ def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
         > runtime_representation.get("maximumSlotCapacity", 0)
     ):
         raise ValidationError(
-            "Resource policy capacityModel must define the canonical UCT/UCT minimum-constraint resource model."
+            "Resource policy capacityModel must define the hard memory-and-runtime admission model."
         )
 
     expected_diagnostics = {

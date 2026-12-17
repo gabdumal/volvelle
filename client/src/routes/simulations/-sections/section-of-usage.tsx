@@ -286,7 +286,7 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
             {stateOfMachineResourceUsage.data.effectiveTrialSlotCapacity <
             stateOfMachineResourceUsage.data.maximumTrialSlotCapacity ? (
               <p className="text-sm text-muted-foreground" role="status">
-                Memory pressure is temporarily limiting new Trials to{" "}
+                Memory pressure is temporarily limiting new trials to{" "}
                 {stateOfMachineResourceUsage.data.effectiveTrialSlotCapacity.toLocaleString()} of{" "}
                 {stateOfMachineResourceUsage.data.maximumTrialSlotCapacity.toLocaleString()} slots.
                 Running trials will finish normally.

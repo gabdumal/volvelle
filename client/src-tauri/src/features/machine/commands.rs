@@ -14,7 +14,7 @@ use super::{
     errors::CommandErrorOfMachineSettings,
 };
 
-/// Returns the startup machine-capability snapshot and the saved/running trial-slot settings.
+/// Returns the startup machine-capability snapshot and saved/current trial-slot settings.
 #[tauri::command]
 pub fn get_machine_settings(
     capabilities: State<'_, CapabilitiesOfMachine>,
@@ -30,8 +30,8 @@ pub fn get_machine_settings(
     )
 }
 
-/// Persists a machine-local trial-slot preference for the next application launch.
-/// The running runtime's slot allocator is not resized during the current session.
+/// Saves the user's optional lower trial-slot ceiling for the next application launch.
+/// The running JVM allocator is intentionally not resized during the current session.
 #[tauri::command]
 pub fn update_trial_slot_preference(
     request: RequestToUpdateTrialSlotPreference,
@@ -40,13 +40,17 @@ pub fn update_trial_slot_preference(
     settings: State<'_, StateOfMachineSettings>,
     memory_admission: State<'_, AdmissionOfLudiiRuntime>,
 ) -> Result<ResponseOfMachineSettings, CommandErrorOfMachineSettings> {
+    let maximum_hard_capacity = memory_admission
+        .maximum_trial_slot_capacity_by_memory()
+        .min(i32::MAX as usize);
+
     request
         .preference
-        .validate_for_available_parallelism(capabilities.available_parallelism)
+        .validate_for_hard_capacity(maximum_hard_capacity)
         .map_err(CommandErrorOfMachineSettings::invalid_trial_slot_preference)?;
 
     settings
-        .save_preference(request.preference, capabilities.available_parallelism)
+        .save_preference(request.preference, maximum_hard_capacity)
         .map_err(CommandErrorOfMachineSettings::storage)?;
 
     Ok(response_of_machine_settings(

@@ -13,7 +13,7 @@ use thiserror::Error;
 
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 // WAL permits concurrent readers while SQLite serializes the short write transactions
-// used to claim Trials and persist results. Keep enough pooled connections for the UI,
+// used to claim trials and persist results. Keep enough pooled connections for the UI,
 // coordinator, and multiple trial completions without treating connections as writers.
 const MAXIMUM_COUNT_OF_DATABASE_CONNECTIONS: u32 = 8;
 

@@ -78,12 +78,9 @@
     "minimumSystemApplicationReserveMiB": 1536
   },
   "capacityModel": {
-    "optimizationWorkload": "uct-uct",
-    "capacityOperation": "minimum-of-resource-and-operator-policy-constraints",
+    "capacityOperation": "minimum-of-hard-memory-and-runtime-representation-constraints",
     "constraints": [
-      "cpu-capacity",
       "memory-capacity",
-      "operator-preference-ceiling",
       "runtime-representation-limit"
     ],
     "cpu": {
@@ -94,8 +91,7 @@
       "processAffinitySource": "linux-proc-self-status-cpus_allowed_list;python-sched_getaffinity",
       "cgroupQuotaSource": "strictest-finite-v1-v2-cpu-quota-across-process-cgroup-ancestors",
       "physicalCoreRole": "record-when-detectable; do-not-substitute-for-logical-parallelism",
-      "oversubscriptionPolicy": "requires-sustained-benchmark-evidence",
-      "effectiveSlotCapacityRule": "floor-finite-quota-to-whole-slots;positive-subcore-quota-admits-one-throttled-slot"
+      "admissionRole": "diagnostic-only-not-used-for-trial-slot-admission"
     },
     "memory": {
       "effectiveLimitSource": "minimum-of-host-visible-total-and-finite-cgroup-limit",
@@ -145,7 +141,6 @@
       ]
     },
     "workloadCorrectnessCeiling": "benchmark-catalogue-only-not-applied-to-application-runtime-admission",
-    "operatorPreference": "saved-global-trial-slot-preference-is-a-ceiling",
     "runtimeRepresentation": {
       "maximumSlotCapacity": 2147483647,
       "representation": "signed-32-bit"

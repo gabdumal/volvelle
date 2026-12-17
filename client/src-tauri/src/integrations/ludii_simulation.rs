@@ -5,8 +5,8 @@
 //! the trial result. The long-lived application task is never represented by one
 //! long-running JSON-RPC request.
 //!
-//! Pause and cancellation are coordinated at Trial boundaries. Rust does not terminate
-//! the shared JVM to stop one Trial; in-flight requests drain and persist before their
+//! Pause and cancellation are coordinated at trial boundaries. Rust does not terminate
+//! the shared JVM to stop one trial; in-flight requests drain and persist before their
 //! logical slots are released. A transport failure retires the shared runtime generation.
 
 use std::sync::Arc;
@@ -72,7 +72,7 @@ pub struct RequestToExecuteLudiiTrial {
 }
 
 /// The executor can finish naturally, truncate at Volvelle's turn cap, or fail.
-/// Lifecycle directives remain in Rust and are applied at Trial boundaries; Kotlin
+/// Lifecycle directives remain in Rust and are applied at trial boundaries; Kotlin
 /// does not own a second cancellation or Simulation-lifecycle protocol.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
@@ -103,7 +103,7 @@ pub trait ServiceForLudiiTrialExecution: Send + Sync {
 }
 
 /// The single runtime worker adds generation identity and process lifecycle control
-/// to the one-Trial service contract. No health-check RPC is exposed to Kotlin.
+/// to the one-trial service contract. No health-check RPC is exposed to Kotlin.
 pub trait WorkerOfLudiiTrialExecution: ServiceForLudiiTrialExecution {
     /// Captures a generation-bound request handle. A lease must never silently move
     /// to a replacement generation after its identity has been persisted in SQLite.
