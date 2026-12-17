@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "profileId": "experimental-uct-8s-256",
+  "profileKind": "experimental",
+  "sourceDescription": "Experimental benchmark candidate, not a claim about deployed production settings. The 8-second/256-iteration limit is already exercised by the Connect Four deep-UCT candidate in IntegrationTestOfLudiiWorkloadMatrix.kt; the same cap is applied to Tic-Tac-Toe for a uniform two-workload saturation experiment.",
+  "settingsByWorkload": {
+    "tic-tac-toe-uct-uct": {
+      "maxSecondsPerMove": 8.0,
+      "maxIterationsPerMove": 256,
+      "maxSearchDepthPerMove": null
+    },
+    "connect-four-1d-uct-uct": {
+      "maxSecondsPerMove": 8.0,
+      "maxIterationsPerMove": 256,
+      "maxSearchDepthPerMove": null
+    }
+  }
+}

@@ -33,6 +33,7 @@ impl CoordinatorOfSimulations {
         };
         let configuration = simulation.configuration().clone();
         let maximum_concurrent_trials = maximum_concurrent_trials_for_workload(&configuration);
+        self.begin_adaptive_admission_for_simulation(maximum_concurrent_trials);
         let mut executions = tokio::task::JoinSet::new();
         let mut receiver_of_adaptive_admission = self.adaptive_trial_admission.subscribe();
         let failure_message = (self.runtime_supervisor.execution_slot_capacity() == 0).then(|| {
@@ -159,8 +160,16 @@ impl CoordinatorOfSimulations {
                 });
                 let request = request_of_trial(id, &configuration, &trial);
                 executions.spawn(async move {
-                    let response =
-                        execute_ludii_trial_on_blocking_pool(Arc::clone(&worker), request).await;
+                    let (response, execution_duration) =
+                        match execute_ludii_trial_on_blocking_pool_with_duration(
+                            Arc::clone(&worker),
+                            request,
+                        )
+                        .await
+                        {
+                            Ok((response, duration)) => (Ok(response), duration),
+                            Err(error) => (Err(error), Duration::ZERO),
+                        };
                     (
                         number_of_trial,
                         id_of_trial,
@@ -168,6 +177,7 @@ impl CoordinatorOfSimulations {
                         id_of_runtime_instance,
                         slot_index,
                         response,
+                        execution_duration,
                         lease,
                     )
                 });
@@ -222,6 +232,7 @@ impl CoordinatorOfSimulations {
                             id_of_runtime_instance,
                             slot_index,
                             response,
+                            execution_duration,
                             lease,
                         ))) => {
                             let response_outcome = match &response {
@@ -232,6 +243,8 @@ impl CoordinatorOfSimulations {
                                 },
                                 Err(_) => "transport_failed",
                             };
+                            let response_was_successful =
+                                matches!(response_outcome, "completed" | "truncated");
                             record_coordinator_event(CoordinatorTraceEvent {
                                 event_type: "response_received",
                                 simulation_id: Some(&id.to_string()),
@@ -346,6 +359,9 @@ impl CoordinatorOfSimulations {
                                 slot_index: Some(slot_index),
                                 outcome: Some(if persistence_succeeded { "committed" } else { "failed" }),
                             });
+                            if persistence_succeeded && response_was_successful {
+                                self.record_trial_execution_completion(execution_duration);
+                            }
                             drop(lease);
                             record_coordinator_event(CoordinatorTraceEvent {
                                 event_type: "slot_released",

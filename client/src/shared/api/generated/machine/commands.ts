@@ -151,8 +151,8 @@ export type MemoryAdmissionForMachineSettings_Serialize = {
  *  User preference for the maximum number of concurrently executing Trials.
  * 
  *  Trial slots are a concurrency ceiling in the single Ludii JVM, not a JVM process
- *  count, CPU-thread, CPU-utilization, or memory-allocation limit. Runtime admission
- *  and workload certification may further reduce the effective slot capacity.
+ *  count, CPU-thread, CPU-utilization, or memory-allocation limit. Resource admission
+ *  determines the global pool; the Simulation dispatcher applies exact workload limits.
  */
 export type PreferenceOfTrialSlots = { mode: "all_available" } | { mode: "limited"; limit: number };
 

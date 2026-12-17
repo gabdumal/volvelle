@@ -445,6 +445,7 @@ pub fn run() {
                     .then_some(initial_usage.available_memory_bytes),
             );
             coordinator.observe_available_memory_for_admission(initial_available_memory);
+            coordinator.observe_cpu_utilization_for_admission(initial_usage.cpu_usage_percent);
             tauri::async_runtime::block_on(coordinator.recover_interrupted())?;
             application.manage(coordinator.clone());
 
@@ -469,6 +470,8 @@ pub fn run() {
                         );
                     coordinator_for_monitor
                         .observe_available_memory_for_admission(available_memory_for_admission);
+                    coordinator_for_monitor
+                        .observe_cpu_utilization_for_admission(usage.cpu_usage_percent);
                     usage.set_trial_slot_capacities(
                         coordinator_for_monitor.effective_execution_slot_capacity(),
                         coordinator_for_monitor.execution_slot_capacity(),

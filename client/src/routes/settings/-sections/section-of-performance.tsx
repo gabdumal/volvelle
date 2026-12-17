@@ -173,13 +173,6 @@ const SectionOfPerformance = () => {
 
       <FieldSet>
         <FieldLegend>Simulation execution</FieldLegend>
-        <FieldDescription>
-          Choose the maximum number of Trials Volvelle may execute at the same time. All Trials,
-          inspection, and compilation use one supervised JVM. The global slot pool is bounded by
-          this preference, available CPU parallelism, and the estimated memory budget. Each exact,
-          verified workload profile can impose a lower concurrency limit; unknown or unverified
-          profiles run one Trial at a time. This preference does not limit CPU utilization.
-        </FieldDescription>
 
         <RadioGroup
           aria-label="Trial-slot allocation"
@@ -193,7 +186,7 @@ const SectionOfPerformance = () => {
                 <FieldTitle>All available slots</FieldTitle>
                 <FieldDescription>
                   Request up to {capabilities.availableParallelism} concurrent trial slots, subject
-                  to memory admission and each workload profile&apos;s verified concurrency limit.
+                  to memory admission.
                 </FieldDescription>
               </FieldContent>
               <RadioGroupItem id="trial-slots-all-available" value="all_available" />
@@ -300,10 +293,6 @@ const SectionOfPerformance = () => {
 
       <FieldSet>
         <FieldLegend>Machine information</FieldLegend>
-        <FieldDescription>
-          Hardware and operating-system information captured when Volvelle starts. These values are
-          informational, not application limits.
-        </FieldDescription>
 
         <ListOfDescriptionEntries className="flex flex-wrap gap-x-8 gap-y-4">
           <EntryOfDescriptionList
@@ -394,12 +383,6 @@ const SectionOfPerformance = () => {
 
       <FieldSet>
         <FieldLegend>Runtime memory admission</FieldLegend>
-        <FieldDescription>
-          Startup estimates for the single Ludii JVM. Each additional Trial slot uses the
-          conservative full-runtime envelope unless a reviewed campaign calibration is explicitly
-          configured. These values guide Trial-slot admission; they are not an operating-system
-          memory limit or a guarantee of actual resident memory.
-        </FieldDescription>
 
         <ListOfDescriptionEntries className="flex flex-wrap gap-x-8 gap-y-4">
           <EntryOfDescriptionList

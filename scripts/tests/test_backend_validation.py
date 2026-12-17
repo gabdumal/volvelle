@@ -2970,7 +2970,13 @@ class TestCampaignOutputSafety(unittest.TestCase):
             {180},
         )
         self.assertEqual(
-            {point["measuredTrialCount"] for point in saturation_points}, {8192}
+            {
+                point["trialSlotCount"]: point["measuredTrialCount"]
+                for point in saturation_points
+                if point["workloadId"] == "tic-tac-toe-uct-uct"
+                and point["repetition"] == 1
+            },
+            {1: 16_384, 2: 32_768, 4: 65_536, 8: 131_072},
         )
         self.assertTrue(
             all(point["trialSlotCount"] <= 8 for point in saturation_points),
@@ -3280,6 +3286,26 @@ class TestCampaignOutputSafety(unittest.TestCase):
 
 
 class TestSustainedSaturationCampaign(unittest.TestCase):
+    def test_queue_exhaustion_failure_reports_the_actual_backlog_problem(self) -> None:
+        reason = validation.saturation_incomplete_run_reason(
+            {"completedTrials": 8192, "requestedTrials": 8192},
+            117.6,
+            176.4,
+        )
+        self.assertIn("exhausted its preloaded Trial queue", reason)
+        self.assertIn("117.6 seconds", reason)
+        self.assertIn("176.4 seconds", reason)
+        self.assertIn("saturationQueuedTrialsPerSlot", reason)
+
+    def test_early_saturation_exit_without_queue_exhaustion_is_distinguished(self) -> None:
+        reason = validation.saturation_incomplete_run_reason(
+            {"completedTrials": 100, "requestedTrials": 8192},
+            117.6,
+            176.4,
+        )
+        self.assertIn("early terminal state", reason)
+        self.assertNotIn("exhausted its preloaded Trial queue", reason)
+
     def test_manifest_fingerprint_projection_retains_measurement_duration(self) -> None:
         point = {
             "workloadId": "connect-four-1d-uct-uct",
@@ -3318,7 +3344,14 @@ class TestSustainedSaturationCampaign(unittest.TestCase):
         points = validation.expand_matrix(config)
         self.assertEqual({point["trialSlotCount"] for point in points}, {1, 2, 4, 8})
         self.assertEqual(len(points), 20)
-        self.assertTrue(all(point["measuredTrialCount"] == 8192 for point in points))
+        self.assertEqual(
+            {
+                point["trialSlotCount"]: point["measuredTrialCount"]
+                for point in points
+                if point["repetition"] == 1
+            },
+            {1: 16_384, 2: 32_768, 4: 65_536, 8: 131_072},
+        )
         self.assertTrue(all(point["warmupTrialCount"] == 5 for point in points))
         self.assertTrue(
             all(point["targetMeasurementDurationSeconds"] == 180 for point in points)
@@ -3430,6 +3463,42 @@ class TestSustainedSaturationCampaign(unittest.TestCase):
                 },
             )
             self.assertEqual(loaded["sourceSha256"], validation.sha256_file(path))
+
+    def test_experimental_profile_is_explicitly_classified_and_fingerprinted(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "experimental-uct.json"
+            settings = {
+                "maxSecondsPerMove": 8.0,
+                "maxIterationsPerMove": 256,
+                "maxSearchDepthPerMove": None,
+            }
+            profile = {
+                "schemaVersion": 1,
+                "profileId": "experimental-uct-8s-256",
+                "profileKind": "experimental",
+                "sourceDescription": (
+                    "Experimental workload profile derived from the repository UCT test candidate; "
+                    "not an assertion about deployed production settings."
+                ),
+                "settingsByWorkload": {self.workload["id"]: settings},
+            }
+            validation.atomic_write_json(path, profile)
+            approved_workload = json.loads(json.dumps(self.workload))
+            approved_workload["approvedUctSearchProfiles"] = [
+                {"profileId": profile["profileId"], "settings": settings}
+            ]
+
+            loaded = validation.load_saturation_search_profile(
+                path, Path(temporary), [approved_workload]
+            )
+
+            self.assertEqual(loaded["profileKind"], "experimental")
+            self.assertEqual(loaded["profileId"], profile["profileId"])
+            self.assertEqual(loaded["sourceSha256"], validation.sha256_file(path))
+            self.assertEqual(
+                loaded["settingsByWorkload"][self.workload["id"]]["maxIterationsPerMove"],
+                256,
+            )
 
     def test_catalogue_approved_uct_search_limits_fit_runtime_integer_fields(
         self,
@@ -4187,6 +4256,145 @@ class TestCgroupSampling(unittest.TestCase):
         self.assertEqual(result["memoryEvents"]["oom_kill"], 1)
         self.assertEqual(result["cpuStats"]["throttled_usec"], 900)
         self.assertEqual(result["memoryPressureAvg10Percent"], 1.25)
+
+    def test_v2_parent_only_pressure_counters_are_visible_without_double_counting(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            parent = root / "tenant"
+            leaf = parent / "job"
+            leaf.mkdir(parents=True)
+            (parent / "memory.max").write_text("8192\n", encoding="utf-8")
+            (parent / "memory.current").write_text("4096\n", encoding="utf-8")
+            (parent / "memory.events").write_text(
+                "high 9\nmax 6\noom 2\noom_kill 1\n", encoding="utf-8"
+            )
+            (parent / "memory.events.local").write_text(
+                "high 6\nmax 4\noom 1\noom_kill 1\n", encoding="utf-8"
+            )
+            (parent / "memory.pressure").write_text(
+                "some avg10=4.50 avg60=2.00 avg300=1.00 total=900\n",
+                encoding="utf-8",
+            )
+            (parent / "cpu.stat").write_text(
+                "nr_periods 20\nnr_throttled 8\nthrottled_usec 3000\n",
+                encoding="utf-8",
+            )
+            (leaf / "memory.events").write_text(
+                "high 3\nmax 1\noom 0\noom_kill 0\n", encoding="utf-8"
+            )
+            (leaf / "memory.events.local").write_text(
+                "high 3\nmax 2\noom 1\noom_kill 0\n", encoding="utf-8"
+            )
+            (leaf / "memory.pressure").write_text(
+                "some avg10=1.25 avg60=0.50 avg300=0.10 total=100\n",
+                encoding="utf-8",
+            )
+            (leaf / "cpu.stat").write_text(
+                "nr_periods 7\nnr_throttled 2\nthrottled_usec 500\n",
+                encoding="utf-8",
+            )
+            (leaf / "cpu.stat.local").write_text(
+                "throttled_usec 3500\n", encoding="utf-8"
+            )
+            membership = root / "proc-cgroup"
+            membership.write_text("0::/tenant/job\n", encoding="utf-8")
+
+            result = validation.read_cgroup_metrics(membership, root)
+
+        self.assertEqual(result["memoryEvents"]["high"], 9)
+        self.assertEqual(result["memoryEvents"]["max"], 6)
+        self.assertEqual(result["memoryEvents"]["oom"], 2)
+        self.assertEqual(result["memoryEvents"]["oom_kill"], 1)
+        self.assertEqual(result["cpuStats"]["nr_throttled"], 10)
+        self.assertEqual(result["cpuStats"]["throttled_usec"], 3500)
+        self.assertEqual(result["memoryPressureAvg10Percent"], 4.5)
+
+    def test_v2_legacy_hierarchical_events_and_cpu_stats_use_safe_fallbacks(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            parent = root / "tenant"
+            leaf = parent / "job"
+            leaf.mkdir(parents=True)
+            (parent / "memory.max").write_text("8192\n", encoding="utf-8")
+            (parent / "memory.current").write_text("4096\n", encoding="utf-8")
+            (parent / "memory.events").write_text(
+                "high 9\nmax 6\noom 2\noom_kill 1\n", encoding="utf-8"
+            )
+            (leaf / "memory.events").write_text(
+                "high 3\nmax 2\noom 1\noom_kill 0\n", encoding="utf-8"
+            )
+            (parent / "cpu.stat").write_text(
+                "nr_periods 20\nnr_throttled 8\nthrottled_usec 3000\n",
+                encoding="utf-8",
+            )
+            (leaf / "cpu.stat").write_text(
+                "nr_periods 7\nnr_throttled 2\nthrottled_usec 500\n",
+                encoding="utf-8",
+            )
+            membership = root / "proc-cgroup"
+            membership.write_text("0::/tenant/job\n", encoding="utf-8")
+
+            result = validation.read_cgroup_metrics(membership, root)
+
+        # Legacy memory.events is already hierarchical; CFS throttle counters
+        # are per-cgroup local and must be summed across visible ancestors.
+        self.assertEqual(result["memoryEvents"]["high"], 9)
+        self.assertEqual(result["memoryEvents"]["max"], 6)
+        self.assertEqual(result["memoryEvents"]["oom"], 2)
+        self.assertEqual(result["memoryEvents"]["oom_kill"], 1)
+        self.assertEqual(result["cpuStats"]["nr_throttled"], 10)
+        self.assertEqual(result["cpuStats"]["throttled_usec"], 3500)
+
+    def test_v1_parent_only_pressure_counters_are_visible_without_double_counting(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            memory_parent = root / "memory" / "tenant"
+            memory_leaf = memory_parent / "job"
+            cpu_parent = root / "cpu,cpuacct" / "tenant"
+            cpu_leaf = cpu_parent / "job"
+            memory_leaf.mkdir(parents=True)
+            cpu_leaf.mkdir(parents=True)
+            (memory_parent / "memory.limit_in_bytes").write_text(
+                "8192\n", encoding="utf-8"
+            )
+            (memory_parent / "memory.usage_in_bytes").write_text(
+                "4096\n", encoding="utf-8"
+            )
+            (memory_parent / "memory.failcnt").write_text("12\n", encoding="utf-8")
+            (memory_parent / "memory.oom_control").write_text(
+                "under_oom 1\noom_kill 5\n", encoding="utf-8"
+            )
+            (memory_leaf / "memory.failcnt").write_text("3\n", encoding="utf-8")
+            (memory_leaf / "memory.oom_control").write_text(
+                "under_oom 0\noom_kill 1\n", encoding="utf-8"
+            )
+            (cpu_parent / "cpu.stat").write_text(
+                "nr_periods 20\nnr_throttled 8\nthrottled_time 6000000\n",
+                encoding="utf-8",
+            )
+            (cpu_leaf / "cpu.stat").write_text(
+                "nr_periods 7\nnr_throttled 2\nthrottled_time 500000\n",
+                encoding="utf-8",
+            )
+            membership = root / "proc-cgroup"
+            membership.write_text(
+                "5:memory:/tenant/job\n7:cpu,cpuacct:/tenant/job\n",
+                encoding="utf-8",
+            )
+
+            result = validation.read_cgroup_metrics(membership, root)
+
+        self.assertEqual(result["memoryEvents"]["failcnt"], 15)
+        self.assertEqual(result["memoryEvents"]["oom_kill"], 6)
+        self.assertEqual(result["memoryEvents"]["under_oom"], 1)
+        self.assertEqual(result["cpuStats"]["nr_throttled"], 10)
+        self.assertEqual(result["cpuStats"]["throttled_usec"], 6500)
 
     def test_v2_unlimited_cgroup_memory_and_cpu_do_not_become_finite_limits(
         self,

@@ -396,7 +396,7 @@ fn read_cgroup_v2_hierarchy(root: &Path, cgroup_path: &str) -> Option<CgroupReso
         snapshot.memory_current_bytes = Some(contents.trim().parse::<u64>().ok()?);
     }
 
-    for directory in directories {
+    for directory in &directories {
         let memory_limit_path = directory.join("memory.max");
         if memory_limit_path.is_file() {
             let limit_contents = fs::read_to_string(memory_limit_path).ok()?;
@@ -418,7 +418,7 @@ fn read_cgroup_v2_hierarchy(root: &Path, cgroup_path: &str) -> Option<CgroupReso
                         .memory_available_bytes
                         .map_or(available, |previous| previous.min(available)),
                 );
-                if directory == leaf {
+                if directory.as_path() == leaf.as_path() {
                     snapshot.memory_current_bytes = Some(current);
                 }
             }
@@ -438,16 +438,33 @@ fn read_cgroup_v2_hierarchy(root: &Path, cgroup_path: &str) -> Option<CgroupReso
         }
     }
 
-    let events = read_key_value_file(&leaf.join("memory.events"));
-    snapshot.memory_high_events = events.get("high").copied();
-    snapshot.memory_max_events = events.get("max").copied();
-    snapshot.oom_events = events.get("oom").copied();
-    snapshot.oom_kill_events = events.get("oom_kill").copied();
-    let cpu_stats = read_key_value_file(&leaf.join("cpu.stat"));
-    snapshot.cpu_throttled_periods = cpu_stats.get("nr_throttled").copied();
-    snapshot.cpu_throttled_usec = cpu_stats.get("throttled_usec").copied();
-    snapshot.memory_pressure_avg10_basis_points =
-        read_pressure_avg10(&leaf.join("memory.pressure"));
+    // memory.events.local reports only events charged to each cgroup. Sum those
+    // disjoint counters; on older kernels without that file, memory.events is
+    // hierarchical by default, so select the largest visible subtree total.
+    snapshot.memory_high_events =
+        local_or_hierarchical_counter(&directories, "memory.events.local", "memory.events", "high");
+    snapshot.memory_max_events =
+        local_or_hierarchical_counter(&directories, "memory.events.local", "memory.events", "max");
+    snapshot.oom_events =
+        local_or_hierarchical_counter(&directories, "memory.events.local", "memory.events", "oom");
+    snapshot.oom_kill_events = local_or_hierarchical_counter(
+        &directories,
+        "memory.events.local",
+        "memory.events",
+        "oom_kill",
+    );
+    // CFS bandwidth counters in cpu.stat are local to each cgroup's own limit,
+    // not hierarchical. Sum the distinct per-limit counters. cpu.stat.local on
+    // the leaf reports actual leaf-runqueue throttling, including ancestor limits.
+    snapshot.cpu_throttled_periods = sum_local_counter(&directories, "cpu.stat", "nr_throttled");
+    snapshot.cpu_throttled_usec = read_key_value_file(&leaf.join("cpu.stat.local"))
+        .get("throttled_usec")
+        .copied()
+        .or_else(|| sum_local_counter(&directories, "cpu.stat", "throttled_usec"));
+    snapshot.memory_pressure_avg10_basis_points = directories
+        .iter()
+        .filter_map(|directory| read_pressure_avg10(&directory.join("memory.pressure")))
+        .max();
     Some(snapshot)
 }
 
@@ -520,19 +537,27 @@ fn read_cgroup_v1_hierarchy(
                 }
             }
         }
-        let cpu_stats = read_key_value_file(&cpu_leaf.join("cpu.stat"));
-        snapshot.cpu_throttled_periods = cpu_stats.get("nr_throttled").copied();
-        snapshot.cpu_throttled_usec = cpu_stats
-            .get("throttled_time")
-            .map(|nanoseconds| nanoseconds / 1_000);
+        let cpu_directories = directories_from_leaf_to_root(cpu_root, cpu_leaf);
+        snapshot.cpu_throttled_periods =
+            sum_local_counter(&cpu_directories, "cpu.stat", "nr_throttled");
+        snapshot.cpu_throttled_usec =
+            sum_local_counter(&cpu_directories, "cpu.stat", "throttled_time")
+                .map(|nanoseconds| nanoseconds / 1_000);
     }
 
-    let oom_control = read_key_value_file(&memory_leaf.join("memory.oom_control"));
-    snapshot.oom_kill_events = oom_control.get("oom_kill").copied();
-    snapshot.under_oom = oom_control.get("under_oom").map(|value| *value > 0);
-    snapshot.memory_fail_count = fs::read_to_string(memory_leaf.join("memory.failcnt"))
-        .ok()
-        .and_then(|value| value.trim().parse::<u64>().ok());
+    let memory_events = directories_from_leaf_to_root(memory_root, &memory_leaf);
+    snapshot.oom_kill_events = sum_local_counter(&memory_events, "memory.oom_control", "oom_kill");
+    let under_oom_samples = memory_events
+        .iter()
+        .filter_map(|directory| {
+            read_key_value_file(&directory.join("memory.oom_control"))
+                .get("under_oom")
+                .copied()
+        })
+        .collect::<Vec<_>>();
+    snapshot.under_oom =
+        (!under_oom_samples.is_empty()).then(|| under_oom_samples.iter().any(|value| *value > 0));
+    snapshot.memory_fail_count = sum_local_file_counters(&memory_events, "memory.failcnt");
     snapshot.memory_pressure_avg10_basis_points =
         read_pressure_avg10(Path::new("/proc/pressure/memory"));
     Some(snapshot)
@@ -559,14 +584,71 @@ fn read_cgroup_v1_cpu_hierarchy(root: &Path, leaf: &Path) -> Option<CgroupResour
             }
         }
     }
-    let cpu_stats = read_key_value_file(&leaf.join("cpu.stat"));
-    snapshot.cpu_throttled_periods = cpu_stats.get("nr_throttled").copied();
-    snapshot.cpu_throttled_usec = cpu_stats
-        .get("throttled_time")
+    let directories = directories_from_leaf_to_root(root, leaf);
+    snapshot.cpu_throttled_periods = sum_local_counter(&directories, "cpu.stat", "nr_throttled");
+    snapshot.cpu_throttled_usec = sum_local_counter(&directories, "cpu.stat", "throttled_time")
         .map(|nanoseconds| nanoseconds / 1_000);
     snapshot.memory_pressure_avg10_basis_points =
         read_pressure_avg10(Path::new("/proc/pressure/memory"));
     Some(snapshot)
+}
+
+#[cfg(target_os = "linux")]
+fn maximum_hierarchical_counter(
+    directories: &[PathBuf],
+    file_name: &str,
+    counter_name: &str,
+) -> Option<u64> {
+    directories
+        .iter()
+        .map(|directory| read_key_value_file(&directory.join(file_name)))
+        .filter_map(|counters| counters.get(counter_name).copied())
+        .max()
+}
+
+#[cfg(target_os = "linux")]
+fn local_or_hierarchical_counter(
+    directories: &[PathBuf],
+    local_file_name: &str,
+    hierarchical_file_name: &str,
+    counter_name: &str,
+) -> Option<u64> {
+    sum_local_counter(directories, local_file_name, counter_name)
+        .or_else(|| maximum_hierarchical_counter(directories, hierarchical_file_name, counter_name))
+}
+
+#[cfg(target_os = "linux")]
+fn sum_local_counter(directories: &[PathBuf], file_name: &str, counter_name: &str) -> Option<u64> {
+    let mut found = false;
+    let total = directories.iter().fold(0_u64, |total, directory| {
+        let value = read_key_value_file(&directory.join(file_name))
+            .get(counter_name)
+            .copied();
+        if let Some(value) = value {
+            found = true;
+            total.saturating_add(value)
+        } else {
+            total
+        }
+    });
+    found.then_some(total)
+}
+
+#[cfg(target_os = "linux")]
+fn sum_local_file_counters(directories: &[PathBuf], file_name: &str) -> Option<u64> {
+    let mut found = false;
+    let total = directories.iter().fold(0_u64, |total, directory| {
+        let value = fs::read_to_string(directory.join(file_name))
+            .ok()
+            .and_then(|contents| contents.trim().parse::<u64>().ok());
+        if let Some(value) = value {
+            found = true;
+            total.saturating_add(value)
+        } else {
+            total
+        }
+    });
+    found.then_some(total)
 }
 
 #[cfg(target_os = "linux")]
@@ -745,6 +827,184 @@ mod tests {
         assert_eq!(snapshot.cpu_quota_millicores, Some(2_000));
         assert_eq!(snapshot.memory_high_events, Some(2));
         assert_eq!(snapshot.cpu_throttled_usec, Some(4_500));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn v2_parent_only_pressure_counters_are_visible_without_double_counting() {
+        let directory = tempfile::tempdir().expect("fixture hierarchy should exist");
+        let parent = directory.path().join("tenant");
+        let leaf = parent.join("job");
+        fs::create_dir_all(&leaf).unwrap();
+        fs::write(parent.join("memory.max"), "8192").unwrap();
+        fs::write(parent.join("memory.current"), "4096").unwrap();
+        fs::write(
+            parent.join("memory.events"),
+            "high 9\nmax 6\noom 2\noom_kill 1\n",
+        )
+        .unwrap();
+        fs::write(
+            parent.join("memory.events.local"),
+            "high 6\nmax 4\noom 1\noom_kill 1\n",
+        )
+        .unwrap();
+        fs::write(
+            parent.join("memory.pressure"),
+            "some avg10=4.50 avg60=2.00 avg300=1.00 total=900\n",
+        )
+        .unwrap();
+        fs::write(
+            parent.join("cpu.stat"),
+            "nr_periods 20\nnr_throttled 8\nthrottled_usec 3000\n",
+        )
+        .unwrap();
+        fs::write(
+            leaf.join("memory.events"),
+            "high 3\nmax 1\noom 0\noom_kill 0\n",
+        )
+        .unwrap();
+        fs::write(
+            leaf.join("memory.events.local"),
+            "high 3\nmax 2\noom 1\noom_kill 0\n",
+        )
+        .unwrap();
+        fs::write(
+            leaf.join("memory.pressure"),
+            "some avg10=1.25 avg60=0.50 avg300=0.10 total=100\n",
+        )
+        .unwrap();
+        fs::write(
+            leaf.join("cpu.stat"),
+            "nr_periods 7\nnr_throttled 2\nthrottled_usec 500\n",
+        )
+        .unwrap();
+        // The leaf's actual runqueue throttling includes ancestor bandwidth limits.
+        fs::write(leaf.join("cpu.stat.local"), "throttled_usec 3500\n").unwrap();
+
+        let snapshot = read_cgroup_v2_hierarchy(directory.path(), "/tenant/job").unwrap();
+        assert_eq!(snapshot.memory_high_events, Some(9));
+        assert_eq!(snapshot.memory_max_events, Some(6));
+        assert_eq!(snapshot.oom_events, Some(2));
+        assert_eq!(snapshot.oom_kill_events, Some(1));
+        assert_eq!(snapshot.cpu_throttled_periods, Some(10));
+        assert_eq!(snapshot.cpu_throttled_usec, Some(3_500));
+        assert_eq!(snapshot.memory_pressure_avg10_basis_points, Some(450));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn v2_legacy_hierarchical_memory_events_and_cpu_stats_have_safe_fallbacks() {
+        let directory = tempfile::tempdir().expect("fixture hierarchy should exist");
+        let parent = directory.path().join("tenant");
+        let leaf = parent.join("job");
+        fs::create_dir_all(&leaf).unwrap();
+        fs::write(parent.join("memory.max"), "8192").unwrap();
+        fs::write(parent.join("memory.current"), "4096").unwrap();
+        fs::write(
+            parent.join("memory.events"),
+            "high 9\nmax 6\noom 2\noom_kill 1\n",
+        )
+        .unwrap();
+        fs::write(
+            leaf.join("memory.events"),
+            "high 3\nmax 2\noom 1\noom_kill 0\n",
+        )
+        .unwrap();
+        fs::write(
+            parent.join("cpu.stat"),
+            "nr_periods 20\nnr_throttled 8\nthrottled_usec 3000\n",
+        )
+        .unwrap();
+        fs::write(
+            leaf.join("cpu.stat"),
+            "nr_periods 7\nnr_throttled 2\nthrottled_usec 500\n",
+        )
+        .unwrap();
+
+        let snapshot = read_cgroup_v2_hierarchy(directory.path(), "/tenant/job").unwrap();
+        // Legacy memory.events is hierarchical, so taking the max avoids counting
+        // the same child events again at the parent. CFS cpu.stat fields are local.
+        assert_eq!(snapshot.memory_high_events, Some(9));
+        assert_eq!(snapshot.memory_max_events, Some(6));
+        assert_eq!(snapshot.oom_events, Some(2));
+        assert_eq!(snapshot.oom_kill_events, Some(1));
+        assert_eq!(snapshot.cpu_throttled_periods, Some(10));
+        // Without cpu.stat.local, sum the per-cgroup local throttle-time counters.
+        assert_eq!(snapshot.cpu_throttled_usec, Some(3_500));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn v1_parent_only_pressure_counters_are_visible_without_double_counting() {
+        let directory = tempfile::tempdir().expect("fixture hierarchy should exist");
+        let memory_root = directory.path().join("memory");
+        let cpu_root = directory.path().join("cpu");
+        let memory_parent = memory_root.join("tenant");
+        let memory_leaf = memory_parent.join("job");
+        let cpu_parent = cpu_root.join("tenant");
+        let cpu_leaf = cpu_parent.join("job");
+        fs::create_dir_all(&memory_leaf).unwrap();
+        fs::create_dir_all(&cpu_leaf).unwrap();
+        fs::write(memory_parent.join("memory.limit_in_bytes"), "8192").unwrap();
+        fs::write(memory_parent.join("memory.usage_in_bytes"), "4096").unwrap();
+        fs::write(memory_parent.join("memory.failcnt"), "12").unwrap();
+        fs::write(
+            memory_parent.join("memory.oom_control"),
+            "under_oom 1\noom_kill 5\n",
+        )
+        .unwrap();
+        fs::write(memory_leaf.join("memory.failcnt"), "3").unwrap();
+        fs::write(
+            memory_leaf.join("memory.oom_control"),
+            "under_oom 0\noom_kill 1\n",
+        )
+        .unwrap();
+        fs::write(
+            cpu_parent.join("cpu.stat"),
+            "nr_periods 20\nnr_throttled 8\nthrottled_time 6000000\n",
+        )
+        .unwrap();
+        fs::write(
+            cpu_leaf.join("cpu.stat"),
+            "nr_periods 7\nnr_throttled 2\nthrottled_time 500000\n",
+        )
+        .unwrap();
+
+        let snapshot = read_cgroup_v1_hierarchy(
+            &memory_root,
+            "/tenant/job",
+            Some((cpu_root.as_path(), cpu_leaf.as_path())),
+        )
+        .unwrap();
+
+        assert_eq!(snapshot.memory_fail_count, Some(15));
+        assert_eq!(snapshot.oom_kill_events, Some(6));
+        assert_eq!(snapshot.under_oom, Some(true));
+        assert_eq!(snapshot.cpu_throttled_periods, Some(10));
+        assert_eq!(snapshot.cpu_throttled_usec, Some(6_500));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn v1_cpu_only_probe_reads_parent_throttling_counters() {
+        let directory = tempfile::tempdir().expect("fixture hierarchy should exist");
+        let parent = directory.path().join("tenant");
+        let leaf = parent.join("job");
+        fs::create_dir_all(&leaf).unwrap();
+        fs::write(
+            parent.join("cpu.stat"),
+            "nr_periods 20\nnr_throttled 8\nthrottled_time 6000000\n",
+        )
+        .unwrap();
+        fs::write(
+            leaf.join("cpu.stat"),
+            "nr_periods 7\nnr_throttled 2\nthrottled_time 500000\n",
+        )
+        .unwrap();
+
+        let snapshot = read_cgroup_v1_cpu_hierarchy(directory.path(), &leaf).unwrap();
+        assert_eq!(snapshot.cpu_throttled_periods, Some(10));
+        assert_eq!(snapshot.cpu_throttled_usec, Some(6_500));
     }
 
     #[cfg(target_os = "linux")]

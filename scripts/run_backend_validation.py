@@ -1472,6 +1472,87 @@ def read_memory_pressure_avg10(
         return None
 
 
+def maximum_hierarchical_counters(
+    directories: Iterable[Path], file_name: str
+) -> dict[str, int]:
+    """Select the largest cumulative value for counters known to be hierarchical."""
+    counters: dict[str, int] = {}
+    for directory in directories:
+        path = directory / file_name
+        if not path.is_file():
+            continue
+        for key, value in parse_key_value_file(path).items():
+            counters[key] = max(counters.get(key, value), value)
+    return counters
+
+
+def sum_local_counters(directories: Iterable[Path], file_name: str) -> dict[str, int]:
+    """Sum disjoint per-cgroup counters; callers choose only non-hierarchical files."""
+    counters: dict[str, int] = {}
+    for directory in directories:
+        path = directory / file_name
+        if not path.is_file():
+            continue
+        for key, value in parse_key_value_file(path).items():
+            counters[key] = counters.get(key, 0) + value
+    return counters
+
+
+def memory_events_v2(directories: Iterable[Path]) -> dict[str, int]:
+    """Prefer per-cgroup local events; fall back to legacy hierarchical events."""
+    directories = list(directories)
+    local_events = sum_local_counters(directories, "memory.events.local")
+    return (
+        local_events
+        if local_events
+        else maximum_hierarchical_counters(directories, "memory.events")
+    )
+
+
+def cpu_stats_for_hierarchy(
+    directories: Iterable[Path], leaf: Path, version: int
+) -> dict[str, int]:
+    """Combine hierarchical usage and per-cgroup throttling without double counting.
+
+    In v2, cpu.stat usage values include descendants but CFS bandwidth fields are
+    local to each cgroup's own limit. cpu.stat.local on the leaf gives its actual
+    runqueue throttling, including ancestor throttling. V1 cpu.stat fields are local.
+    """
+    directories = list(directories)
+    stats = maximum_hierarchical_counters(directories, "cpu.stat")
+    local_stats = sum_local_counters(directories, "cpu.stat")
+    local_keys = (
+        {"nr_periods", "nr_throttled", "throttled_usec", "nr_bursts", "burst_usec"}
+        if version == 2
+        else {"nr_periods", "nr_throttled", "throttled_time"}
+    )
+    for key in local_keys:
+        if key in local_stats:
+            stats[key] = local_stats[key]
+
+    if version == 2:
+        local_stats_path = leaf / "cpu.stat.local"
+        if local_stats_path.is_file():
+            local_leaf_stats = parse_key_value_file(local_stats_path)
+            if "throttled_usec" in local_leaf_stats:
+                stats["throttled_usec"] = local_leaf_stats["throttled_usec"]
+    elif "throttled_time" in stats:
+        stats["throttled_usec"] = stats["throttled_time"] // 1_000
+    return stats
+
+
+def maximum_hierarchical_pressure_avg10(directories: Iterable[Path]) -> float | None:
+    """Return the most conservative cgroup PSI some avg10 across the hierarchy."""
+    values: list[float] = []
+    for directory in directories:
+        pressure_path = directory / "memory.pressure"
+        if pressure_path.is_file():
+            value = read_memory_pressure_avg10(pressure_path)
+            if value is not None:
+                values.append(value)
+    return max(values) if values else None
+
+
 def read_cgroup_v2(root: Path, mount_root: Path) -> dict[str, Any]:
     if not root.is_dir():
         return {
@@ -1527,16 +1608,9 @@ def read_cgroup_v2(root: Path, mount_root: Path) -> dict[str, Any]:
             raise ValueError("A finite cgroup v2 CPU quota must be positive.")
         cpu_quotas.append(quota / period)
 
-    memory_events_path = root / "memory.events"
-    memory_events = (
-        parse_key_value_file(memory_events_path) if memory_events_path.is_file() else {}
-    )
-    cpu_stats_path = root / "cpu.stat"
-    cpu_stats = parse_key_value_file(cpu_stats_path) if cpu_stats_path.is_file() else {}
-    pressure_path = root / "memory.pressure"
-    pressure = (
-        read_memory_pressure_avg10(pressure_path) if pressure_path.is_file() else None
-    )
+    memory_events = memory_events_v2(directories)
+    cpu_stats = cpu_stats_for_hierarchy(directories, root, version=2)
+    pressure = maximum_hierarchical_pressure_avg10(directories)
     return {
         "version": 2,
         "source": str(root),
@@ -1612,19 +1686,36 @@ def read_cgroup_v1(
                 if quota <= 0 or period <= 0:
                     raise ValueError("A v1 CPU quota or period is invalid.")
                 cpu_quotas.append(quota / period)
-        stats_path = cpu_root / "cpu.stat"
-        if stats_path.is_file():
-            cpu_stats = parse_key_value_file(stats_path)
-            if "throttled_time" in cpu_stats:
-                cpu_stats["throttled_usec"] = cpu_stats["throttled_time"] // 1_000
-
-    events_path = memory_root / "memory.oom_control"
-    memory_events = parse_key_value_file(events_path) if events_path.is_file() else {}
-    fail_count_path = memory_root / "memory.failcnt"
-    if fail_count_path.is_file():
-        memory_events["failcnt"] = int(
-            fail_count_path.read_text(encoding="utf-8").strip()
+        cpu_directories = cgroup_directories_from_leaf_to_root(
+            cpu_root, cpu_mount_root or cpu_root
         )
+        cpu_stats = cpu_stats_for_hierarchy(cpu_directories, cpu_root, version=1)
+
+    memory_directories = cgroup_directories_from_leaf_to_root(
+        memory_root, memory_mount_root
+    )
+    memory_events = maximum_hierarchical_counters(
+        memory_directories, "memory.oom_control"
+    )
+    local_oom_events = sum_local_counters(memory_directories, "memory.oom_control")
+    if "oom_kill" in local_oom_events:
+        memory_events["oom_kill"] = local_oom_events["oom_kill"]
+    under_oom_samples = [
+        parse_key_value_file(path).get("under_oom")
+        for directory in memory_directories
+        if (path := directory / "memory.oom_control").is_file()
+    ]
+    under_oom_samples = [value for value in under_oom_samples if value is not None]
+    if under_oom_samples:
+        memory_events["under_oom"] = int(any(value > 0 for value in under_oom_samples))
+
+    fail_counts = [
+        int(value.read_text(encoding="utf-8").strip())
+        for directory in memory_directories
+        if (value := directory / "memory.failcnt").is_file()
+    ]
+    if fail_counts:
+        memory_events["failcnt"] = sum(fail_counts)
     return {
         "version": 1,
         "source": str(memory_root),
@@ -1656,10 +1747,8 @@ def read_cgroup_v1_cpu(cpu_root: Path, cpu_mount_root: Path) -> dict[str, Any]:
             if quota <= 0 or period <= 0:
                 raise ValueError("A v1 CPU quota or period is invalid.")
             cpu_quotas.append(quota / period)
-    stats_path = cpu_root / "cpu.stat"
-    cpu_stats = parse_key_value_file(stats_path) if stats_path.is_file() else {}
-    if "throttled_time" in cpu_stats:
-        cpu_stats["throttled_usec"] = cpu_stats["throttled_time"] // 1_000
+    directories = cgroup_directories_from_leaf_to_root(cpu_root, cpu_mount_root)
+    cpu_stats = cpu_stats_for_hierarchy(directories, cpu_root, version=1)
     return {
         "version": 1,
         "source": str(cpu_root),
@@ -3533,19 +3622,19 @@ def ensure_campaign_config(
                 "sustained saturation campaigns require at least five independent repetitions."
             )
         duration = matrix.get("saturationMeasurementDurationSeconds")
-        queued_trials = matrix.get("saturationQueuedTrialCount")
+        queued_trials_per_slot = matrix.get("saturationQueuedTrialsPerSlot")
         minimum_fraction = matrix.get("saturationMinimumDurationFraction")
         if not isinstance(duration, int) or isinstance(duration, bool) or duration < 60:
             raise ValidationError(
                 "matrix.saturationMeasurementDurationSeconds must be at least 60 seconds for steady-state measurement."
             )
         if (
-            not isinstance(queued_trials, int)
-            or isinstance(queued_trials, bool)
-            or queued_trials < 1_000
+            not isinstance(queued_trials_per_slot, int)
+            or isinstance(queued_trials_per_slot, bool)
+            or queued_trials_per_slot < 1_000
         ):
             raise ValidationError(
-                "matrix.saturationQueuedTrialCount must preload at least 1,000 queued Trials."
+                "matrix.saturationQueuedTrialsPerSlot must preload at least 1,000 queued Trials per requested slot."
             )
         warmup_trials = matrix.get(
             "saturationWarmupTrialCount", matrix.get("warmupTrialCount", 0)
@@ -3642,7 +3731,7 @@ def ensure_campaign_config(
 def load_saturation_search_profile(
     profile_path: Path, root: Path, workloads: list[dict[str, Any]]
 ) -> dict[str, Any]:
-    """Load actual production UCT settings without inventing a generic deep-search budget."""
+    """Load an explicitly classified production or experimental UCT search profile."""
     resolved_path = profile_path if profile_path.is_absolute() else root / profile_path
     profile = load_json(resolved_path)
     if not isinstance(profile, dict) or profile.get("schemaVersion") != 1:
@@ -3651,6 +3740,7 @@ def load_saturation_search_profile(
         )
     profile_id = profile.get("profileId")
     source_description = profile.get("sourceDescription")
+    profile_kind = profile.get("profileKind", "production")
     settings_by_workload = profile.get("settingsByWorkload")
     if not isinstance(profile_id, str) or not re.fullmatch(
         r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}", profile_id
@@ -3658,9 +3748,13 @@ def load_saturation_search_profile(
         raise ValidationError(
             "UCT search profile profileId must be a safe 1-40 character identifier."
         )
+    if profile_kind not in {"production", "experimental"}:
+        raise ValidationError(
+            "UCT search profile profileKind must be 'production' or 'experimental'."
+        )
     if not isinstance(source_description, str) or len(source_description.strip()) < 12:
         raise ValidationError(
-            "UCT search profile sourceDescription must identify the actual production Simulation configuration source."
+            "UCT search profile sourceDescription must identify the profile's actual provenance."
         )
     if not isinstance(settings_by_workload, dict):
         raise ValidationError(
@@ -3785,6 +3879,7 @@ def load_saturation_search_profile(
 
     return {
         "profileId": profile_id,
+        "profileKind": profile_kind,
         "sourceDescription": source_description.strip(),
         "sourceFileName": resolved_path.name,
         "sourceSha256": sha256_file(resolved_path),
@@ -3845,7 +3940,7 @@ def saturation_search_profile_errors(config: dict[str, Any]) -> list[str]:
     profile = config.get("saturationSearchProfile")
     if not isinstance(profile, dict):
         return [
-            "saturation requires --uct-search-profile containing actual production UCT/UCT Simulation settings; the catalogue's short budgets are continuity controls, not deep-tree profiles"
+            "saturation requires --uct-search-profile with an explicitly classified, catalogue-approved UCT/UCT search profile"
         ]
     selected_uct_workloads = {
         workload["id"]
@@ -4175,7 +4270,7 @@ def expand_matrix(config: dict[str, Any]) -> list[dict[str, Any]]:
                     if isinstance(saturation_ceiling, int)
                     and count <= saturation_ceiling
                 ]
-                measured_count = int(matrix["saturationQueuedTrialCount"])
+                measured_count = int(matrix["saturationQueuedTrialsPerSlot"])
                 warmup_count = int(
                     matrix.get(
                         "saturationWarmupTrialCount", matrix.get("warmupTrialCount", 0)
@@ -4185,11 +4280,17 @@ def expand_matrix(config: dict[str, Any]) -> list[dict[str, Any]]:
                 measured_count = int(matrix["fixedTrialCount"])
                 warmup_count = int(matrix.get("warmupTrialCount", 0))
             for trial_slot_count in mode_slot_counts:
-                point_measured_count = (
-                    measured_count
-                    if mode == "fixed-work" or sustained_configuration is not None
-                    else int(matrix["trialsPerSlot"] * trial_slot_count)
-                )
+                if mode == "saturation" and sustained_configuration is not None:
+                    # Keep the preloaded runway proportional to execution width.
+                    # Otherwise a high-throughput slot configuration can consume
+                    # the entire finite queue before the steady-state window ends.
+                    point_measured_count = measured_count * trial_slot_count
+                elif mode == "fixed-work":
+                    point_measured_count = measured_count
+                else:
+                    point_measured_count = int(
+                        matrix["trialsPerSlot"] * trial_slot_count
+                    )
                 for repetition in range(1, int(matrix["repetitions"]) + 1):
                     points.append(
                         {
@@ -4324,8 +4425,16 @@ def make_campaign_manifest(
                 "measurementDurationSeconds": config["matrix"].get(
                     "saturationMeasurementDurationSeconds"
                 ),
-                "preloadedTrialCount": config["matrix"].get(
-                    "saturationQueuedTrialCount"
+                "preloadedTrialCount": max(
+                    (
+                        int(point["measuredTrialCount"])
+                        for point in points
+                        if point["mode"] == "saturation"
+                    ),
+                    default=None,
+                ),
+                "preloadedTrialsPerSlot": config["matrix"].get(
+                    "saturationQueuedTrialsPerSlot"
                 ),
                 "minimumDurationFraction": config["matrix"].get(
                     "saturationMinimumDurationFraction"
@@ -4581,6 +4690,21 @@ def run_campaign(
                 f"  {workload['id']}: no points in the selected ladder "
                 f"(profile ceiling {workload.get('maximumConcurrentTrials', 1)})"
             )
+    saturation_points = [
+        point for point in points if point["mode"] == "saturation"
+    ]
+    if saturation_points:
+        queue_by_slots = {
+            point["trialSlotCount"]: point["measuredTrialCount"]
+            for point in saturation_points
+        }
+        print(
+            "Saturation preload: "
+            + ", ".join(
+                f"{slots} slot(s)={count:,} Trials"
+                for slots, count in sorted(queue_by_slots.items())
+            )
+        )
     print(f"Java:     {java_version}")
     estimated_cpu_cores = resource_snapshot.get("estimatedCpuParallelismCores")
     if estimated_cpu_cores is None:
@@ -5175,9 +5299,10 @@ def execute_one_run(
     else:
         status = "failed"
         if point["mode"] == "saturation" and abort_reason is None:
-            abort_reason = (
-                "Saturation point ended before the configured steady-state window "
-                "with a queued Trial backlog remaining."
+            abort_reason = saturation_incomplete_run_reason(
+                driver_result,
+                saturation_elapsed_seconds,
+                required_saturation_seconds,
             )
     if forced_termination:
         status = "aborted"
@@ -5195,6 +5320,39 @@ def execute_one_run(
         else abort_reason or summarize_failure(run_directory, process_exit_code),
         "resourceSampleCount": sample_id,
     }
+
+
+def saturation_incomplete_run_reason(
+    driver_result: dict[str, Any] | None,
+    elapsed_seconds: float,
+    required_seconds: float,
+) -> str:
+    """Explain whether saturation ended by exhausting its queue or another fault."""
+    completed_trials = (
+        driver_result.get("completedTrials") if isinstance(driver_result, dict) else None
+    )
+    requested_trials = (
+        driver_result.get("requestedTrials") if isinstance(driver_result, dict) else None
+    )
+    if (
+        isinstance(completed_trials, int)
+        and not isinstance(completed_trials, bool)
+        and isinstance(requested_trials, int)
+        and not isinstance(requested_trials, bool)
+        and requested_trials > 0
+        and completed_trials >= requested_trials
+    ):
+        return (
+            "Saturation point exhausted its preloaded Trial queue after "
+            f"{elapsed_seconds:.1f} seconds; the configured steady-state window "
+            f"requires at least {required_seconds:.1f} seconds. Increase "
+            "matrix.saturationQueuedTrialsPerSlot or reduce the requested slot "
+            "ladder only after reviewing throughput evidence."
+        )
+    return (
+        "Saturation point ended before the configured steady-state window; "
+        "inspect the driver result and coordinator trace for an early terminal state."
+    )
 
 
 def read_oom_events() -> int | None:
@@ -8841,10 +8999,20 @@ def write_architecture_decision_report(
     saturation_plan = manifest.get("saturationPlan")
     if isinstance(saturation_plan, dict):
         certification = saturation_plan.get("concurrencyCertification", {})
+        preloaded_trials_per_slot = saturation_plan.get("preloadedTrialsPerSlot")
+        if isinstance(preloaded_trials_per_slot, int):
+            preloaded_backlog_description = (
+                f"{preloaded_trials_per_slot:,} per requested slot "
+                f"(maximum {saturation_plan.get('preloadedTrialCount'):,} in this campaign)"
+            )
+        else:
+            preloaded_backlog_description = str(
+                saturation_plan.get("preloadedTrialCount")
+            )
         lines.extend(
             [
                 f"- Target measurement duration: {saturation_plan.get('measurementDurationSeconds')} seconds.",
-                f"- Preloaded measured Trial backlog: {saturation_plan.get('preloadedTrialCount')}.",
+                f"- Preloaded measured Trial backlog: {preloaded_backlog_description}.",
                 f"- Minimum accepted duration fraction: {saturation_plan.get('minimumDurationFraction')}.",
                 f"- Candidate slot ladder: {', '.join(str(value) for value in saturation_plan.get('candidateSlotCounts', []))}.",
                 f"- Eligible saturation slots in this campaign: {', '.join(str(value) for value in saturation_plan.get('eligibleSaturationSlotCounts', []))}.",
@@ -8856,13 +9024,25 @@ def write_architecture_decision_report(
     lines.extend(["", "## Sustained UCT/UCT search profile", ""])
     saturation_profile = manifest.get("saturationSearchProfile")
     if isinstance(saturation_profile, dict):
+        if saturation_profile.get("profileKind") == "experimental":
+            lines.extend(
+                [
+                    "> EXPERIMENTAL PROFILE: these measurements characterize the declared benchmark workload only. They are not evidence of deployed production search settings and must not be used as production-capacity approval without separate operator review.",
+                    "",
+                ]
+            )
         lines.extend(
             [
+                f"- Profile classification: `{saturation_profile.get('profileKind', 'production')}`.",
                 f"- Profile ID: `{saturation_profile.get('profileId', 'unknown')}`.",
                 f"- Source description: {saturation_profile.get('sourceDescription', 'not recorded')}.",
                 f"- Source file: `{saturation_profile.get('sourceFileName', 'unknown')}`.",
                 f"- Source SHA-256: `{saturation_profile.get('sourceSha256', 'unknown')}`.",
-                "- Per-workload production search budgets:",
+                (
+                    "- Per-workload experimental benchmark search budgets (not production settings):"
+                    if saturation_profile.get("profileKind") == "experimental"
+                    else "- Per-workload production search budgets:"
+                ),
             ]
         )
         for workload_id, settings in sorted(
@@ -8880,7 +9060,7 @@ def write_architecture_decision_report(
                 f"tree reuse={strategy.get('treeReuse')}."
             )
     else:
-        lines.append("No sustained UCT/UCT production search profile was recorded.")
+        lines.append("No sustained UCT/UCT search profile was recorded.")
     lines.extend(
         [
             "",
@@ -9210,8 +9390,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--uct-search-profile",
         help=(
-            "JSON file containing actual production UCT/UCT Simulation search settings; "
-            "required for sustained saturation campaigns"
+            "JSON file containing catalogue-approved UCT/UCT search settings; "
+            "profileKind must explicitly classify them as production or experimental"
         ),
     )
     run.add_argument("--repetitions", type=int)

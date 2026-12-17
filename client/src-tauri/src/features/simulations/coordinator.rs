@@ -21,7 +21,7 @@ use crate::{
         ludii::RuntimeOfLudii,
         ludii_simulation::{
             AgentForTrial, OutcomeOfLudiiTrialExecution, RequestToExecuteLudiiTrial,
-            WorkerOfLudiiTrialExecution, execute_ludii_trial_on_blocking_pool,
+            WorkerOfLudiiTrialExecution, execute_ludii_trial_on_blocking_pool_with_duration,
         },
     },
     shared::domain::ids::{IdOfProject, IdOfSimulation, IdOfTrialAttempt, IdOfVariant},
@@ -98,6 +98,88 @@ struct UpdateOfTrialExecution {
     status: StatusOfTrial,
     result: Option<ResultOfTrial>,
     message_of_failure: Option<String>,
+}
+
+fn log_adaptive_trial_admission_change(
+    change: super::adaptive_admission::ChangeOfAdaptiveTrialAdmission,
+    cpu_usage_percent: Option<f32>,
+    execution_duration: Option<Duration>,
+) {
+    match change.reason {
+        ReasonOfAdaptiveTrialAdmissionChange::MemoryPressure => {
+            tracing::warn!(
+                previous_execution_slot_capacity = change.previous_capacity,
+                effective_execution_slot_capacity = change.current_capacity,
+                "Reduced new Trial admission after sustained memory pressure"
+            );
+        }
+        ReasonOfAdaptiveTrialAdmissionChange::MemoryRecovered => {
+            tracing::info!(
+                previous_execution_slot_capacity = change.previous_capacity,
+                effective_execution_slot_capacity = change.current_capacity,
+                "Restored one Trial admission slot after sustained memory recovery"
+            );
+        }
+        ReasonOfAdaptiveTrialAdmissionChange::PerformanceProbeStarted => {
+            tracing::info!(
+                previous_execution_slot_capacity = change.previous_capacity,
+                provisional_execution_slot_capacity = change.current_capacity,
+                cpu_usage_percent,
+                execution_duration_ms = execution_duration.map(|duration| duration.as_millis()),
+                "Probing one additional Trial admission slot"
+            );
+        }
+        ReasonOfAdaptiveTrialAdmissionChange::PerformanceProbeRejectedThroughput => {
+            tracing::info!(
+                previous_execution_slot_capacity = change.previous_capacity,
+                effective_execution_slot_capacity = change.current_capacity,
+                "Rolled back an operating-target probe with insufficient marginal throughput gain"
+            );
+        }
+        ReasonOfAdaptiveTrialAdmissionChange::PerformanceProbeRejectedLatency => {
+            tracing::warn!(
+                previous_execution_slot_capacity = change.previous_capacity,
+                effective_execution_slot_capacity = change.current_capacity,
+                "Rolled back an operating-target probe after p95 latency regression"
+            );
+        }
+        ReasonOfAdaptiveTrialAdmissionChange::PerformanceProbeRejectedCpu => {
+            tracing::warn!(
+                previous_execution_slot_capacity = change.previous_capacity,
+                effective_execution_slot_capacity = change.current_capacity,
+                "Rolled back an operating-target probe after CPU saturation"
+            );
+        }
+        ReasonOfAdaptiveTrialAdmissionChange::PerformanceProbeInvalidatedByMemoryChange => {
+            tracing::info!(
+                previous_execution_slot_capacity = change.previous_capacity,
+                effective_execution_slot_capacity = change.current_capacity,
+                "Rolled back an operating-target probe after the memory ceiling changed"
+            );
+        }
+        ReasonOfAdaptiveTrialAdmissionChange::PerformanceSaturation => {
+            tracing::warn!(
+                previous_execution_slot_capacity = change.previous_capacity,
+                effective_execution_slot_capacity = change.current_capacity,
+                cpu_usage_percent,
+                "Reduced the operating target after sustained critical CPU utilization"
+            );
+        }
+        ReasonOfAdaptiveTrialAdmissionChange::PerformanceLatencyRegression => {
+            tracing::warn!(
+                previous_execution_slot_capacity = change.previous_capacity,
+                effective_execution_slot_capacity = change.current_capacity,
+                "Reduced the operating target after sustained CPU and p95 latency pressure"
+            );
+        }
+        ReasonOfAdaptiveTrialAdmissionChange::PerformanceTargetReset => {
+            tracing::debug!(
+                previous_execution_slot_capacity = change.previous_capacity,
+                effective_execution_slot_capacity = change.current_capacity,
+                "Reset the operating target for a new Simulation"
+            );
+        }
+    }
 }
 
 impl CoordinatorOfSimulations {
@@ -198,6 +280,17 @@ impl CoordinatorOfSimulations {
         self.adaptive_trial_admission.current_capacity()
     }
 
+    /// Resets the operating target for a Simulation while retaining the independently
+    /// observed memory ceiling. Its workload correctness ceiling is never exceeded.
+    pub fn begin_adaptive_admission_for_simulation(&self, maximum_concurrent_trials: usize) {
+        if let Some(change) = self
+            .adaptive_trial_admission
+            .begin_simulation(maximum_concurrent_trials)
+        {
+            log_adaptive_trial_admission_change(change, None, None);
+        }
+    }
+
     /// Feeds a memory sample into the adaptive admission controller. Unknown samples do not
     /// modify capacity, and the startup slot capacity remains the hard upper bound.
     pub fn observe_available_memory_for_admission(&self, available_memory_bytes: Option<u64>) {
@@ -205,24 +298,29 @@ impl CoordinatorOfSimulations {
             .adaptive_trial_admission
             .observe_available_memory(available_memory_bytes)
         {
-            match change.reason {
-                ReasonOfAdaptiveTrialAdmissionChange::MemoryPressure => {
-                    tracing::warn!(
-                        previous_execution_slot_capacity = change.previous_capacity,
-                        effective_execution_slot_capacity = change.current_capacity,
-                        available_memory_bytes = ?available_memory_bytes,
-                        "Reduced new trial admission after sustained memory pressure"
-                    );
-                }
-                ReasonOfAdaptiveTrialAdmissionChange::MemoryRecovered => {
-                    tracing::info!(
-                        previous_execution_slot_capacity = change.previous_capacity,
-                        effective_execution_slot_capacity = change.current_capacity,
-                        available_memory_bytes = ?available_memory_bytes,
-                        "Restored one trial admission slot after sustained memory recovery"
-                    );
-                }
-            }
+            log_adaptive_trial_admission_change(change, None, None);
+        }
+    }
+
+    /// Feeds system-wide CPU utilization into the operating-target selector. The sample is
+    /// intentionally host-wide: resource competition from other processes also consumes
+    /// headroom for the desktop application and its supervised JVM.
+    pub fn observe_cpu_utilization_for_admission(&self, cpu_usage_percent: f32) {
+        if let Some(change) = self
+            .adaptive_trial_admission
+            .observe_cpu_utilization(cpu_usage_percent)
+        {
+            log_adaptive_trial_admission_change(change, Some(cpu_usage_percent), None);
+        }
+    }
+
+    /// Includes only successful execution intervals whose results were persisted.
+    pub fn record_trial_execution_completion(&self, execution_duration: Duration) {
+        if let Some(change) = self
+            .adaptive_trial_admission
+            .record_trial_completion(execution_duration)
+        {
+            log_adaptive_trial_admission_change(change, None, Some(execution_duration));
         }
     }
 

@@ -649,7 +649,7 @@ mod persistence_tests {
         .unwrap();
         assert_eq!(
             distinct_runtimes, 1,
-            "all running Trials belong to one runtime generation"
+            "all running trials belong to one runtime generation"
         );
     }
 

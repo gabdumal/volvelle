@@ -53,6 +53,16 @@ const CANONICAL_WORKLOAD_CATALOGUE: &str = include_str!(concat!(
 ));
 const ID_OF_REVIEWED_TIC_TAC_TOE_RANDOM_RANDOM_PROFILE: &str = "tic-tac-toe-random-random";
 
+// The coordinator lifecycle/dispatch tests deliberately hold worker calls open, so no
+// completed-Trial samples can drive the production controller's measured ramp-up. Give
+// these tests a fixed starting target at the configured slot capacity to isolate the
+// scheduler guarantees they are intended to verify. Production continues to start at one.
+fn enable_full_adaptive_capacity_for_dispatch_test(coordinator: &mut CoordinatorOfSimulations) {
+    let capacity = coordinator.execution_slot_capacity();
+    coordinator.adaptive_trial_admission =
+        PolicyOfAdaptiveTrialAdmission::new_with_initial_target_for_test(capacity, capacity);
+}
+
 fn max_turns_per_player_of_reviewed_tic_tac_toe() -> i32 {
     let campaign: serde_json::Value =
         serde_json::from_str(CANONICAL_WORKLOAD_CATALOGUE).expect("canonical benchmark campaign");
@@ -902,13 +912,14 @@ async fn dispatcher_multiplexes_trials_on_one_runtime_and_replenishes_slots() {
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
         Ok(worker)
     });
-    let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
+    let mut coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
         database.clone(),
         factory,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
         None,
     );
+    enable_full_adaptive_capacity_for_dispatch_test(&mut coordinator);
 
     coordinator.start_scheduler();
     let worker = tokio::time::timeout(Duration::from_secs(5), async {
@@ -1020,13 +1031,14 @@ async fn pause_drains_every_in_flight_trial_before_releasing_the_simulation_leas
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
         Ok(worker)
     });
-    let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
+    let mut coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
         database.clone(),
         factory,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
         None,
     );
+    enable_full_adaptive_capacity_for_dispatch_test(&mut coordinator);
 
     coordinator.start_scheduler();
     let worker = tokio::time::timeout(Duration::from_secs(5), async {
@@ -1109,13 +1121,14 @@ async fn a_failed_trial_stops_dispatch_but_drains_and_preserves_other_active_res
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
         Ok(worker)
     });
-    let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
+    let mut coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
         database.clone(),
         factory,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
         None,
     );
+    enable_full_adaptive_capacity_for_dispatch_test(&mut coordinator);
 
     coordinator.start_scheduler();
     let worker = tokio::time::timeout(Duration::from_secs(5), async {
@@ -1191,13 +1204,14 @@ async fn cancelling_a_paused_simulation_does_not_terminate_the_shared_runtime() 
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
         Ok(worker)
     });
-    let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
+    let mut coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
         database.clone(),
         factory,
         COUNT_OF_TRIAL_SLOTS_TO_OCCUPY,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
         None,
     );
+    enable_full_adaptive_capacity_for_dispatch_test(&mut coordinator);
 
     // Prewarm the one runtime and verify that slot leases do not create processes.
     let mut leases = Vec::new();
@@ -1625,13 +1639,14 @@ async fn application_shutdown_pauses_active_simulation_and_preserves_queue() {
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
         Ok(worker)
     });
-    let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
+    let mut coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
         database.clone(),
         factory,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
         None,
     );
+    enable_full_adaptive_capacity_for_dispatch_test(&mut coordinator);
 
     coordinator.start_scheduler();
     let worker = tokio::time::timeout(Duration::from_secs(5), async {
@@ -2089,13 +2104,14 @@ async fn dispatcher_uses_the_eight_way_profile_limit_on_one_runtime() {
     ));
     let worker_for_factory: Arc<dyn WorkerOfLudiiTrialExecution> = worker.clone();
     let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || Ok(Arc::clone(&worker_for_factory)));
-    let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
+    let mut coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
         database.clone(),
         factory,
         8,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
         None,
     );
+    enable_full_adaptive_capacity_for_dispatch_test(&mut coordinator);
 
     coordinator.start_scheduler();
     worker.wait_for_call(8).await;
@@ -2173,13 +2189,14 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_runtime() {
     ));
     let worker_for_factory: Arc<dyn WorkerOfLudiiTrialExecution> = worker.clone();
     let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || Ok(Arc::clone(&worker_for_factory)));
-    let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
+    let mut coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
         database.clone(),
         factory,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
         None,
     );
+    enable_full_adaptive_capacity_for_dispatch_test(&mut coordinator);
 
     coordinator.start_scheduler();
     worker.wait_for_call(2).await;

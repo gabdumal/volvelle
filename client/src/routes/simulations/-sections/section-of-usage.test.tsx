@@ -126,7 +126,7 @@ describe("SectionOfUsage", () => {
 
     expect(
       await screen.findByText(
-        "Memory pressure is temporarily limiting new Trials to 2 of 16 slots. Running Trials will finish normally.",
+        "Memory pressure is temporarily limiting new Trials to 2 of 16 slots. Running trials will finish normally.",
       ),
     ).toBeInTheDocument();
   });
@@ -146,7 +146,9 @@ describe("SectionOfUsage", () => {
     renderSection();
 
     expect(
-      await screen.findByRole("heading", { name: "System resource usage unavailable" }),
+      await screen.findByRole("heading", {
+        name: "System resource usage unavailable",
+      }),
     ).toBeInTheDocument();
 
     await act(async () => {
@@ -198,7 +200,9 @@ describe("SectionOfUsage", () => {
     });
 
     expect(
-      await screen.findByRole("heading", { name: "System resource usage unavailable" }),
+      await screen.findByRole("heading", {
+        name: "System resource usage unavailable",
+      }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });

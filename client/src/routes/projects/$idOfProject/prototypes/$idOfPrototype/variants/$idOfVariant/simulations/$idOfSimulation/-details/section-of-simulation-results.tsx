@@ -31,8 +31,8 @@ const SectionOfSimulationResults = ({ summary }: PropsOfSectionOfSimulationResul
             <>
               <span className="tabular-nums">
                 {formatDurationValueInSeconds(summary.averageDurationInMilliseconds)}
-              </span>{" "}
-              s
+              </span>
+              {" s"}
             </>
           ) : (
             "—"

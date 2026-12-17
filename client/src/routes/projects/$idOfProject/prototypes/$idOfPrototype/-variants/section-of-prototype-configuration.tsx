@@ -149,7 +149,11 @@ const SectionOfPrototypeConfiguration = ({
   isLoading,
   onRetry,
 }: PropsOfPrototypeConfiguration) => {
-  const stateOfPrototypeConfiguration = stateOfQuery({ data: configuration, error, isLoading });
+  const stateOfPrototypeConfiguration = stateOfQuery({
+    data: configuration,
+    error,
+    isLoading,
+  });
 
   const content = (() => {
     switch (stateOfPrototypeConfiguration.kind) {

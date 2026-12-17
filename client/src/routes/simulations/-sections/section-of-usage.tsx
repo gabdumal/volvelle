@@ -165,7 +165,9 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
       const errorOfResourceUsage =
         error instanceof Error
           ? error
-          : new Error("System resource usage could not be collected.", { cause: error });
+          : new Error("System resource usage could not be collected.", {
+              cause: error,
+            });
       setStateOfMachineResourceUsage((current) =>
         stateOfMachineResourceUsageAfterError(current, errorOfResourceUsage),
       );
@@ -287,7 +289,7 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
                 Memory pressure is temporarily limiting new Trials to{" "}
                 {stateOfMachineResourceUsage.data.effectiveTrialSlotCapacity.toLocaleString()} of{" "}
                 {stateOfMachineResourceUsage.data.maximumTrialSlotCapacity.toLocaleString()} slots.
-                Running Trials will finish normally.
+                Running trials will finish normally.
               </p>
             ) : null}
           </>

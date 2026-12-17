@@ -165,17 +165,40 @@ pub async fn execute_ludii_trial_on_blocking_pool<T>(
 where
     T: ServiceForLudiiTrialExecution + ?Sized + 'static,
 {
-    tokio::task::spawn_blocking(move || service.execute_trial(&request))
+    execute_ludii_trial_on_blocking_pool_with_duration(service, request)
         .await
-        .map_err(|error| ErrorOfLudiiTrialExecution::BlockingTaskFailed(error.to_string()))?
+        .map(|(response, _)| response)
+}
+
+/// Measures the blocking RPC execution itself, beginning when a Tokio blocking-pool
+/// worker starts the request. Time waiting for a blocking-pool thread is excluded.
+pub async fn execute_ludii_trial_on_blocking_pool_with_duration<T>(
+    service: Arc<T>,
+    request: RequestToExecuteLudiiTrial,
+) -> Result<(ResponseOfLudiiTrialExecution, std::time::Duration), ErrorOfLudiiTrialExecution>
+where
+    T: ServiceForLudiiTrialExecution + ?Sized + 'static,
+{
+    let (response, execution_duration) = tokio::task::spawn_blocking(move || {
+        let started_at = std::time::Instant::now();
+        let response = service.execute_trial(&request);
+        (response, started_at.elapsed())
+    })
+    .await
+    .map_err(|error| ErrorOfLudiiTrialExecution::BlockingTaskFailed(error.to_string()))?;
+    response
+        .map(|response| (response, execution_duration))
         .map_err(ErrorOfLudiiTrialExecution::WorkerFailed)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{
-        Arc, Mutex,
-        atomic::{AtomicUsize, Ordering},
+    use std::{
+        sync::{
+            Arc, Mutex,
+            atomic::{AtomicUsize, Ordering},
+        },
+        time::Duration,
     };
 
     use crate::{
@@ -190,6 +213,7 @@ mod tests {
         AgentForTrial, ConfigurationOfAgentForTrial, OutcomeOfLudiiTrialExecution,
         RequestToExecuteLudiiTrial, ResponseOfLudiiTrialExecution, SelectionOfOption,
         ServiceForLudiiTrialExecution, execute_ludii_trial_on_blocking_pool,
+        execute_ludii_trial_on_blocking_pool_with_duration,
     };
 
     fn result_for_contract_test() -> ResultOfTrial {
@@ -563,6 +587,7 @@ mod tests {
     struct RecordingWorker {
         count_of_calls: AtomicUsize,
         id_of_last_trial: Mutex<Option<IdOfTrial>>,
+        execution_delay: Duration,
     }
 
     impl ServiceForLudiiTrialExecution for RecordingWorker {
@@ -572,6 +597,7 @@ mod tests {
         ) -> Result<ResponseOfLudiiTrialExecution, String> {
             self.count_of_calls.fetch_add(1, Ordering::SeqCst);
             *self.id_of_last_trial.lock().unwrap() = Some(request.id_of_trial);
+            std::thread::sleep(self.execution_delay);
             Ok(ResponseOfLudiiTrialExecution {
                 outcome: OutcomeOfLudiiTrialExecution::Failed {
                     message_of_failure: "intentional test response".to_owned(),
@@ -581,12 +607,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn blocking_pool_bridge_measures_execution_inside_the_blocking_worker() {
+        let worker = Arc::new(RecordingWorker {
+            count_of_calls: AtomicUsize::new(0),
+            id_of_last_trial: Mutex::new(None),
+            execution_delay: Duration::from_millis(20),
+        });
+        let service: Arc<dyn ServiceForLudiiTrialExecution> = worker;
+
+        let (_, execution_duration) =
+            execute_ludii_trial_on_blocking_pool_with_duration(service, request())
+                .await
+                .unwrap();
+
+        assert!(execution_duration >= Duration::from_millis(20));
+    }
+
+    #[tokio::test]
     async fn blocking_pool_bridge_calls_the_worker_once_and_returns_its_response() {
         let request = request();
         let expected_trial_id = request.id_of_trial;
         let worker = Arc::new(RecordingWorker {
             count_of_calls: AtomicUsize::new(0),
             id_of_last_trial: Mutex::new(None),
+            execution_delay: Duration::ZERO,
         });
         let service: Arc<dyn ServiceForLudiiTrialExecution> = worker.clone();
 
