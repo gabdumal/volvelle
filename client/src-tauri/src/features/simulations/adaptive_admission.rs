@@ -217,7 +217,7 @@ impl PolicyOfAdaptiveTrialAdmission {
 mod tests {
     use super::*;
 
-    const MAXIMUM_CAPACITY: usize = 8;
+    const MAXIMUM_CAPACITY: usize = 16;
     const SYSTEM_APPLICATION_RESERVE_BYTES: u64 = 2_000 * BYTES_PER_MEBIBYTE;
     const PER_TRIAL_SLOT_MEMORY_BUDGET_BYTES: u64 = 500 * BYTES_PER_MEBIBYTE;
     const RECOVERY_MARGIN_BYTES: u64 = 500 * BYTES_PER_MEBIBYTE;

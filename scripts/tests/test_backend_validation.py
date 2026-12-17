@@ -2739,6 +2739,7 @@ class TestCampaignOutputSafety(unittest.TestCase):
             )
             self.assertEqual(workload["status"], expected_status)
             self.assertEqual(workload["maximumConcurrentTrials"], 8)
+            self.assertEqual(workload["certificationMaximumConcurrentTrials"], 16)
             self.assertEqual(workload["concurrencyPolicy"], "bounded-concurrent")
             self.assertTrue(workload["roles"])
             self.assertTrue(workload["review"])

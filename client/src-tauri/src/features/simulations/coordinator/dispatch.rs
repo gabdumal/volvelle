@@ -897,6 +897,27 @@ mod tests {
     }
 
     #[test]
+    fn candidate_certification_capacity_does_not_raise_the_approved_dispatch_ceiling() {
+        let campaign: serde_json::Value =
+            serde_json::from_str(CANONICAL_WORKLOAD_CATALOGUE).expect("canonical benchmark JSON");
+        let workloads = campaign["workloads"].as_array().expect("workload profiles");
+        assert_eq!(workloads.len(), 8);
+        for workload in workloads {
+            assert_eq!(workload["status"], "verified");
+            assert_eq!(workload["maximumConcurrentTrials"], 8);
+            assert_eq!(workload["certificationMaximumConcurrentTrials"], 16);
+        }
+        assert_eq!(
+            reviewed_profiles()
+                .iter()
+                .map(maximum_concurrent_trials_for_workload)
+                .collect::<Vec<_>>(),
+            vec![8; 8],
+            "candidate certification values must not affect production Rust admission",
+        );
+    }
+
+    #[test]
     fn rejects_option_source_limit_and_agent_configuration_drift() {
         let mut profiles = reviewed_profiles();
         let connect_four = profiles

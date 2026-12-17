@@ -1,22 +1,31 @@
 package com.gabdumal.volvelle.service.simulations
 
+import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.transport.simulations.dto.AgentForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.MappingOfPlayerToAgent
 import com.gabdumal.volvelle.transport.simulations.dto.OutcomeOfLudiiTrialExecution
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.ResultOfLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.TerminationReasonOfTrial
+import com.google.gson.JsonParser
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import other.AI
 import other.context.Context
 import other.move.Move
+import utils.AIRegistry
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+
+internal val CERTIFICATION_TRIAL_SLOT_COUNTS = listOf(4, 8, 12, 16)
 
 /** Shared fixture and observer support for the workload-matrix integration specifications. */
 internal fun sourceForWorkloadProfile(profile: ProfileOfLudiiWorkload): String =
@@ -226,4 +235,170 @@ internal fun identityCount(values: List<Any>): Int {
     val unique = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
     unique.addAll(values)
     return unique.size
+}
+
+/** Exercises the real production Trial executor at a generic certified concurrency count. */
+internal suspend fun verifyIndependentRealWorkloadTrialsAtCapacity(
+    profile: ProfileOfLudiiWorkload,
+    profileIndex: Int,
+    countOfConcurrentTrials: Int,
+) {
+    require(countOfConcurrentTrials in 1..profile.certificationMaximumConcurrentTrials) {
+        "The requested certification capacity exceeds the workload candidate ceiling."
+    }
+    val observedGames = Collections.newSetFromMap(IdentityHashMap<game.Game, Boolean>())
+    val observations = ConcurrentLinkedQueue<ObservationOfWorkloadTrial>()
+    val mctsObservations = ConcurrentLinkedQueue<ObservationOfMctsAgent>()
+    val pools = ConcurrentLinkedQueue<ExecutorService>()
+    val createdAgents = ConcurrentLinkedQueue<WorkloadProbeAgent>()
+    val allConcurrentTrialsEnteredAgents = CountDownLatch(countOfConcurrentTrials)
+    val releaseTrials = CountDownLatch(1)
+    val traceDirectory = Files.createTempDirectory("volvelle-workload-$countOfConcurrentTrials-")
+    val tracer = TracerOfLudiiRuntime(traceDirectory)
+    val executor =
+        ExecutorOfLudiiTrial(
+            loader = LoaderOfLudiiGame(),
+            allowExperimentalConcurrentWorkloads = true,
+            resolveAgent = { registeredName ->
+                WorkloadProbeAgent(
+                    registeredName = registeredName,
+                    delegate = requireNotNull(AIRegistry.fromRegistry(registeredName)),
+                    observedGames = observedGames,
+                    observations = observations,
+                    mctsObservations = mctsObservations,
+                    pools = pools,
+                    allConcurrentTrialsEnteredAgents = allConcurrentTrialsEnteredAgents,
+                    releaseTrials = releaseTrials,
+                ).also(createdAgents::add)
+            },
+        )
+    executor.enablePreparedWorkloadProfilesForCertification()
+    val service =
+        ImplementationOfLudiiSimulationService(
+            executorOfTrial = executor,
+            experimentalParallelism = countOfConcurrentTrials,
+            tracerForTesting = tracer,
+        )
+    val acceptedRequestIds = mutableListOf<String>()
+    try {
+        val responses =
+            (0 until countOfConcurrentTrials).map { trialIndex ->
+                val requestId = "${profile.id}-capacity-$countOfConcurrentTrials-trial-$trialIndex"
+                val request =
+                    requestForWorkloadProfile(
+                        profile,
+                        requestId,
+                        6_202_616_00L + profileIndex * 10_000L + countOfConcurrentTrials * 100L + trialIndex,
+                    )
+                executor.isEligibleForSameJvmConcurrency(request) shouldBe true
+                acceptedRequestIds += requestId
+                service.executeLudiiTrial(request)
+            }
+
+        check(allConcurrentTrialsEnteredAgents.await(60, TimeUnit.SECONDS)) {
+            "${profile.id}: all $countOfConcurrentTrials real Trials did not overlap in one JVM."
+        }
+        service.snapshot().activeSlotCount shouldBe countOfConcurrentTrials
+        service.snapshot().capacity shouldBe countOfConcurrentTrials
+
+        val overCapacityId = "${profile.id}-capacity-$countOfConcurrentTrials-over-capacity"
+        service
+            .executeLudiiTrial(
+                requestForWorkloadProfile(
+                    profile,
+                    overCapacityId,
+                    6_202_616_99L + profileIndex,
+                ),
+            ).isCompletedExceptionally shouldBe true
+
+        releaseTrials.countDown()
+        responses.forEachIndexed { trialIndex, response ->
+            response
+                .get(180, TimeUnit.SECONDS)
+                .outcome
+                .requireUsableResult(profile.id, "$countOfConcurrentTrials-way Trial $trialIndex")
+        }
+        service.snapshot().activeSlotCount shouldBe 0
+
+        val observedTrials = observations.toList()
+        observedTrials shouldHaveSize countOfConcurrentTrials
+        identityCount(observedTrials.map(ObservationOfWorkloadTrial::game)) shouldBe countOfConcurrentTrials
+        identityCount(observedTrials.map(ObservationOfWorkloadTrial::context)) shouldBe countOfConcurrentTrials
+        identityCount(observedTrials.map(ObservationOfWorkloadTrial::trial)) shouldBe countOfConcurrentTrials
+        identityCount(observedTrials.map(ObservationOfWorkloadTrial::contextRandom)) shouldBe countOfConcurrentTrials
+        observedTrials.map(ObservationOfWorkloadTrial::firstValueFromSeededGameRng).toSet().size shouldBe
+            countOfConcurrentTrials
+        identityCount(observedTrials.map(ObservationOfWorkloadTrial::executionThread)) shouldBe countOfConcurrentTrials
+        createdAgents shouldHaveSize countOfConcurrentTrials * 2
+        identityCount(createdAgents.toList()) shouldBe countOfConcurrentTrials * 2
+        identityCount(createdAgents.map(WorkloadProbeAgent::delegate)) shouldBe countOfConcurrentTrials * 2
+
+        val expectedUctAgents = profile.agentNamesByPlayer.count { it == "UCT" } * countOfConcurrentTrials
+        mctsObservations.size shouldBe expectedUctAgents
+        identityCount(mctsObservations.map(ObservationOfMctsAgent::agent)) shouldBe mctsObservations.size
+        identityCount(mctsObservations.map(ObservationOfMctsAgent::searchTree)) shouldBe mctsObservations.size
+        mctsObservations.all(ObservationOfMctsAgent::usesSeededContextCopies) shouldBe true
+        if (expectedUctAgents > 0) {
+            mctsObservations.map(ObservationOfMctsAgent::numberOfInternalThreads).toSet() shouldBe setOf(1)
+        }
+        pools shouldHaveSize expectedUctAgents
+        pools.forEach { pool -> pool.awaitTermination(10, TimeUnit.SECONDS) shouldBe true }
+
+        val slotReuseId = "${profile.id}-capacity-$countOfConcurrentTrials-slot-reuse"
+        service
+            .executeLudiiTrial(
+                requestForWorkloadProfile(
+                    profile,
+                    slotReuseId,
+                    6_202_616_98L + profileIndex,
+                ),
+            ).get(180, TimeUnit.SECONDS)
+            .outcome
+            .requireUsableResult(profile.id, "reused slot after $countOfConcurrentTrials-way execution")
+        acceptedRequestIds += slotReuseId
+        service.snapshot().activeSlotCount shouldBe 0
+    } finally {
+        releaseTrials.countDown()
+        service.shutdown() shouldBe true
+    }
+
+    assertExactlyOneSlotRelease(traceDirectory, acceptedRequestIds)
+    observations.map(ObservationOfWorkloadTrial::executionThread).distinct().forEach { thread ->
+        thread.join(5_000)
+    }
+    observations.map(ObservationOfWorkloadTrial::executionThread).all { thread -> !thread.isAlive } shouldBe true
+}
+
+/** Confirms each admitted request has exactly one terminal slot-release trace event. */
+internal fun assertExactlyOneSlotRelease(
+    traceDirectory: Path,
+    acceptedRequestIds: Collection<String>,
+) {
+    val tracePath =
+        Files.list(traceDirectory).use { paths ->
+            paths
+                .filter { path -> path.fileName.toString().endsWith(".jsonl") }
+                .findFirst()
+                .orElseThrow { IllegalStateException("The runtime did not produce its test trace.") }
+        }
+    val releaseCounts =
+        Files
+            .readAllLines(tracePath)
+            .mapNotNull { line ->
+                val event = JsonParser.parseString(line).asJsonObject
+                if (event.get("eventType").asString != "slot_released") {
+                    null
+                } else {
+                    event.get("requestId").asString
+                }
+            }.groupingBy { requestId -> requestId }
+            .eachCount()
+
+    acceptedRequestIds.forEach { requestId ->
+        releaseCounts[requestId] shouldBe 1
+    }
+    releaseCounts.keys shouldBe acceptedRequestIds.toSet()
+
+    Files.deleteIfExists(tracePath)
+    Files.deleteIfExists(traceDirectory)
 }

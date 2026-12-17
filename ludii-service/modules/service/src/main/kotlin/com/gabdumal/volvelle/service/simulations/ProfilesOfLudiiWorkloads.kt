@@ -28,6 +28,7 @@ internal data class ProfileOfLudiiWorkload(
     val status: String,
     val concurrencyPolicy: String,
     val maximumConcurrentTrials: Int,
+    val certificationMaximumConcurrentTrials: Int,
     val memoryCalibrationKinds: List<String>,
     val selections: List<SelectionOfOption>,
     val maxTurnsPerPlayer: Int,
@@ -171,6 +172,8 @@ internal object ProfilesOfLudiiWorkloads {
                 status = workload.get("status").asString,
                 concurrencyPolicy = workload.get("concurrencyPolicy").asString,
                 maximumConcurrentTrials = workload.get("maximumConcurrentTrials").asInt,
+                certificationMaximumConcurrentTrials =
+                    workload.get("certificationMaximumConcurrentTrials").asInt,
                 memoryCalibrationKinds =
                     workload.getAsJsonArray("memoryCalibrationKinds").map { it.asString },
                 selections =

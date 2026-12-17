@@ -52,59 +52,60 @@ class TestOfLudiiRuntimeAdmission :
             }
         }
 
-        test("grants eight-slot Trial waiters in FIFO order as capacity becomes available") {
-            val capacity = 8
-            val admission = AdmissionOfLudiiRuntime(maximumCountOfTrialSlots = capacity)
-            val entered = List(capacity + 2) { CompletableDeferred<Unit>() }
-            val release = List(capacity + 2) { CompletableDeferred<Unit>() }
+        test("grants Trial waiters in FIFO order at 8/12/16-slot capacities") {
+            listOf(8, 12, 16).forEach { capacity ->
+                val admission = AdmissionOfLudiiRuntime(maximumCountOfTrialSlots = capacity)
+                val entered = List(capacity + 2) { CompletableDeferred<Unit>() }
+                val release = List(capacity + 2) { CompletableDeferred<Unit>() }
 
-            runBlocking {
-                val initialTrials =
-                    (0 until capacity).map { index ->
-                        async {
-                            admission.withTrialLease {
-                                entered[index].complete(Unit)
-                                release[index].await()
+                runBlocking {
+                    val initialTrials =
+                        (0 until capacity).map { index ->
+                            async {
+                                admission.withTrialLease {
+                                    entered[index].complete(Unit)
+                                    release[index].await()
+                                }
                             }
                         }
-                    }
-                entered.take(capacity).forEach { signal -> signal.await() }
+                    entered.take(capacity).forEach { signal -> signal.await() }
 
-                val firstQueuedTrial =
-                    async {
-                        admission.withTrialLease {
-                            entered[capacity].complete(Unit)
-                            release[capacity].await()
+                    val firstQueuedTrial =
+                        async {
+                            admission.withTrialLease {
+                                entered[capacity].complete(Unit)
+                                release[capacity].await()
+                            }
                         }
+                    withTimeout(5_000) {
+                        while (admission.snapshot().countOfWaitingOperations != 1) delay(1)
                     }
-                withTimeout(5_000) {
-                    while (admission.snapshot().countOfWaitingOperations != 1) delay(1)
-                }
-                val secondQueuedTrial =
-                    async {
-                        admission.withTrialLease {
-                            entered[capacity + 1].complete(Unit)
-                            release[capacity + 1].await()
+                    val secondQueuedTrial =
+                        async {
+                            admission.withTrialLease {
+                                entered[capacity + 1].complete(Unit)
+                                release[capacity + 1].await()
+                            }
                         }
+                    withTimeout(5_000) {
+                        while (admission.snapshot().countOfWaitingOperations != 2) delay(1)
                     }
-                withTimeout(5_000) {
-                    while (admission.snapshot().countOfWaitingOperations != 2) delay(1)
+
+                    release[capacity / 2].complete(Unit)
+                    entered[capacity].await()
+                    entered[capacity + 1].isCompleted shouldBe false
+                    admission.snapshot().countOfActiveTrials shouldBe capacity
+
+                    release[0].complete(Unit)
+                    entered[capacity + 1].await()
+                    admission.snapshot().countOfActiveTrials shouldBe capacity
+
+                    release.forEach { signal -> signal.complete(Unit) }
+                    initialTrials.forEach { it.await() }
+                    firstQueuedTrial.await()
+                    secondQueuedTrial.await()
+                    admission.snapshot().countOfActiveTrials shouldBe 0
                 }
-
-                release[3].complete(Unit)
-                entered[capacity].await()
-                entered[capacity + 1].isCompleted shouldBe false
-                admission.snapshot().countOfActiveTrials shouldBe capacity
-
-                release[0].complete(Unit)
-                entered[capacity + 1].await()
-                admission.snapshot().countOfActiveTrials shouldBe capacity
-
-                release.forEach { signal -> signal.complete(Unit) }
-                initialTrials.forEach { it.await() }
-                firstQueuedTrial.await()
-                secondQueuedTrial.await()
-                admission.snapshot().countOfActiveTrials shouldBe 0
             }
         }
 

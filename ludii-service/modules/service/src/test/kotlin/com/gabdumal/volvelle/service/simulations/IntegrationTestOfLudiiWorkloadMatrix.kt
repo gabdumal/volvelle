@@ -18,6 +18,9 @@ class IntegrationTestOfLudiiWorkloadMatrix :
             ProfilesOfLudiiWorkloads.all
                 .map(ProfileOfLudiiWorkload::maximumConcurrentTrials) shouldBe
                 List(8) { 8 }
+            ProfilesOfLudiiWorkloads.all
+                .map(ProfileOfLudiiWorkload::certificationMaximumConcurrentTrials) shouldBe
+                List(8) { 16 }
             val expectedPairs =
                 setOf(
                     listOf("Random", "Random"),

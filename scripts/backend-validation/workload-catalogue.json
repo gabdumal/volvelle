@@ -69,9 +69,12 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness through eight simultaneous Trials. Eight-way correctness admission permits the full slot ladder for this profile; this is not throughput or scaling approval. Memory calibration and controlled campaign results remain required.",
+      "review": "The approved production correctness ceiling remains eight simultaneous same-JVM Trials. A candidate certification ceiling of sixteen is covered by the generic 4/8/12/16 production-executor acceptance matrix. The 12/16 evidence is pending execution and review; this candidate does not change production admission until the expanded tests pass and the catalogue ceiling is explicitly promoted. This is correctness evidence only, not throughput, scaling, or memory approval.",
       "maximumConcurrentTrials": 8,
-      "memoryCalibrationKinds": ["random-only"]
+      "memoryCalibrationKinds": [
+        "random-only"
+      ],
+      "certificationMaximumConcurrentTrials": 16
     },
     {
       "id": "tic-tac-toe-random-uct",
@@ -150,9 +153,12 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness through eight simultaneous real Trials. The production-executor matrix tests exercise one-, four-, and eight-Trial overlap for this exact source/options/agent profile, assert independent mutable Ludii state, and verify MCTS executor cleanup where applicable. UCT-containing profiles also pass eight-way cancellation-isolation checks. This is correctness admission only, not throughput, scaling, or memory approval; memory calibration and controlled campaign results remain required.",
+      "review": "The approved production correctness ceiling remains eight simultaneous same-JVM Trials. A candidate certification ceiling of sixteen is covered by the generic 4/8/12/16 production-executor acceptance matrix. The 12/16 evidence is pending execution and review; this candidate does not change production admission until the expanded tests pass and the catalogue ceiling is explicitly promoted. This is correctness evidence only, not throughput, scaling, or memory approval.",
       "maximumConcurrentTrials": 8,
-      "memoryCalibrationKinds": ["uct-containing"]
+      "memoryCalibrationKinds": [
+        "uct-containing"
+      ],
+      "certificationMaximumConcurrentTrials": 16
     },
     {
       "id": "tic-tac-toe-uct-random",
@@ -231,9 +237,12 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness through eight simultaneous real Trials. The production-executor matrix tests exercise one-, four-, and eight-Trial overlap for this exact source/options/agent profile, assert independent mutable Ludii state, and verify MCTS executor cleanup where applicable. UCT-containing profiles also pass eight-way cancellation-isolation checks. This is correctness admission only, not throughput, scaling, or memory approval; memory calibration and controlled campaign results remain required.",
+      "review": "The approved production correctness ceiling remains eight simultaneous same-JVM Trials. A candidate certification ceiling of sixteen is covered by the generic 4/8/12/16 production-executor acceptance matrix. The 12/16 evidence is pending execution and review; this candidate does not change production admission until the expanded tests pass and the catalogue ceiling is explicitly promoted. This is correctness evidence only, not throughput, scaling, or memory approval.",
       "maximumConcurrentTrials": 8,
-      "memoryCalibrationKinds": ["uct-containing"]
+      "memoryCalibrationKinds": [
+        "uct-containing"
+      ],
+      "certificationMaximumConcurrentTrials": 16
     },
     {
       "id": "tic-tac-toe-uct-uct",
@@ -312,9 +321,12 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness through eight simultaneous real Trials. The production-executor matrix tests exercise one-, four-, and eight-Trial overlap for this exact source/options/agent profile, assert independent mutable Ludii state, and verify MCTS executor cleanup where applicable. UCT-containing profiles also pass eight-way cancellation-isolation checks. This is correctness admission only, not throughput, scaling, or memory approval; memory calibration and controlled campaign results remain required.",
+      "review": "The approved production correctness ceiling remains eight simultaneous same-JVM Trials. A candidate certification ceiling of sixteen is covered by the generic 4/8/12/16 production-executor acceptance matrix. The 12/16 evidence is pending execution and review; this candidate does not change production admission until the expanded tests pass and the catalogue ceiling is explicitly promoted. This is correctness evidence only, not throughput, scaling, or memory approval.",
       "maximumConcurrentTrials": 8,
-      "memoryCalibrationKinds": ["uct-containing"]
+      "memoryCalibrationKinds": [
+        "uct-containing"
+      ],
+      "certificationMaximumConcurrentTrials": 16
     },
     {
       "id": "connect-four-1d-random-random",
@@ -384,9 +396,12 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness through eight simultaneous real Trials. The production-executor matrix tests exercise one-, four-, and eight-Trial overlap for this exact source/options/agent profile, assert independent mutable Ludii state, and verify MCTS executor cleanup where applicable. UCT-containing profiles also pass eight-way cancellation-isolation checks. This is correctness admission only, not throughput, scaling, or memory approval; memory calibration and controlled campaign results remain required.",
+      "review": "The approved production correctness ceiling remains eight simultaneous same-JVM Trials. A candidate certification ceiling of sixteen is covered by the generic 4/8/12/16 production-executor acceptance matrix. The 12/16 evidence is pending execution and review; this candidate does not change production admission until the expanded tests pass and the catalogue ceiling is explicitly promoted. This is correctness evidence only, not throughput, scaling, or memory approval.",
       "maximumConcurrentTrials": 8,
-      "memoryCalibrationKinds": ["random-only"]
+      "memoryCalibrationKinds": [
+        "random-only"
+      ],
+      "certificationMaximumConcurrentTrials": 16
     },
     {
       "id": "connect-four-1d-random-uct",
@@ -470,9 +485,12 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness through eight simultaneous real Trials. The production-executor matrix tests exercise one-, four-, and eight-Trial overlap for this exact source/options/agent profile, assert independent mutable Ludii state, and verify MCTS executor cleanup where applicable. UCT-containing profiles also pass eight-way cancellation-isolation checks. This is correctness admission only, not throughput, scaling, or memory approval; memory calibration and controlled campaign results remain required.",
+      "review": "The approved production correctness ceiling remains eight simultaneous same-JVM Trials. A candidate certification ceiling of sixteen is covered by the generic 4/8/12/16 production-executor acceptance matrix. The 12/16 evidence is pending execution and review; this candidate does not change production admission until the expanded tests pass and the catalogue ceiling is explicitly promoted. This is correctness evidence only, not throughput, scaling, or memory approval.",
       "maximumConcurrentTrials": 8,
-      "memoryCalibrationKinds": ["uct-containing"]
+      "memoryCalibrationKinds": [
+        "uct-containing"
+      ],
+      "certificationMaximumConcurrentTrials": 16
     },
     {
       "id": "connect-four-1d-uct-random",
@@ -556,9 +574,12 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness through eight simultaneous real Trials. The production-executor matrix tests exercise one-, four-, and eight-Trial overlap for this exact source/options/agent profile, assert independent mutable Ludii state, and verify MCTS executor cleanup where applicable. UCT-containing profiles also pass eight-way cancellation-isolation checks. This is correctness admission only, not throughput, scaling, or memory approval; memory calibration and controlled campaign results remain required.",
+      "review": "The approved production correctness ceiling remains eight simultaneous same-JVM Trials. A candidate certification ceiling of sixteen is covered by the generic 4/8/12/16 production-executor acceptance matrix. The 12/16 evidence is pending execution and review; this candidate does not change production admission until the expanded tests pass and the catalogue ceiling is explicitly promoted. This is correctness evidence only, not throughput, scaling, or memory approval.",
       "maximumConcurrentTrials": 8,
-      "memoryCalibrationKinds": ["uct-containing"]
+      "memoryCalibrationKinds": [
+        "uct-containing"
+      ],
+      "certificationMaximumConcurrentTrials": 16
     },
     {
       "id": "connect-four-1d-uct-uct",
@@ -642,25 +663,39 @@
         "same-jvm-concurrency-certification",
         "performance"
       ],
-      "review": "Verified for bounded same-JVM correctness through eight simultaneous real Trials. The production-executor matrix tests exercise one-, four-, and eight-Trial overlap for this exact source/options/agent profile, assert independent mutable Ludii state, and verify MCTS executor cleanup where applicable. UCT-containing profiles also pass eight-way cancellation-isolation checks. This is correctness admission only, not throughput, scaling, or memory approval; memory calibration and controlled campaign results remain required.",
+      "review": "The approved production correctness ceiling remains eight simultaneous same-JVM Trials. A candidate certification ceiling of sixteen is covered by the generic 4/8/12/16 production-executor acceptance matrix. The 12/16 evidence is pending execution and review; this candidate does not change production admission until the expanded tests pass and the catalogue ceiling is explicitly promoted. This is correctness evidence only, not throughput, scaling, or memory approval.",
       "maximumConcurrentTrials": 8,
-      "memoryCalibrationKinds": ["uct-containing"]
+      "memoryCalibrationKinds": [
+        "uct-containing"
+      ],
+      "certificationMaximumConcurrentTrials": 16
     }
   ],
   "matrix": {
-    "modes": ["fixed-work", "saturation"],
+    "modes": [
+      "fixed-work",
+      "saturation"
+    ],
     "repetitions": 5,
     "fixedTrialCount": 20,
     "trialsPerSlot": 10,
     "warmupTrialCount": 3,
-    "trialSlotCounts": [1, 2, 4, 8]
+    "trialSlotCounts": [
+      1,
+      2,
+      4,
+      8
+    ]
   },
   "runtime": {
     "javaExecutable": "java",
     "cargoManifest": "client/src-tauri/Cargo.toml",
     "ludiiVersion": "1.3.14",
     "heapBytes": 1610612736,
-    "jvmArguments": ["-Xms256m", "-Xmx1536m"],
+    "jvmArguments": [
+      "-Xms256m",
+      "-Xmx1536m"
+    ],
     "dispatcher": "bounded-fixed-thread-pool",
     "profilingMode": "unprofiled",
     "runtimeLibraryDirectory": "ludii-service/modules/runtime/build/install/ludii-runtime/lib"

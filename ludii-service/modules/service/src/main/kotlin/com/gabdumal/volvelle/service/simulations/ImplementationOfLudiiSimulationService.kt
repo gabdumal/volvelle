@@ -50,6 +50,7 @@ class ImplementationOfLudiiSimulationService private constructor(
     private val orchestrationDispatcher: kotlinx.coroutines.CoroutineDispatcher,
     private val ownedExecutionDispatcher: ExecutorCoroutineDispatcher?,
     private val runtimeAdmission: AdmissionOfLudiiRuntime,
+    private val tracer: TracerOfLudiiRuntime,
 ) : ServiceOfLudiiSimulation {
     /** Creates the production one-slot runtime service with an owned CPU dispatcher. */
     constructor(executorOfTrial: ExecutorOfLudiiTrial) : this(
@@ -91,12 +92,30 @@ class ImplementationOfLudiiSimulationService private constructor(
         AdmissionOfLudiiRuntime(experimentalParallelism),
     )
 
+    /** Real-executor integration-test seam for asserting the runtime's exactly-once release trace. */
+    internal constructor(
+        executorOfTrial: ExecutorOfLudiiTrial,
+        experimentalParallelism: Int,
+        tracerForTesting: TracerOfLudiiRuntime,
+    ) : this(
+        executorOfTrial,
+        experimentalParallelism,
+        executorOfTrial::isEligibleForSameJvmConcurrency,
+        createExecutionDispatcher(
+            parallelism = experimentalParallelism,
+            allowExperimentalConcurrentWorkloads = executorOfTrial.allowExperimentalConcurrentWorkloads,
+        ),
+        AdmissionOfLudiiRuntime(experimentalParallelism),
+        tracerForTesting,
+    )
+
     private constructor(
         executorOfTrial: ExecutorOfLudiiTrial,
         parallelism: Int,
         isConcurrentExecutionEligible: (RequestToExecuteLudiiTrial) -> Boolean,
         dispatcher: ExecutorCoroutineDispatcher,
         runtimeAdmission: AdmissionOfLudiiRuntime,
+        tracer: TracerOfLudiiRuntime = tracerOfLudiiRuntime(),
     ) : this(
         executeTrial = { request, observer, checkpoint ->
             executorOfTrial.execute(request, observerForExecution = observer, checkpoint = checkpoint)
@@ -107,6 +126,7 @@ class ImplementationOfLudiiSimulationService private constructor(
         orchestrationDispatcher = Dispatchers.Default,
         ownedExecutionDispatcher = dispatcher,
         runtimeAdmission = runtimeAdmission,
+        tracer = tracer,
     )
 
     /** Test seam for deterministic scheduler, admission, and lifecycle tests. */
@@ -116,6 +136,7 @@ class ImplementationOfLudiiSimulationService private constructor(
         dispatcherForExecution: kotlinx.coroutines.CoroutineDispatcher,
         dispatcherForOrchestration: kotlinx.coroutines.CoroutineDispatcher = dispatcherForExecution,
         isConcurrentExecutionEligible: (RequestToExecuteLudiiTrial) -> Boolean = { parallelism > 1 },
+        tracerForTesting: TracerOfLudiiRuntime = tracerOfLudiiRuntime(),
     ) : this(
         executeTrial = { request, _, checkpoint -> executeTrial(request, checkpoint) },
         parallelism = parallelism,
@@ -124,6 +145,7 @@ class ImplementationOfLudiiSimulationService private constructor(
         orchestrationDispatcher = dispatcherForOrchestration,
         ownedExecutionDispatcher = null,
         runtimeAdmission = AdmissionOfLudiiRuntime(parallelism),
+        tracer = tracerForTesting,
     )
 
     private val job = SupervisorJob()
@@ -134,7 +156,6 @@ class ImplementationOfLudiiSimulationService private constructor(
     private val availableSlotIndices = TreeSet<Int>()
     private var nextUnusedSlotIndex = 0
     private val admissionLock = Any()
-    private val tracer = tracerOfLudiiRuntime()
     private val inFlight = linkedMapOf<String, Deferred<ResponseOfLudiiTrialExecution>>()
     private var activeExclusiveRequestId: String? = null
     private val shutdownLock = Mutex()

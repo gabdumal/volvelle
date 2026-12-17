@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import java.nio.file.Files
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -323,50 +324,56 @@ class TestOfLudiiSimulationService :
             }
         }
 
-        test("shutdown drains all eight accepted Trial slots before retiring the runtime service") {
-            runTest {
-                val dispatcher = StandardTestDispatcher(testScheduler)
-                val countOfTrialSlots = 8
-                val allTrialsStarted = CompletableDeferred<Unit>()
-                val releaseTrials = CompletableDeferred<Unit>()
-                var startedTrials = 0
-                val service =
-                    service(
-                        parallelism = countOfTrialSlots,
-                        dispatcher = dispatcher,
-                        execute = { _, _ ->
-                            startedTrials += 1
-                            if (startedTrials == countOfTrialSlots) {
-                                allTrialsStarted.complete(Unit)
-                            }
-                            releaseTrials.await()
-                            response("drained")
-                        },
-                    )
+        test("shutdown drains 8/12/16 accepted Trial slots and releases every lease exactly once") {
+            listOf(8, 12, 16).forEach { countOfTrialSlots ->
+                val traceDirectory = Files.createTempDirectory("volvelle-service-shutdown-$countOfTrialSlots-")
+                val tracer = TracerOfLudiiRuntime(traceDirectory)
+                runTest {
+                    val dispatcher = StandardTestDispatcher(testScheduler)
+                    val allTrialsStarted = CompletableDeferred<Unit>()
+                    val releaseTrials = CompletableDeferred<Unit>()
+                    var startedTrials = 0
+                    val service =
+                        service(
+                            parallelism = countOfTrialSlots,
+                            dispatcher = dispatcher,
+                            tracerForTesting = tracer,
+                            execute = { _, _ ->
+                                startedTrials += 1
+                                if (startedTrials == countOfTrialSlots) {
+                                    allTrialsStarted.complete(Unit)
+                                }
+                                releaseTrials.await()
+                                response("drained")
+                            },
+                        )
 
-                val accepted =
-                    (0 until countOfTrialSlots).map { index ->
-                        service.executeLudiiTrial(request("shutdown-eight-way-$index"))
-                    }
-                runCurrent()
+                    val acceptedRequestIds =
+                        (0 until countOfTrialSlots).map { index -> "shutdown-$countOfTrialSlots-way-$index" }
+                    val accepted = acceptedRequestIds.map { requestId -> service.executeLudiiTrial(request(requestId)) }
+                    runCurrent()
 
-                allTrialsStarted.isCompleted shouldBe true
-                service.snapshot().activeSlotCount shouldBe countOfTrialSlots
+                    allTrialsStarted.isCompleted shouldBe true
+                    service.snapshot().activeSlotCount shouldBe countOfTrialSlots
 
-                val shutdown = launch { service.shutdown() }
-                runCurrent()
+                    val shutdown = launch { service.shutdown() }
+                    runCurrent()
 
-                service.snapshot().acceptingRequests shouldBe false
-                shutdown.isCompleted shouldBe false
-                service.executeLudiiTrial(request("after-eight-way-shutdown")).isCompletedExceptionally shouldBe true
+                    service.snapshot().acceptingRequests shouldBe false
+                    shutdown.isCompleted shouldBe false
+                    val rejectedAfterShutdown =
+                        service.executeLudiiTrial(request("after-$countOfTrialSlots-way-shutdown"))
+                    rejectedAfterShutdown.isCompletedExceptionally shouldBe true
 
-                releaseTrials.complete(Unit)
-                advanceUntilIdle()
-                shutdown.join()
+                    releaseTrials.complete(Unit)
+                    advanceUntilIdle()
+                    shutdown.join()
 
-                accepted.all { it.isDone } shouldBe true
-                service.snapshot().activeSlotCount shouldBe 0
-                service.shutdown() shouldBe true
+                    accepted.all { it.isDone } shouldBe true
+                    service.snapshot().activeSlotCount shouldBe 0
+                    service.shutdown() shouldBe true
+                    assertExactlyOneSlotRelease(traceDirectory, acceptedRequestIds)
+                }
             }
         }
 
@@ -406,6 +413,7 @@ private fun service(
     dispatcher: TestDispatcher,
     execute: suspend (RequestToExecuteLudiiTrial, () -> Unit) -> ResponseOfLudiiTrialExecution,
     isConcurrentExecutionEligible: (RequestToExecuteLudiiTrial) -> Boolean = { parallelism > 1 },
+    tracerForTesting: TracerOfLudiiRuntime = tracerOfLudiiRuntime(),
 ): ImplementationOfLudiiSimulationService =
     ImplementationOfLudiiSimulationService(
         executeTrial = execute,
@@ -413,6 +421,7 @@ private fun service(
         dispatcherForExecution = dispatcher,
         dispatcherForOrchestration = dispatcher,
         isConcurrentExecutionEligible = isConcurrentExecutionEligible,
+        tracerForTesting = tracerForTesting,
     )
 
 private fun request(id: String): RequestToExecuteLudiiTrial =
