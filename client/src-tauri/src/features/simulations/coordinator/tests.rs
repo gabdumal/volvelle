@@ -2094,7 +2094,7 @@ async fn external_database_change_wakes_queue_and_lifecycle_waiters() {
 }
 
 #[tokio::test]
-async fn dispatcher_uses_the_eight_way_profile_limit_on_one_runtime() {
+async fn dispatcher_uses_eight_resource_admitted_slots_on_one_runtime() {
     let (_directory, database, id_of_variant) =
         database_with_variant_using_source(SOURCE_OF_REVIEWED_TIC_TAC_TOE).await;
     let id_of_simulation =
@@ -2176,14 +2176,6 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_runtime() {
     let (_directory, database, id_of_variant) =
         database_with_variant_using_source(SOURCE_OF_REVIEWED_TIC_TAC_TOE).await;
     let id_of_simulation = create_queued_shareable_simulation(&database, id_of_variant).await;
-    let simulation = operations::get_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
-    assert_eq!(
-        super::dispatch::maximum_concurrent_trials_for_workload(simulation.configuration()),
-        8,
-        "the coordinator fixture must resolve the reviewed eight-Trial profile limit",
-    );
     let worker = Arc::new(WorkerForCoordinatorTest::new(
         BehaviorOfTestWorker::GateEveryTrial,
     ));

@@ -33,7 +33,7 @@ class IntegrationTestOfLudiiWorkloadResilience :
                 val executor =
                     ExecutorOfLudiiTrial(
                         loader = LoaderOfLudiiGame(),
-                        allowExperimentalConcurrentWorkloads = true,
+                        allowSameJvmConcurrentTrials = true,
                         resolveAgent = { registeredName ->
                             WorkloadProbeAgent(
                                 registeredName = registeredName,
@@ -50,8 +50,7 @@ class IntegrationTestOfLudiiWorkloadResilience :
                             )
                         },
                     )
-                executor.enablePreparedWorkloadProfilesForCertification()
-                val service = ImplementationOfLudiiSimulationService(executor, experimentalParallelism = 2)
+                val service = ImplementationOfLudiiSimulationService(executor, resourceAdmittedParallelism = 2)
                 val firstResponse =
                     service.executeLudiiTrial(
                         requestForWorkloadProfile(profile, "${profile.id}-failure-a", 6_202_612_50L + index * 2L),
@@ -131,7 +130,7 @@ private suspend fun verifySimultaneousFailureReleaseAndRecovery(
     val executor =
         ExecutorOfLudiiTrial(
             loader = LoaderOfLudiiGame(),
-            allowExperimentalConcurrentWorkloads = true,
+            allowSameJvmConcurrentTrials = true,
             resolveAgent = { registeredName ->
                 WorkloadProbeAgent(
                     registeredName = registeredName,
@@ -148,7 +147,6 @@ private suspend fun verifySimultaneousFailureReleaseAndRecovery(
                 )
             },
         )
-    executor.enablePreparedWorkloadProfilesForCertification()
     val service = ImplementationOfLudiiSimulationService(executor, countOfConcurrentTrials, tracer)
     val acceptedRequestIds = mutableListOf<String>()
     try {
@@ -218,7 +216,7 @@ private suspend fun verifyCancellationIsolation(
     val executor =
         ExecutorOfLudiiTrial(
             loader = LoaderOfLudiiGame(),
-            allowExperimentalConcurrentWorkloads = true,
+            allowSameJvmConcurrentTrials = true,
             resolveAgent = { registeredName ->
                 WorkloadProbeAgent(
                     registeredName = registeredName,
@@ -232,7 +230,6 @@ private suspend fun verifyCancellationIsolation(
                 )
             },
         )
-    executor.enablePreparedWorkloadProfilesForCertification()
     val service = ImplementationOfLudiiSimulationService(executor, countOfConcurrentTrials, tracer)
     val acceptedRequestIds = mutableListOf<String>()
     try {

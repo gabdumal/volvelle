@@ -51,7 +51,7 @@ class ApplicationOfLudiiRuntime {
                 executorOfTrial =
                     ExecutorOfLudiiTrial(
                         loader,
-                        allowExperimentalConcurrentWorkloads =
+                        allowSameJvmConcurrentTrials =
                             trialSlotCapacity > ConfigurationOfLudiiRuntime.DEFAULT_TRIAL_SLOT_CAPACITY,
                     ),
                 runtimeAdmission = admission,

@@ -79,11 +79,10 @@
   },
   "capacityModel": {
     "optimizationWorkload": "uct-uct",
-    "capacityOperation": "minimum-of-resource-and-policy-constraints",
+    "capacityOperation": "minimum-of-resource-and-operator-policy-constraints",
     "constraints": [
       "cpu-capacity",
       "memory-capacity",
-      "workload-correctness-ceiling",
       "operator-preference-ceiling",
       "runtime-representation-limit"
     ],
@@ -145,7 +144,7 @@
         }
       ]
     },
-    "workloadCorrectnessCeiling": "exact-verified-profile-maximumConcurrentTrials",
+    "workloadCorrectnessCeiling": "benchmark-catalogue-only-not-applied-to-application-runtime-admission",
     "operatorPreference": "saved-global-trial-slot-preference-is-a-ceiling",
     "runtimeRepresentation": {
       "maximumSlotCapacity": 2147483647,

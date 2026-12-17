@@ -636,7 +636,6 @@ fn is_valid_resource_admission_policy(policy: &ResourceAdmissionPolicy) -> bool 
     let expected_constraints = [
         "cpu-capacity",
         "memory-capacity",
-        "workload-correctness-ceiling",
         "operator-preference-ceiling",
         "runtime-representation-limit",
     ];
@@ -680,7 +679,8 @@ fn is_valid_resource_admission_policy(policy: &ResourceAdmissionPolicy) -> bool 
 
     policy.schema_version == 1
         && capacity_model.optimization_workload == "uct-uct"
-        && capacity_model.capacity_operation == "minimum-of-resource-and-policy-constraints"
+        && capacity_model.capacity_operation
+            == "minimum-of-resource-and-operator-policy-constraints"
         && capacity_model
             .constraints
             .iter()
@@ -726,7 +726,7 @@ fn is_valid_resource_admission_policy(policy: &ResourceAdmissionPolicy) -> bool 
             )
         && has_valid_capacity_conformance_cases
         && capacity_model.workload_correctness_ceiling
-            == "exact-verified-profile-maximumConcurrentTrials"
+            == "benchmark-catalogue-only-not-applied-to-application-runtime-admission"
         && capacity_model.operator_preference == "saved-global-trial-slot-preference-is-a-ceiling"
         && runtime_representation.maximum_slot_capacity == i32::MAX as usize
         && runtime_representation.representation == "signed-32-bit"

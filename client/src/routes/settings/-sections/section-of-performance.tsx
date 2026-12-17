@@ -173,6 +173,11 @@ const SectionOfPerformance = () => {
 
       <FieldSet>
         <FieldLegend>Simulation execution</FieldLegend>
+        <FieldDescription>
+          All valid Simulations may use the resource-admitted global Trial-slot pool. Benchmark
+          workload profiles determine benchmark eligibility only; they do not restrict normal
+          Simulation execution.
+        </FieldDescription>
 
         <RadioGroup
           aria-label="Trial-slot allocation"
@@ -185,8 +190,8 @@ const SectionOfPerformance = () => {
               <FieldContent>
                 <FieldTitle>All available slots</FieldTitle>
                 <FieldDescription>
-                  Request up to {capabilities.availableParallelism} concurrent trial slots, subject
-                  to memory admission.
+                  Request up to {capabilities.availableParallelism} concurrent Trial slots, subject
+                  to global CPU and memory admission.
                 </FieldDescription>
               </FieldContent>
               <RadioGroupItem id="trial-slots-all-available" value="all_available" />

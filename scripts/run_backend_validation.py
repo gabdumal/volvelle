@@ -902,7 +902,6 @@ def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
     expected_constraints = [
         "cpu-capacity",
         "memory-capacity",
-        "workload-correctness-ceiling",
         "operator-preference-ceiling",
         "runtime-representation-limit",
     ]
@@ -912,7 +911,7 @@ def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
     if (
         capacity_model.get("optimizationWorkload") != "uct-uct"
         or capacity_model.get("capacityOperation")
-        != "minimum-of-resource-and-policy-constraints"
+        != "minimum-of-resource-and-operator-policy-constraints"
         or capacity_model.get("constraints") != expected_constraints
         or not isinstance(cpu_model, dict)
         or cpu_model.get("currentParallelismSource")
@@ -951,7 +950,7 @@ def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
         or memory_model.get("liveAdmissionAccounting")
         != "live-free-headroom-already-includes-shared-runtime; subtract-reserve-and-marginal-cost-for-new-slots-only"
         or capacity_model.get("workloadCorrectnessCeiling")
-        != "exact-verified-profile-maximumConcurrentTrials"
+        != "benchmark-catalogue-only-not-applied-to-application-runtime-admission"
         or capacity_model.get("operatorPreference")
         != "saved-global-trial-slot-preference-is-a-ceiling"
         or not isinstance(runtime_representation, dict)

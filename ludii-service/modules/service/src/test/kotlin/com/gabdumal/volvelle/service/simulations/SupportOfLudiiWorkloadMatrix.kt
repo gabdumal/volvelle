@@ -258,7 +258,7 @@ internal suspend fun verifyIndependentRealWorkloadTrialsAtCapacity(
     val executor =
         ExecutorOfLudiiTrial(
             loader = LoaderOfLudiiGame(),
-            allowExperimentalConcurrentWorkloads = true,
+            allowSameJvmConcurrentTrials = true,
             resolveAgent = { registeredName ->
                 WorkloadProbeAgent(
                     registeredName = registeredName,
@@ -272,11 +272,10 @@ internal suspend fun verifyIndependentRealWorkloadTrialsAtCapacity(
                 ).also(createdAgents::add)
             },
         )
-    executor.enablePreparedWorkloadProfilesForCertification()
     val service =
         ImplementationOfLudiiSimulationService(
             executorOfTrial = executor,
-            experimentalParallelism = countOfConcurrentTrials,
+            resourceAdmittedParallelism = countOfConcurrentTrials,
             tracerForTesting = tracer,
         )
     val acceptedRequestIds = mutableListOf<String>()
@@ -290,7 +289,7 @@ internal suspend fun verifyIndependentRealWorkloadTrialsAtCapacity(
                         requestId,
                         6_202_616_00L + profileIndex * 10_000L + countOfConcurrentTrials * 100L + trialIndex,
                     )
-                executor.isEligibleForSameJvmConcurrency(request) shouldBe true
+                executor.supportsSameJvmConcurrency() shouldBe true
                 acceptedRequestIds += requestId
                 service.executeLudiiTrial(request)
             }

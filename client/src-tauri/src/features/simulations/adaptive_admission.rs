@@ -1,10 +1,10 @@
 //! Adaptive runtime target selection for new Trial admission.
 //!
 //! The startup-resolved capacity is a hard upper bound. The operating target starts at
-//! one slot and is raised one slot at a time only after a measured window shows CPU
-//! headroom and a useful marginal throughput gain without an unacceptable p95 latency
-//! regression. Sustained saturation can lower the target. Independent memory admission
-//! remains an additional ceiling. Existing Trials are never preempted: this policy only
+//! the full resource-admitted capacity so Simulations use available machine resources
+//! immediately. Sustained CPU/latency pressure can lower the target; after recovery,
+//! measured throughput probes can restore slots. Independent memory admission remains
+//! an additional ceiling. Existing Trials are never preempted: this policy only
 //! controls whether the coordinator may claim additional Trials.
 
 use std::{
@@ -62,7 +62,6 @@ pub struct PolicyOfAdaptiveTrialAdmission {
 
 struct InnerOfAdaptiveTrialAdmission {
     maximum_capacity: usize,
-    initial_operating_target_capacity: usize,
     minimum_memory_headroom_bytes: Option<u64>,
     per_trial_slot_memory_budget_bytes: Option<u64>,
     state: Mutex<StateOfAdaptiveTrialAdmission>,
@@ -106,7 +105,9 @@ impl PolicyOfAdaptiveTrialAdmission {
     /// after the JVM has started; each additional logical Trial slot consumes its own
     /// marginal budget. When this reserve cannot be measured, memory adaptation is
     /// disabled rather than interpreting missing samples as evidence of available memory.
-    /// The performance operating target is initialized when a Simulation starts.
+    /// Production starts at the full machine-admitted capacity. Live memory and CPU
+    /// pressure can still reduce new admission, and the controller can probe back up
+    /// after conditions recover.
     pub fn new(
         maximum_capacity: usize,
         minimum_memory_headroom_bytes: Option<u64>,
@@ -116,19 +117,32 @@ impl PolicyOfAdaptiveTrialAdmission {
             maximum_capacity,
             minimum_memory_headroom_bytes,
             per_trial_slot_memory_budget_bytes,
-            1,
+            maximum_capacity,
         )
     }
 
-    /// Creates a policy with an explicit startup target for coordinator tests that need
-    /// to exercise fixed slot-filling and lifecycle behavior using blocked Trial workers.
-    /// Production construction always uses `new`, which starts conservatively at one slot.
+    /// Creates a policy with an explicit startup target for controller and coordinator tests.
     #[cfg(test)]
     pub(crate) fn new_with_initial_target_for_test(
         maximum_capacity: usize,
         initial_target_capacity: usize,
     ) -> Self {
         Self::new_with_initial_target(maximum_capacity, None, None, initial_target_capacity)
+    }
+
+    #[cfg(test)]
+    fn new_with_test_resource_budget(
+        maximum_capacity: usize,
+        minimum_memory_headroom_bytes: u64,
+        per_trial_slot_memory_budget_bytes: u64,
+        initial_target_capacity: usize,
+    ) -> Self {
+        Self::new_with_initial_target(
+            maximum_capacity,
+            Some(minimum_memory_headroom_bytes),
+            Some(per_trial_slot_memory_budget_bytes),
+            initial_target_capacity,
+        )
     }
 
     fn new_with_initial_target(
@@ -151,7 +165,6 @@ impl PolicyOfAdaptiveTrialAdmission {
         Self {
             inner: Arc::new(InnerOfAdaptiveTrialAdmission {
                 maximum_capacity,
-                initial_operating_target_capacity: initial_capacity,
                 minimum_memory_headroom_bytes,
                 per_trial_slot_memory_budget_bytes,
                 state: Mutex::new(StateOfAdaptiveTrialAdmission {
@@ -191,9 +204,9 @@ impl PolicyOfAdaptiveTrialAdmission {
         self.inner.changes.subscribe()
     }
 
-    /// Resets only the performance target and its measurements for a new Simulation.
-    /// Memory admission retains its independently measured ceiling. Workloads that are
-    /// not certified for concurrency pass a ceiling of one and are never probed upward.
+    /// Resets performance measurements for a new Simulation. The caller supplies the
+    /// global resource-admitted ceiling; benchmark certification does not gate application
+    /// admission. Memory admission retains its independently measured ceiling.
     pub fn begin_simulation(
         &self,
         maximum_concurrent_trials: usize,
@@ -213,9 +226,12 @@ impl PolicyOfAdaptiveTrialAdmission {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let previous_capacity = state.current_capacity;
         state.operating_target_ceiling = maximum_concurrent_trials.min(self.inner.maximum_capacity);
+        // Keep the last accepted operating target across Simulations. This avoids
+        // repeating a known CPU/latency saturation spike at every new Simulation;
+        // healthy measurement windows can still probe upward after conditions recover.
         state.operating_target_capacity = state
-            .operating_target_ceiling
-            .min(self.inner.initial_operating_target_capacity);
+            .operating_target_capacity
+            .min(state.operating_target_ceiling);
         state.consecutive_healthy_windows = 0;
         state.consecutive_saturation_windows = 0;
         state.baseline_metrics = None;
@@ -632,10 +648,11 @@ mod tests {
         + RECOVERY_MARGIN_BYTES;
 
     fn policy() -> PolicyOfAdaptiveTrialAdmission {
-        PolicyOfAdaptiveTrialAdmission::new(
+        PolicyOfAdaptiveTrialAdmission::new_with_test_resource_budget(
             MAXIMUM_CAPACITY,
-            Some(SYSTEM_APPLICATION_RESERVE_BYTES),
-            Some(PER_TRIAL_SLOT_MEMORY_BUDGET_BYTES),
+            SYSTEM_APPLICATION_RESERVE_BYTES,
+            PER_TRIAL_SLOT_MEMORY_BUDGET_BYTES,
+            1,
         )
     }
 
@@ -775,11 +792,47 @@ mod tests {
         for _ in 0..REQUIRED_CONSECUTIVE_PRESSURE_SAMPLES * 3 {
             policy.observe_available_memory(Some(0));
         }
-        assert_eq!(policy.current_capacity(), 1);
+        assert_eq!(policy.current_capacity(), MAXIMUM_CAPACITY);
     }
 
     #[test]
-    fn a_workload_ceiling_of_one_is_never_probed_upward() {
+    fn production_policy_starts_at_the_full_resource_admitted_capacity() {
+        let policy = PolicyOfAdaptiveTrialAdmission::new(MAXIMUM_CAPACITY, None, None);
+        assert_eq!(policy.current_capacity(), MAXIMUM_CAPACITY);
+        policy.begin_simulation(MAXIMUM_CAPACITY - 2);
+        assert_eq!(policy.current_capacity(), MAXIMUM_CAPACITY - 2);
+    }
+
+    #[test]
+    fn accepted_cpu_downshift_is_preserved_for_the_next_simulation() {
+        let policy = PolicyOfAdaptiveTrialAdmission::new(MAXIMUM_CAPACITY, None, None);
+        let anchor = Instant::now();
+        policy.begin_simulation_at(MAXIMUM_CAPACITY, anchor);
+
+        complete_performance_window(
+            &policy,
+            anchor,
+            0,
+            CPU_CRITICAL_THRESHOLD_PERCENT,
+            Duration::from_millis(500),
+            MINIMUM_COMPLETED_TRIALS_PER_WINDOW,
+        );
+        complete_performance_window(
+            &policy,
+            anchor,
+            PERFORMANCE_WINDOW.as_secs(),
+            CPU_CRITICAL_THRESHOLD_PERCENT,
+            Duration::from_millis(500),
+            MINIMUM_COMPLETED_TRIALS_PER_WINDOW,
+        );
+        assert_eq!(policy.current_capacity(), MAXIMUM_CAPACITY - 1);
+
+        policy.begin_simulation(MAXIMUM_CAPACITY);
+        assert_eq!(policy.current_capacity(), MAXIMUM_CAPACITY - 1);
+    }
+
+    #[test]
+    fn a_resource_ceiling_of_one_is_never_probed_upward() {
         let policy = policy();
         let anchor = Instant::now();
         policy.begin_simulation_at(1, anchor);

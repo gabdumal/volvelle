@@ -53,8 +53,8 @@ pub fn diagnose_resource_capacity(
 }
 
 /// Resolves the next-launch runtime allocator capacity from user preference and
-/// independently measured machine constraints. Workload-specific concurrency limits are
-/// applied by the Simulation dispatcher, not by the machine-wide slot allocator.
+/// independently measured machine constraints. Every valid Simulation may use this
+/// resource-admitted pool; benchmark workload limits do not participate in admission.
 pub fn resolve_trial_slot_capacity(
     preference: PreferenceOfTrialSlots,
     available_parallelism: usize,
@@ -71,7 +71,7 @@ pub fn resolve_trial_slot_capacity(
 ///
 /// Trial slots are a concurrency ceiling in the single Ludii JVM, not a JVM process
 /// count, CPU-thread, CPU-utilization, or memory-allocation limit. Resource admission
-/// determines the global pool; the Simulation dispatcher applies exact workload limits.
+/// determines the global pool; every valid Simulation may use the resource-admitted slots.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "mode", rename_all = "snake_case")]
 #[derive(Default)]

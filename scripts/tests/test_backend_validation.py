@@ -274,21 +274,20 @@ class TestBackendValidationStatistics(unittest.TestCase):
         self.assertEqual(capacity_model["optimizationWorkload"], "uct-uct")
         self.assertEqual(
             capacity_model["capacityOperation"],
-            "minimum-of-resource-and-policy-constraints",
+            "minimum-of-resource-and-operator-policy-constraints",
         )
         self.assertEqual(
             capacity_model["constraints"],
             [
                 "cpu-capacity",
                 "memory-capacity",
-                "workload-correctness-ceiling",
                 "operator-preference-ceiling",
                 "runtime-representation-limit",
             ],
         )
         self.assertEqual(
             capacity_model["workloadCorrectnessCeiling"],
-            "exact-verified-profile-maximumConcurrentTrials",
+            "benchmark-catalogue-only-not-applied-to-application-runtime-admission",
         )
         self.assertEqual(
             capacity_model["operatorPreference"],

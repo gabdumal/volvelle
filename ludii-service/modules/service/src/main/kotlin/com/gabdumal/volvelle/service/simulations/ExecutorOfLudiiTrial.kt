@@ -45,7 +45,7 @@ fun interface ObserverOfLudiiTrialExecution {
 class ExecutorOfLudiiTrial(
     private val loader: LoaderOfLudiiGame,
     private val observer: ObserverOfLudiiTrialExecution? = null,
-    internal val allowExperimentalConcurrentWorkloads: Boolean = false,
+    internal val allowSameJvmConcurrentTrials: Boolean = false,
     resolveAgent: (String) -> AI? = { registeredName -> AIRegistry.fromRegistry(registeredName) },
 ) {
     private val validator =
@@ -57,7 +57,6 @@ class ExecutorOfLudiiTrial(
         FactoryOfLudiiTrialAgents(resolveAgent = resolveAgent)
     private val executorOfPlayback = ExecutorOfLudiiTrialPlayback()
     private val mapperOfResult = MapperOfLudiiTrialResult()
-    private var includePreparedWorkloadProfilesForCertification = false
 
     fun execute(
         request: RequestToExecuteLudiiTrial,
@@ -91,20 +90,12 @@ class ExecutorOfLudiiTrial(
         checkpoint()
         val sourceMaterializationStartedAt = System.nanoTime()
         observerForExecution?.phaseStarted(PhaseOfLudiiTrialExecution.SOURCE_MATERIALIZATION)
-        val profileForConcurrentExecution = matchingWorkloadProfile(request)
         return try {
             loader.withMaterializedSource(request.contentOfSource) { file ->
                 checkpoint()
                 val gamePreparation =
                     loader.prepareConfigured(file, request.selections, observerForExecution)
                 val game = gamePreparation.game
-                checkpoint()
-                if (profileForConcurrentExecution != null) {
-                    require(profileForConcurrentExecution.matchesCompiledGame(game)) {
-                        "The compiled Ludii Game does not match the reviewed concurrent workload profile " +
-                            "'${profileForConcurrentExecution.id}'."
-                    }
-                }
                 checkpoint()
                 val countOfPlayers = game.players().count()
                 measure(PhaseOfLudiiTrialExecution.REQUEST_VALIDATION, observerForExecution) {
@@ -126,7 +117,7 @@ class ExecutorOfLudiiTrial(
                             countOfPlayers,
                             checkpoint,
                             useSeededContextCopies =
-                                allowExperimentalConcurrentWorkloads && profileForConcurrentExecution != null,
+                            allowSameJvmConcurrentTrials,
                         )
                     }
                 val outcome =
@@ -209,24 +200,8 @@ class ExecutorOfLudiiTrial(
         return InitializedTrial(context, countOfSetupMoves, mappingsAtInitialization)
     }
 
-    /**
-     * Returns the exact reviewed workload profile that may overlap another Trial in this JVM.
-     * Requests outside the matrix remain valid but require exclusive runtime admission.
-     */
-    internal fun isEligibleForSameJvmConcurrency(request: RequestToExecuteLudiiTrial): Boolean =
-        allowExperimentalConcurrentWorkloads && matchingWorkloadProfile(request) != null
-
-    /** Enables prepared catalogue entries only for the workload-certification test suite. */
-    internal fun enablePreparedWorkloadProfilesForCertification() {
-        includePreparedWorkloadProfilesForCertification = true
-    }
-
-    private fun matchingWorkloadProfile(request: RequestToExecuteLudiiTrial): ProfileOfLudiiWorkload? =
-        if (includePreparedWorkloadProfilesForCertification) {
-            ProfilesOfLudiiWorkloads.matchingForCertification(request)
-        } else {
-            ProfilesOfLudiiWorkloads.matching(request)
-        }
+    /** Whether this runtime's resource-admitted pool supports same-JVM Trial overlap. */
+    internal fun supportsSameJvmConcurrency(): Boolean = allowSameJvmConcurrentTrials
 
     private fun failedResponse(failure: RuntimeException): ResponseOfLudiiTrialExecution =
         ResponseOfLudiiTrialExecution(

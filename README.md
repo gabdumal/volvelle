@@ -6,7 +6,7 @@ The desktop application uses React, TypeScript, TanStack Router/Query/Form, Taur
 
 ## Application overview
 
-The root route (`/`) is a lightweight Overview page. The global Simulation queue is at `/simulations/`; its Usage section shows system CPU and memory measurements and current Trial-slot utilization. Exactly one Simulation runs at a time. Its Trials use bounded logical slots in the single-JVM target; unverified workloads run exclusively in that same JVM rather than spawning a fallback process.
+The root route (`/`) is a lightweight Overview page. The global Simulation queue is at `/simulations/`; its Usage section shows system CPU and memory measurements and current Trial-slot utilization. Exactly one Simulation runs at a time. Its Trials use the globally resource-admitted logical slots in the single-JVM target. Normal application concurrency is bounded by the saved slot preference, detected CPU capacity, memory admission, and runtime representation; benchmark workload certification does not restrict execution or spawn fallback processes.
 
 The workspace includes project, prototype, and variant workflows; Simulation creation with player-to-agent assignments; Simulation details, results, and Trial history; lifecycle actions; and editable Simulation names and notes. Simulation execution configuration is immutable after creation. Every Trial receives its own fresh signed 64-bit game seed from the operating system's cryptographically secure random source; seeds are persisted, unique within their Simulation, and not exposed in the UI. This seeds Ludii's root Context RNG only; it does not promise deterministic agent decisions or replay.
 

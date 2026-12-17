@@ -73,8 +73,8 @@ impl ControlOfSimulationScheduler {
 }
 
 /// Rust-owned global scheduler. Exactly one Simulation owns the persistent execution
-/// lease. Its active Trials share one supervised runtime generation through bounded
-/// logical slots when the workload is certified for same-runtime concurrency.
+/// lease. Its active Trials share one supervised runtime generation through the
+/// machine-wide resource-admitted logical Trial-slot pool.
 #[derive(Clone)]
 pub struct CoordinatorOfSimulations {
     database: SqlitePool,
@@ -281,7 +281,7 @@ impl CoordinatorOfSimulations {
     }
 
     /// Resets the operating target for a Simulation while retaining the independently
-    /// observed memory ceiling. Its workload correctness ceiling is never exceeded.
+    /// observed resource ceiling. Benchmark workload-catalogue ceilings do not apply here.
     pub fn begin_adaptive_admission_for_simulation(&self, maximum_concurrent_trials: usize) {
         if let Some(change) = self
             .adaptive_trial_admission

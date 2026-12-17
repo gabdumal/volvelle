@@ -1,14 +1,14 @@
 package com.gabdumal.volvelle.service.simulations
 
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
-import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
-import com.gabdumal.volvelle.transport.simulations.dto.MappingOfPlayerToAgent
 import com.gabdumal.volvelle.transport.simulations.dto.OutcomeOfLudiiTrialExecution
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Catalogue, fixture, and production-executor contract checks for the workload matrix. */
 class IntegrationTestOfLudiiWorkloadMatrix :
@@ -56,7 +56,7 @@ class IntegrationTestOfLudiiWorkloadMatrix :
             }
         }
 
-        test("prepared copies remain exclusive outside certification mode") {
+        test("benchmark catalogue keeps prepared workload copies unverified") {
             val verifiedProfile = ProfilesOfLudiiWorkloads.all.first()
             val preparedProfile = verifiedProfile.copy(status = "prepared")
             val request = requestForWorkloadProfile(preparedProfile, "prepared-profile-exclusive", 6_202_612_14L)
@@ -65,7 +65,7 @@ class IntegrationTestOfLudiiWorkloadMatrix :
             preparedProfile.matchesForCertification(request) shouldBe true
         }
 
-        test("only catalogue-approved deep UCT/UCT settings retain same-JVM concurrency") {
+        test("benchmark catalogue recognizes only explicitly registered deep UCT/UCT settings") {
             val profile =
                 ProfilesOfLudiiWorkloads.all.first {
                     it.gameName == "Connect Four" && it.agentNamesByPlayer == listOf("UCT", "UCT")
@@ -138,78 +138,88 @@ class IntegrationTestOfLudiiWorkloadMatrix :
             }
         }
 
-        test("rejects option, source, limit, and agent-configuration drift from the matrix") {
+        test("unlisted UCT workloads overlap without benchmark approval") {
             val profile =
                 ProfilesOfLudiiWorkloads.all.first {
-                    it.gameName == "Connect Four" && it.agentNamesByPlayer == listOf("Random", "UCT")
+                    it.gameName == "Connect Four" && it.agentNamesByPlayer == listOf("UCT", "UCT")
                 }
-            val source = sourceForWorkloadProfile(profile)
-            val executor = ExecutorOfLudiiTrial(LoaderOfLudiiGame(), allowExperimentalConcurrentWorkloads = true)
-            executor.enablePreparedWorkloadProfilesForCertification()
-            val canonical = requestForWorkloadProfile(profile, "canonical", 101L)
+            val canonical = requestForWorkloadProfile(profile, "unlisted-uct", 101L)
+            val unlistedRequest = canonical.copy(contentOfSource = "${canonical.contentOfSource}\n")
+            val releaseFirstPlayback = CountDownLatch(1)
+            val firstPlaybackClaimed = AtomicBoolean(false)
+            val firstPlaybackIsWaiting = AtomicBoolean(false)
+            val simultaneousPlaybackObserved = AtomicBoolean(false)
+            val observer =
+                object : ObserverOfLudiiTrialExecution {
+                    override fun record(
+                        phase: PhaseOfLudiiTrialExecution,
+                        durationNanoseconds: Long,
+                    ) = Unit
 
-            executor.isEligibleForSameJvmConcurrency(canonical) shouldBe true
-            profile.copy(concurrencyPolicy = "exclusive").matchesForCertification(canonical) shouldBe false
-            executor.isEligibleForSameJvmConcurrency(
-                canonical.copy(
-                    selections = listOf(SelectionOfOption("Modelisation", "2D")),
-                ),
-            ) shouldBe false
-            executor.isEligibleForSameJvmConcurrency(canonical.copy(contentOfSource = "$source\n")) shouldBe false
-            executor.isEligibleForSameJvmConcurrency(canonical.copy(maxTurnsPerPlayer = 20)) shouldBe false
-            executor.isEligibleForSameJvmConcurrency(
-                canonical.copy(
-                    mappingsOfPlayersToAgentsAtInitialization =
-                        listOf(
-                            MappingOfPlayerToAgent(1L, 2L),
-                            MappingOfPlayerToAgent(2L, 1L),
-                        ),
-                ),
-            ) shouldBe false
-            executor.isEligibleForSameJvmConcurrency(
-                canonical.copy(
-                    assignments =
-                        canonical.assignments.map { assignment ->
-                            if (assignment.registeredAgentName == "UCT") {
-                                assignment.copy(
-                                    configuration = assignment.configuration.copy(maxIterationsPerMove = 129),
-                                )
+                    override fun phaseStarted(phase: PhaseOfLudiiTrialExecution) {
+                        if (phase == PhaseOfLudiiTrialExecution.PLAYBACK) {
+                            if (firstPlaybackClaimed.compareAndSet(false, true)) {
+                                firstPlaybackIsWaiting.set(true)
+                                releaseFirstPlayback.await(10, TimeUnit.SECONDS)
+                                firstPlaybackIsWaiting.set(false)
                             } else {
-                                assignment
+                                if (firstPlaybackIsWaiting.get()) {
+                                    simultaneousPlaybackObserved.set(true)
+                                }
+                                releaseFirstPlayback.countDown()
                             }
-                        },
-                ),
-            ) shouldBe false
+                        }
+                    }
+                }
 
-            val service = ImplementationOfLudiiSimulationService(executor, experimentalParallelism = 2)
-            val modifiedSource =
-                canonical.copy(
-                    idOfSimulation = "${profile.id}-exclusive-fallback",
-                    idOfTrial = "${profile.id}-exclusive-fallback",
-                    contentOfSource = "$source\n",
+            profile.matches(unlistedRequest) shouldBe false
+            ExecutorOfLudiiTrial(
+                LoaderOfLudiiGame(),
+                allowSameJvmConcurrentTrials = true,
+            ).supportsSameJvmConcurrency() shouldBe true
+            ExecutorOfLudiiTrial(
+                LoaderOfLudiiGame(),
+                allowSameJvmConcurrentTrials = false,
+            ).supportsSameJvmConcurrency() shouldBe false
+
+            val executor =
+                ExecutorOfLudiiTrial(
+                    LoaderOfLudiiGame(),
+                    observer = observer,
+                    allowSameJvmConcurrentTrials = true,
                 )
-            val secondModifiedSource =
-                modifiedSource.copy(
-                    idOfSimulation = "${profile.id}-second-exclusive-fallback",
-                    idOfTrial = "${profile.id}-second-exclusive-fallback",
+            val service = ImplementationOfLudiiSimulationService(executor, resourceAdmittedParallelism = 2)
+            val first = service.executeLudiiTrial(unlistedRequest)
+            val second =
+                service.executeLudiiTrial(
+                    unlistedRequest.copy(
+                        idOfSimulation = "unlisted-uct-second",
+                        idOfTrial = "unlisted-uct-second",
+                        seedOfGame = 202L,
+                    ),
                 )
+
             try {
-                val firstFallback = service.executeLudiiTrial(modifiedSource)
-                service.executeLudiiTrial(secondModifiedSource).isCompletedExceptionally shouldBe true
-                firstFallback
-                    .get(60, TimeUnit.SECONDS)
+                first
+                    .get(90, TimeUnit.SECONDS)
                     .outcome
                     .let { it is OutcomeOfLudiiTrialExecution.Completed } shouldBe true
+                second
+                    .get(90, TimeUnit.SECONDS)
+                    .outcome
+                    .let { it is OutcomeOfLudiiTrialExecution.Completed } shouldBe true
+                simultaneousPlaybackObserved.get() shouldBe true
+                service.snapshot().activeSlotCount shouldBe 0
             } finally {
                 service.shutdown() shouldBe true
             }
         }
 
-        test("requires explicit workload admission before composing a two-slot service") {
+        test("requires an explicitly resource-enabled runtime before composing a multi-slot service") {
             shouldThrow<IllegalArgumentException> {
                 ImplementationOfLudiiSimulationService(
                     ExecutorOfLudiiTrial(LoaderOfLudiiGame()),
-                    experimentalParallelism = 2,
+                    resourceAdmittedParallelism = 2,
                 )
             }
         }

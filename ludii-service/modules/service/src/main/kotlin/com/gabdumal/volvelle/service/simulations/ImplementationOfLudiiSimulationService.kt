@@ -65,10 +65,10 @@ class ImplementationOfLudiiSimulationService private constructor(
     ) : this(
         executorOfTrial,
         runtimeAdmission.maximumCountOfTrialSlots,
-        executorOfTrial::isEligibleForSameJvmConcurrency,
+        { _ -> executorOfTrial.supportsSameJvmConcurrency() },
         createExecutionDispatcher(
             parallelism = runtimeAdmission.maximumCountOfTrialSlots,
-            allowExperimentalConcurrentWorkloads = executorOfTrial.allowExperimentalConcurrentWorkloads,
+            allowSameJvmConcurrentTrials = executorOfTrial.allowSameJvmConcurrentTrials,
         ),
         runtimeAdmission,
     )
@@ -76,36 +76,37 @@ class ImplementationOfLudiiSimulationService private constructor(
     /**
      * Test and controlled-experiment seam for explicitly configured same-JVM parallelism.
      *
-     * Only source-audited requests are shareable; all other requests require an exclusive lease.
+     * Any valid Trial request may share the JVM when the resource-admitted runtime capacity
+     * is greater than one. Exclusive leases remain reserved for inspection and compilation.
      */
     constructor(
         executorOfTrial: ExecutorOfLudiiTrial,
-        experimentalParallelism: Int,
+        resourceAdmittedParallelism: Int,
     ) : this(
         executorOfTrial,
-        experimentalParallelism,
-        executorOfTrial::isEligibleForSameJvmConcurrency,
+        resourceAdmittedParallelism,
+        { _ -> executorOfTrial.supportsSameJvmConcurrency() },
         createExecutionDispatcher(
-            parallelism = experimentalParallelism,
-            allowExperimentalConcurrentWorkloads = executorOfTrial.allowExperimentalConcurrentWorkloads,
+            parallelism = resourceAdmittedParallelism,
+            allowSameJvmConcurrentTrials = executorOfTrial.allowSameJvmConcurrentTrials,
         ),
-        AdmissionOfLudiiRuntime(experimentalParallelism),
+        AdmissionOfLudiiRuntime(resourceAdmittedParallelism),
     )
 
     /** Real-executor integration-test seam for asserting the runtime's exactly-once release trace. */
     internal constructor(
         executorOfTrial: ExecutorOfLudiiTrial,
-        experimentalParallelism: Int,
+        resourceAdmittedParallelism: Int,
         tracerForTesting: TracerOfLudiiRuntime,
     ) : this(
         executorOfTrial,
-        experimentalParallelism,
-        executorOfTrial::isEligibleForSameJvmConcurrency,
+        resourceAdmittedParallelism,
+        { _ -> executorOfTrial.supportsSameJvmConcurrency() },
         createExecutionDispatcher(
-            parallelism = experimentalParallelism,
-            allowExperimentalConcurrentWorkloads = executorOfTrial.allowExperimentalConcurrentWorkloads,
+            parallelism = resourceAdmittedParallelism,
+            allowSameJvmConcurrentTrials = executorOfTrial.allowSameJvmConcurrentTrials,
         ),
-        AdmissionOfLudiiRuntime(experimentalParallelism),
+        AdmissionOfLudiiRuntime(resourceAdmittedParallelism),
         tracerForTesting,
     )
 
@@ -482,13 +483,13 @@ class ImplementationOfLudiiSimulationService private constructor(
 
         fun createExecutionDispatcher(
             parallelism: Int,
-            allowExperimentalConcurrentWorkloads: Boolean,
+            allowSameJvmConcurrentTrials: Boolean,
         ): ExecutorCoroutineDispatcher {
             require(parallelism >= PRODUCTION_EXECUTION_PARALLELISM) {
                 "Ludii execution parallelism must be a positive integer."
             }
-            require(parallelism == PRODUCTION_EXECUTION_PARALLELISM || allowExperimentalConcurrentWorkloads) {
-                "Concurrent Trial execution requires the source-audited workload allowlist."
+            require(parallelism == PRODUCTION_EXECUTION_PARALLELISM || allowSameJvmConcurrentTrials) {
+                "Concurrent Trial execution requires a resource-admitted multi-slot runtime."
             }
             val nextThreadNumber = AtomicInteger(0)
             return Executors
