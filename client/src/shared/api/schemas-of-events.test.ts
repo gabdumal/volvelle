@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { SCHEMA_OF_MACHINE_RESOURCE_USAGE } from "@/features/machine/data-access/schemas-of-machine-resources";
+import { SCHEMA_OF_MACHINE_RESOURCE_USAGE } from "@/shared/api/schemas-of-events";
 
 const MEMORY_BYTE_COUNT_ABOVE_UNSIGNED_64_BIT_MAXIMUM = "18446744073709551616";
 const USAGE_OF_MACHINE_RESOURCES = {

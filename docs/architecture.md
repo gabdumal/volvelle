@@ -90,4 +90,4 @@ Restore validates the manifest and hashes, machine settings, SQLite `integrity_c
 
 Test domain rules, real SQLite transactions and read paths, the pinned Ludii adapter, execution lifecycle and restart recovery, important frontend workflows, and a small number of end-to-end paths. Prefer product behavior and data-integrity boundaries over private helper structure or duplicated validation.
 
-Performance campaigns and benchmarks belong in a separate tooling project. They are not production dependencies or runtime admission policy. Their results may inform a human-selected generic default; the engine must not read benchmark metadata at runtime.
+Performance campaigns and benchmarks belong in a separate tooling project. They are not production dependencies or runtime admission policy. Do not use their results to define, inform, revise, or calibrate a concurrency default or limit; the ceiling is based only on process-available CPU parallelism and the explicit user preference. The engine must not read benchmark metadata at runtime.

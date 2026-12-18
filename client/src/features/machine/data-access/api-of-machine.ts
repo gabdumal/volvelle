@@ -1,6 +1,9 @@
 import { z } from "zod";
 
-import type { ResponseOfMachineSettings } from "@/shared/api/types-of-machine-settings";
+import type {
+  PreferenceOfTrialSlots,
+  ResponseOfMachineSettings,
+} from "@/shared/api/types-of-machine-settings";
 
 import {
   type MachineSettings,
@@ -10,7 +13,6 @@ import {
 import { ErrorFromCommandApi, createValidatedCommandExecutor } from "@/shared/api/api-for-commands";
 import {
   type CommandErrorOfMachineSettings,
-  type PreferenceOfTrialSlots,
   type ResponseOfBackupCreation,
   commands,
 } from "@/shared/api/generated/machine/commands";
@@ -35,8 +37,8 @@ const apiOfMachine = {
       nameOfResource: "backup",
       schema: SCHEMA_OF_BACKUP_CREATION,
     }),
-  getSettings: async (): Promise<MachineSettings> => {
-    const response = await executeMachineCommand<ResponseOfMachineSettings>({
+  getSettings: async (): Promise<MachineSettings> =>
+    await executeMachineCommand<ResponseOfMachineSettings>({
       command: async () => ({
         data: await commands.getMachineSettings(),
         status: "ok",
@@ -45,10 +47,7 @@ const apiOfMachine = {
       commandName: "load machine settings",
       nameOfResource: "machine settings",
       schema: SCHEMA_OF_MACHINE_SETTINGS,
-    });
-
-    return SCHEMA_OF_MACHINE_SETTINGS.parse(response);
-  },
+    }),
   restoreBackup: async (pathOfBackupDirectory: string): Promise<void> => {
     await executeMachineCommand<null>({
       command: async () => await commands.restoreBackup(pathOfBackupDirectory),
@@ -58,19 +57,14 @@ const apiOfMachine = {
       schema: z.null(),
     });
   },
-  updateTrialSlotPreference: async (
-    preference: PreferenceOfTrialSlots,
-  ): Promise<MachineSettings> => {
-    const response = await executeMachineCommand<ResponseOfMachineSettings>({
+  updateTrialSlotPreference: async (preference: PreferenceOfTrialSlots): Promise<MachineSettings> =>
+    await executeMachineCommand<ResponseOfMachineSettings>({
       command: async () => await commands.updateTrialSlotPreference({ preference }),
       commandIdentifier: "update_trial_slot_preference",
       commandName: "save trial-slot preference",
       nameOfResource: "machine settings",
       schema: SCHEMA_OF_MACHINE_SETTINGS,
-    });
-
-    return SCHEMA_OF_MACHINE_SETTINGS.parse(response);
-  },
+    }),
 };
 
 export { apiOfMachine, ErrorFromMachineApi };

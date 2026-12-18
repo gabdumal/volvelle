@@ -2,10 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import type {
-  MachineSettings,
-  TrialSlotPreference,
-} from "@/features/machine/data-access/schemas-of-machine-settings";
+import type { MachineSettings } from "@/features/machine/data-access/schemas-of-machine-settings";
+import type { PreferenceOfTrialSlots } from "@/shared/api/types-of-machine-settings";
 
 import { SectionOfPerformance } from "./section-of-performance";
 
@@ -23,6 +21,7 @@ vi.mock("@/features/machine/data-access/api-of-machine", () => ({
 
 const COUNT_OF_AVAILABLE_PARALLELISM = 8;
 const COUNT_OF_EXPECTED_CONCURRENCY_LABELS = 2;
+const COUNT_OF_UNAVAILABLE_HARDWARE_MEASUREMENTS = 3;
 const COUNT_OF_PHYSICAL_CORES = 8;
 const COUNT_OF_CUSTOM_TRIAL_SLOTS = 4;
 const COUNT_OF_TRIAL_SLOTS = COUNT_OF_AVAILABLE_PARALLELISM;
@@ -96,7 +95,9 @@ describe("SectionOfPerformance", () => {
 
     expect(await screen.findByText("Available parallelism")).toBeInTheDocument();
     expect(screen.getByText("Unavailable")).toBeInTheDocument();
-    expect(screen.getAllByText("Unavailable")).toHaveLength(3);
+    expect(screen.getAllByText("Unavailable")).toHaveLength(
+      COUNT_OF_UNAVAILABLE_HARDWARE_MEASUREMENTS,
+    );
   });
 
   it("lets the user restore all CPU-available slots after choosing a lower ceiling", async () => {
@@ -137,7 +138,7 @@ describe("SectionOfPerformance", () => {
 
   it("saves a lower custom trial-slot preference without implying a live pool resize", async () => {
     apiMocks.getSettings.mockResolvedValue(SETTINGS_OF_MACHINE);
-    apiMocks.updateTrialSlotPreference.mockImplementation((preference: TrialSlotPreference) => ({
+    apiMocks.updateTrialSlotPreference.mockImplementation((preference: PreferenceOfTrialSlots) => ({
       ...SETTINGS_OF_MACHINE,
       preference,
       trialSlotCapacityAfterRestart:

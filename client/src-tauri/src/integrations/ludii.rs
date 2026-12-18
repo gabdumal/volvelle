@@ -106,7 +106,7 @@ struct InnerOfLudiiRuntime {
 impl RuntimeOfLudii {
     /// Creates one lazy, application-wide runtime supervisor. Inspection, compilation,
     /// agent discovery, and trial execution all share this object and child process.
-    pub fn start(
+    pub fn new(
         application_handle: &AppHandle,
         configuration_of_ludii_jvm: ConfigurationOfLudiiJvm,
     ) -> Self {
@@ -501,6 +501,7 @@ impl StateOfLudiiService {
 
         tracing::info!(
             runtime_instance_id = %runtime_instance_id,
+            library_directory = %directory_of_ludii_service_library.display(),
             maximum_heap_mebibytes = configuration_of_ludii_jvm.maximum_heap_mebibytes(),
             "Started the unified Ludii runtime JVM"
         );
@@ -676,28 +677,42 @@ fn resolve_ludii_service_library_directory(
         .resolve(library_resource_path, BaseDirectory::Resource)
         .map_err(|error| format!("Could not resolve bundled LudiiService resources: {error}"))?;
 
-    if contains_ludii_runtime_jar(&bundled_library_directory) {
-        return Ok(bundled_library_directory);
-    }
-
     #[cfg(debug_assertions)]
-    {
-        let development_library_directory =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(library_resource_path);
+    let development_library_directory =
+        Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(library_resource_path));
+    #[cfg(not(debug_assertions))]
+    let development_library_directory: Option<PathBuf> = None;
 
-        if contains_ludii_runtime_jar(&development_library_directory) {
-            return Ok(development_library_directory);
-        }
+    select_ludii_service_library_directory(
+        &bundled_library_directory,
+        development_library_directory.as_deref(),
+    )
+    .ok_or_else(|| {
+        format!(
+            concat!(
+                "The bundled LudiiService application distribution is missing or incomplete. ",
+                "Expected '{}' inside '{}'. Run client/prepare-ludii-service.sh before building."
+            ),
+            NAME_OF_LUDII_JAR,
+            bundled_library_directory.display()
+        )
+    })
+}
+
+fn select_ludii_service_library_directory(
+    bundled_library_directory: &Path,
+    development_library_directory: Option<&Path>,
+) -> Option<PathBuf> {
+    // Debug builds must use the distribution freshly staged from the current source tree.
+    // A resource copy from a previous bundle may still exist and contain an older worker.
+    if let Some(development_library_directory) = development_library_directory
+        && contains_ludii_runtime_jar(development_library_directory)
+    {
+        return Some(development_library_directory.to_path_buf());
     }
 
-    Err(format!(
-        concat!(
-            "The bundled LudiiService application distribution is missing or incomplete. ",
-            "Expected '{}' inside '{}'. Run client/prepare-ludii-service.sh before building."
-        ),
-        NAME_OF_LUDII_JAR,
-        bundled_library_directory.display()
-    ))
+    contains_ludii_runtime_jar(bundled_library_directory)
+        .then(|| bundled_library_directory.to_path_buf())
 }
 
 fn contains_ludii_runtime_jar(directory_of_ludii_service_library: &Path) -> bool {
@@ -920,8 +935,51 @@ fn stop_ludii_service_process(shared_process_of_ludii_service: &SharedProcessOfL
 #[cfg(test)]
 mod tests {
     use super::{
-        DiscoveryOfLudiiAgentsForGame, hex_bytes_around_json_error, parse_java_major_version,
+        DiscoveryOfLudiiAgentsForGame, hex_bytes_around_json_error,
+        parse_java_major_version, select_ludii_service_library_directory,
+        NAME_OF_LUDII_JAR,
     };
+
+    #[test]
+    fn prefers_the_current_development_worker_over_a_stale_bundled_worker() {
+        let temporary_directory = tempfile::tempdir().unwrap();
+        let bundled_library_directory = temporary_directory.path().join("bundled");
+        let development_library_directory = temporary_directory.path().join("development");
+        std::fs::create_dir_all(&bundled_library_directory).unwrap();
+        std::fs::create_dir_all(&development_library_directory).unwrap();
+        std::fs::File::create(bundled_library_directory.join(NAME_OF_LUDII_JAR)).unwrap();
+        std::fs::File::create(development_library_directory.join(NAME_OF_LUDII_JAR)).unwrap();
+
+        let selected_library_directory = select_ludii_service_library_directory(
+            &bundled_library_directory,
+            Some(&development_library_directory),
+        );
+
+        assert_eq!(
+            selected_library_directory.as_deref(),
+            Some(development_library_directory.as_path())
+        );
+    }
+
+    #[test]
+    fn falls_back_to_the_bundled_worker_when_no_development_worker_exists() {
+        let temporary_directory = tempfile::tempdir().unwrap();
+        let bundled_library_directory = temporary_directory.path().join("bundled");
+        let development_library_directory = temporary_directory.path().join("development");
+        std::fs::create_dir_all(&bundled_library_directory).unwrap();
+        std::fs::create_dir_all(&development_library_directory).unwrap();
+        std::fs::File::create(bundled_library_directory.join(NAME_OF_LUDII_JAR)).unwrap();
+
+        let selected_library_directory = select_ludii_service_library_directory(
+            &bundled_library_directory,
+            Some(&development_library_directory),
+        );
+
+        assert_eq!(
+            selected_library_directory.as_deref(),
+            Some(bundled_library_directory.as_path())
+        );
+    }
 
     #[test]
     fn reports_only_hex_bytes_around_an_invalid_response_position() {

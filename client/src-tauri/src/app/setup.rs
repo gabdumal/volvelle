@@ -325,7 +325,7 @@ pub fn run() {
             // One lazy runtime serves prototype inspection, compilation, agent discovery,
             // and trial execution. Merely launching the desktop application does not start Java.
             let ludii_runtime =
-                RuntimeOfLudii::start(application.handle(), configuration_of_ludii_jvm);
+                RuntimeOfLudii::new(application.handle(), configuration_of_ludii_jvm);
             application.manage(ludii_runtime.clone());
 
             // Prime sysinfo's CPU counters before the first published measurement.

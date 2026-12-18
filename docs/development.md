@@ -46,7 +46,7 @@ From `client/`:
 pnpm tauri dev
 ```
 
-Tauri's `beforeDevCommand` prepares the Kotlin `:ludii-worker` distribution, regenerates Rust-owned Specta TypeScript bindings, and starts the frontend development server before launching the desktop application.
+Tauri's `beforeDevCommand` prepares the Kotlin `:ludii-worker` distribution, regenerates Rust-owned Specta TypeScript bindings, and starts the frontend development server before launching the desktop application. Debug builds resolve the worker from the freshly staged `client/src-tauri/resources/ludii-service/runtime/lib` directory before considering bundled resources, so an older packaged worker cannot shadow the current development build.
 
 `pnpm dev` starts only the frontend. It does not start Tauri commands, Rust persistence, or the Ludii worker.
 

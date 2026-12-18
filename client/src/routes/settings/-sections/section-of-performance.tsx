@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
-import type { TrialSlotPreference } from "@/features/machine/data-access/schemas-of-machine-settings";
+import type { PreferenceOfTrialSlots } from "@/shared/api/types-of-machine-settings";
 
 import { apiOfMachine } from "@/features/machine/data-access/api-of-machine";
 import { keysOfMachine, queriesOfMachine } from "@/features/machine/data-access/queries-of-machine";
@@ -35,7 +35,7 @@ const MINIMUM_COUNT_OF_TRIAL_SLOTS = 1;
 const formatTrialSlotCount = (count: number): string =>
   `${count} ${count === MINIMUM_COUNT_OF_TRIAL_SLOTS ? "trial slot" : "trial slots"}`;
 
-type ModeOfTrialSlots = TrialSlotPreference["mode"];
+type ModeOfTrialSlots = PreferenceOfTrialSlots["mode"];
 
 const isModeOfTrialSlots = (value: unknown): value is ModeOfTrialSlots =>
   value === "all_available" || value === "limited";
@@ -106,7 +106,7 @@ const SectionOfPerformance = () => {
     numericLimitOfTrialSlots >= MINIMUM_COUNT_OF_TRIAL_SLOTS &&
     numericLimitOfTrialSlots <= maximumTrialSlotCapacity;
 
-  let preferenceOfTrialSlotsToSave: TrialSlotPreference | null = null;
+  let preferenceOfTrialSlotsToSave: PreferenceOfTrialSlots | null = null;
   if (modeOfTrialSlots === "all_available") {
     preferenceOfTrialSlotsToSave = { mode: "all_available" };
   } else if (isValidLimitOfTrialSlots) {

@@ -49,19 +49,13 @@ const SCHEMA_OF_BACKUP_CREATION = z.object({
 }) satisfies z.ZodType<ResponseOfBackupCreation>;
 
 const SCHEMA_OF_MACHINE_SETTINGS = z.object({
-  activeTrialSlotCapacity: z.number().int().nonnegative(),
+  activeTrialSlotCapacity: z.number().int().positive(),
   capabilities: SCHEMA_OF_MACHINE_CAPABILITIES,
   preference: SCHEMA_OF_TRIAL_SLOT_PREFERENCE,
-  trialSlotCapacityAfterRestart: z.number().int().nonnegative(),
+  trialSlotCapacityAfterRestart: z.number().int().positive(),
 }) satisfies z.ZodType<ResponseOfMachineSettings>;
 
-type TrialSlotPreference = PreferenceOfTrialSlots;
 type MachineSettings = z.infer<typeof SCHEMA_OF_MACHINE_SETTINGS>;
 
-export {
-  SCHEMA_OF_BACKUP_CREATION,
-  SCHEMA_OF_MACHINE_CAPABILITIES,
-  SCHEMA_OF_MACHINE_SETTINGS,
-  SCHEMA_OF_TRIAL_SLOT_PREFERENCE,
-};
-export type { MachineSettings, TrialSlotPreference };
+export { SCHEMA_OF_BACKUP_CREATION, SCHEMA_OF_MACHINE_SETTINGS };
+export type { MachineSettings };

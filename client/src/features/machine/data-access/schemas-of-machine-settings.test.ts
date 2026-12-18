@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  SCHEMA_OF_MACHINE_SETTINGS,
-  SCHEMA_OF_TRIAL_SLOT_PREFERENCE,
-} from "@/features/machine/data-access/schemas-of-machine-settings";
+import { SCHEMA_OF_MACHINE_SETTINGS } from "@/features/machine/data-access/schemas-of-machine-settings";
 
 const COUNT_OF_AVAILABLE_PARALLELISM = 16;
 const COUNT_OF_CUSTOM_TRIAL_SLOTS = 4;
@@ -123,20 +120,38 @@ describe("machine settings schemas", () => {
 
   it("accepts a custom trial-slot limit", () => {
     expect(
-      SCHEMA_OF_TRIAL_SLOT_PREFERENCE.safeParse({
-        limit: COUNT_OF_CUSTOM_TRIAL_SLOTS,
-        mode: "limited",
+      SCHEMA_OF_MACHINE_SETTINGS.safeParse({
+        ...MACHINE_SETTINGS,
+        preference: {
+          limit: COUNT_OF_CUSTOM_TRIAL_SLOTS,
+          mode: "limited",
+        },
       }).success,
     ).toBe(true);
   });
 
   it("rejects a zero custom trial-slot limit", () => {
-    expect(SCHEMA_OF_TRIAL_SLOT_PREFERENCE.safeParse({ limit: 0, mode: "limited" }).success).toBe(
-      false,
-    );
+    expect(
+      SCHEMA_OF_MACHINE_SETTINGS.safeParse({
+        ...MACHINE_SETTINGS,
+        preference: { limit: 0, mode: "limited" },
+      }).success,
+    ).toBe(false);
   });
 
-  it("rejects a negative trial-slot capacity", () => {
+  it("rejects non-positive trial-slot capacities", () => {
+    expect(
+      SCHEMA_OF_MACHINE_SETTINGS.safeParse({
+        ...MACHINE_SETTINGS,
+        activeTrialSlotCapacity: 0,
+      }).success,
+    ).toBe(false);
+    expect(
+      SCHEMA_OF_MACHINE_SETTINGS.safeParse({
+        ...MACHINE_SETTINGS,
+        trialSlotCapacityAfterRestart: 0,
+      }).success,
+    ).toBe(false);
     expect(
       SCHEMA_OF_MACHINE_SETTINGS.safeParse({
         ...MACHINE_SETTINGS,

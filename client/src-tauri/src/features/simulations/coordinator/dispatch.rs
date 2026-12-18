@@ -127,18 +127,7 @@ impl CoordinatorOfSimulations {
             }
 
             if executions.is_empty() {
-                if dispatch_enabled {
-                    match operations::has_pending_trial(&self.database, id).await {
-                        Ok(false) => break,
-                        Ok(true) => break,
-                        Err(error) => {
-                            failure_message = Some(message_of_operation(error));
-                            break;
-                        }
-                    }
-                } else {
-                    break;
-                }
+                break;
             }
 
             tokio::select! {

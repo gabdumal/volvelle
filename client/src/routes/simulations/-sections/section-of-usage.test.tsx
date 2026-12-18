@@ -23,6 +23,7 @@ const COUNT_OF_TRIAL_SLOT_CAPACITY = 16;
 const CPU_USAGE_PERCENT = 42;
 const COUNT_OF_EXPECTED_LISTENERS = 1;
 const COUNT_OF_EXPECTED_RETRY_LISTENERS = 2;
+const COUNT_OF_UNAVAILABLE_MACHINE_RESOURCE_MEASUREMENTS = 2;
 const LABEL_OF_PENDING_SYSTEM_RESOURCE_USAGE = "Collecting system resource usage…";
 const ONE_BYTE = 1n;
 const INVALID_CPU_USAGE_PERCENT = 101;
@@ -124,7 +125,9 @@ describe("SectionOfUsage", () => {
     });
 
     expect(await screen.findByText("System CPU")).toBeInTheDocument();
-    expect(screen.getAllByText("Unavailable")).toHaveLength(2);
+    expect(screen.getAllByText("Unavailable")).toHaveLength(
+      COUNT_OF_UNAVAILABLE_MACHINE_RESOURCE_MEASUREMENTS,
+    );
   });
 
   it("shows a retryable error when the resource event listener cannot be registered", async () => {

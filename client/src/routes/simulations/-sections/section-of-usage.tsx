@@ -6,10 +6,10 @@ import type { OverrideOfDevelopmentMachineResourceUsage } from "@/shared/develop
 import type { StateOfQuery } from "@/shared/query/state-of-query";
 
 import {
-  SCHEMA_OF_MACHINE_RESOURCE_USAGE,
-  type UsageOfMachineResources,
-} from "@/features/machine/data-access/schemas-of-machine-resources";
-import { EVENT_OF_MACHINE_RESOURCE_USAGE } from "@/shared/api/events";
+  EVENT_OF_MACHINE_RESOURCE_USAGE,
+  type EventOfMachineResourceUsage,
+} from "@/shared/api/events";
+import { SCHEMA_OF_MACHINE_RESOURCE_USAGE } from "@/shared/api/schemas-of-events";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { StateOfPendingContent } from "@/shared/components/feedback/states/state-of-pending-content";
@@ -54,7 +54,7 @@ const getOverrideOfMachineResourceUsage =
 
 const stateOfMachineResourceUsageForOverride = (
   override: OverrideOfDevelopmentMachineResourceUsage,
-): StateOfQuery<UsageOfMachineResources> => {
+): StateOfQuery<EventOfMachineResourceUsage> => {
   switch (override.state) {
     case "pending":
       return { kind: "loading" };
@@ -82,16 +82,16 @@ const stateOfMachineResourceUsageForOverride = (
 };
 
 const stateOfMachineResourceUsageAfterError = (
-  current: StateOfQuery<UsageOfMachineResources>,
+  current: StateOfQuery<EventOfMachineResourceUsage>,
   error: Error,
-): StateOfQuery<UsageOfMachineResources> =>
+): StateOfQuery<EventOfMachineResourceUsage> =>
   current.kind === "data"
     ? { data: current.data, kind: "data", refreshError: error }
     : { error, kind: "error" };
 
 export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOfUsage) => {
   const [stateOfMachineResourceUsage, setStateOfMachineResourceUsage] = useState<
-    StateOfQuery<UsageOfMachineResources>
+    StateOfQuery<EventOfMachineResourceUsage>
   >({ kind: "loading" });
   const [attemptOfResourceUsageSubscription, setAttemptOfResourceUsageSubscription] = useState(
     INITIAL_COUNT_OF_RESOURCE_USAGE_SUBSCRIPTION_ATTEMPTS,
