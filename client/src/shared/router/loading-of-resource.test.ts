@@ -1,13 +1,19 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, infiniteQueryOptions } from "@tanstack/react-query";
 import { isNotFound } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { DefinitionOfEntity } from "@/shared/lib/entity";
 
-import { loadEntityOfRoute, loadQueryOfRoute } from "@/shared/router/loading-of-resource";
+import {
+  loadEntityOfRoute,
+  loadQueryOfRoute,
+  startInfiniteQueryOfRoute,
+} from "@/shared/router/loading-of-resource";
 
 const INDEX_OF_EMPTY_COLLECTION = 0;
 const EXPECTED_QUERY_FUNCTION_CALL_COUNT_AFTER_INVALIDATION = 2;
+const OFFSET_OF_FIRST_PAGE = 0;
+const OFFSET_OF_SECOND_PAGE = 1;
 const queryClients: QueryClient[] = [];
 
 const createQueryClient = (): QueryClient => {
@@ -33,6 +39,30 @@ describe("resource route loading", () => {
       id: "resource-1",
     });
     expect(queryClient.getQueryData(optionsOfQuery.queryKey)).toEqual({ id: "resource-1" });
+    expect(queryFn).toHaveBeenCalledOnce();
+  });
+
+  it("stores infinite-query pages in the InfiniteData cache shape", async () => {
+    const queryClient = createQueryClient();
+    const firstPage = { items: ["first"], nextOffset: OFFSET_OF_SECOND_PAGE };
+    const queryFn = vi.fn(async () => await Promise.resolve(firstPage));
+    const queryKey = ["resources", "pages"] as const;
+    const optionsOfQuery = infiniteQueryOptions({
+      getNextPageParam: (lastPage) => lastPage.nextOffset,
+      initialPageParam: OFFSET_OF_FIRST_PAGE,
+      queryFn,
+      queryKey,
+    });
+
+    // A previous ordinary-query prefetch stored this raw page instead of InfiniteData.
+    queryClient.setQueryData(queryKey, firstPage);
+
+    await startInfiniteQueryOfRoute({ optionsOfQuery, queryClient });
+
+    expect(queryClient.getQueryData(optionsOfQuery.queryKey)).toEqual({
+      pageParams: [OFFSET_OF_FIRST_PAGE],
+      pages: [firstPage],
+    });
     expect(queryFn).toHaveBeenCalledOnce();
   });
 

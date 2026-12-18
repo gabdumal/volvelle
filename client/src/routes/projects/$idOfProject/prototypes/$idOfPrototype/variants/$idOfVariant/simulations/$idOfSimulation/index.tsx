@@ -33,6 +33,7 @@ import { SectionOfDetailsOfResource } from "@/shared/components/resources/sectio
 import { EMPTY } from "@/shared/lib/utils";
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
+import { startInfiniteQueryOfRoute } from "@/shared/router/loading-of-resource";
 
 interface PropsOfPageToViewSimulationDetails {
   ancestors: readonly AncestorOfResource[];
@@ -227,24 +228,21 @@ const Route = createFileRoute(
   loader: async ({ abortController, context, params, preload }) => {
     // Simulation metadata is required to render the page; summary and trial history are not.
     // Start those section queries without delaying the page shell.
-    await Promise.all([
-      startQueryWithDevelopmentState({
-        abortController,
-        idOfRoute:
-          "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation",
-        optionsOfQuery: queriesOfSimulation.summary(params.idOfSimulation),
-        preload,
-        queryClient: context.queryClient,
-      }),
-      startQueryWithDevelopmentState({
-        abortController,
-        idOfRoute:
-          "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation",
+    await startQueryWithDevelopmentState({
+      abortController,
+      idOfRoute:
+        "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation",
+      optionsOfQuery: queriesOfSimulation.summary(params.idOfSimulation),
+      preload,
+      queryClient: context.queryClient,
+    });
+
+    if (!abortController.signal.aborted) {
+      startInfiniteQueryOfRoute({
         optionsOfQuery: queriesOfSimulation.trials(params.idOfSimulation),
-        preload,
         queryClient: context.queryClient,
-      }),
-    ]);
+      }).catch(() => null);
+    }
     return null;
   },
   loaderDeps: () => ({}),

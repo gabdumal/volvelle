@@ -21,6 +21,7 @@ import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import { formatDurationValueInSeconds } from "@/shared/lib/time";
 import { EMPTY } from "@/shared/lib/utils";
+import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 
 const LABELS_OF_TRIAL_STATUS: Partial<Record<string, string>> = {
   cancelled: "Cancelled",
@@ -347,12 +348,27 @@ const SectionOfSimulationTrialHistory = ({
                 sortingOfInitialState={[{ desc: false, id: "number" }]}
               />
             )}
+
+            {hasMoreTrials ? (
+              <ContainerOfPills>
+                <Button
+                  disabled={isLoadingMore}
+                  onClick={handleLoadMore}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {isLoadingMore ? "Loading…" : "Load more trials"}
+                </Button>
+              </ContainerOfPills>
+            ) : null}
+
             {stateOfTrials.data.length === EMPTY || !hasMoreTrials ? null : (
               <p className="text-xs text-muted-foreground">
                 Search and status filters apply to loaded trials only. Load more trials to include
                 additional records.
               </p>
             )}
+
             {errorOfLoadingMore === null ? null : (
               <DataRefreshWarning
                 description="Additional Trial records could not be loaded. Your existing history is still available."
@@ -361,18 +377,6 @@ const SectionOfSimulationTrialHistory = ({
                 onRetry={onLoadMore}
               />
             )}
-            {hasMoreTrials ? (
-              <div className="flex justify-center">
-                <Button
-                  disabled={isLoadingMore}
-                  onClick={handleLoadMore}
-                  size="sm"
-                  variant="outline"
-                >
-                  {isLoadingMore ? "Loading…" : "Load more trials"}
-                </Button>
-              </div>
-            ) : null}
           </div>
         );
 

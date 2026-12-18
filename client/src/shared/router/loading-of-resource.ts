@@ -1,4 +1,10 @@
-import type { QueryClient, QueryKey, UseSuspenseQueryOptions } from "@tanstack/react-query";
+import type {
+  InfiniteData,
+  InfiniteQueryExecuteOptions,
+  QueryClient,
+  QueryKey,
+  UseSuspenseQueryOptions,
+} from "@tanstack/react-query";
 
 import { notFound } from "@tanstack/react-router";
 
@@ -9,10 +15,24 @@ import { type DefinitionOfEntity, classifyErrorOfEntityLoad } from "@/shared/lib
 type OptionsOfRouteQuery<TData, TQueryKey extends QueryKey> = Pick<
   UseSuspenseQueryOptions<TData, Error, TData, TQueryKey>,
   "queryFn" | "queryKey"
->;
+> & {
+  getNextPageParam?: never;
+  getPreviousPageParam?: never;
+  initialPageParam?: never;
+};
 
 interface PropsOfLoadQueryOfRoute<TData, TQueryKey extends QueryKey> {
   optionsOfQuery: OptionsOfRouteQuery<TData, TQueryKey>;
+  queryClient: QueryClient;
+}
+
+interface PropsOfStartInfiniteQueryOfRoute<
+  TQueryFnData,
+  TQueryKey extends QueryKey,
+  TPageParam,
+  TData,
+> {
+  optionsOfQuery: InfiniteQueryExecuteOptions<TQueryFnData, Error, TData, TQueryKey, TPageParam>;
   queryClient: QueryClient;
 }
 
@@ -36,6 +56,39 @@ const startQueryOfRoute = <TData, TQueryKey extends QueryKey>(
   // Keep failures in the query cache so the observing useQuery or useSuspenseQuery
   // can present the appropriate local or route-level feedback.
   loadQueryOfRoute(props).catch(() => null);
+};
+
+const isInfiniteData = (value: unknown): value is InfiniteData<unknown> => {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  return (
+    "pages" in value &&
+    Array.isArray(value.pages) &&
+    "pageParams" in value &&
+    Array.isArray(value.pageParams)
+  );
+};
+
+const startInfiniteQueryOfRoute = async <
+  TQueryFnData,
+  TQueryKey extends QueryKey,
+  TPageParam,
+  TData,
+>({
+  optionsOfQuery,
+  queryClient,
+}: PropsOfStartInfiniteQueryOfRoute<TQueryFnData, TQueryKey, TPageParam, TData>): Promise<void> => {
+  // Repair a cache entry created when a single-page query was loaded as an infinite query.
+  const cachedData: unknown = queryClient.getQueryData(optionsOfQuery.queryKey);
+  if (typeof cachedData !== "undefined" && !isInfiniteData(cachedData)) {
+    queryClient.removeQueries({ exact: true, queryKey: optionsOfQuery.queryKey });
+  }
+
+  // Infinite queries must be fetched through the infinite-query API so the cache
+  // stores { pages, pageParams }, rather than a single page response.
+  await queryClient.infiniteQuery({ ...optionsOfQuery, staleTime: Infinity });
 };
 
 const loadEntityOfRoute = async <TData, TQueryKey extends QueryKey>({
@@ -72,5 +125,5 @@ const loadEntityOfRoute = async <TData, TQueryKey extends QueryKey>({
   }
 };
 
-export { loadEntityOfRoute, loadQueryOfRoute, startQueryOfRoute };
+export { loadEntityOfRoute, loadQueryOfRoute, startInfiniteQueryOfRoute, startQueryOfRoute };
 export type { OptionsOfRouteQuery, IdOfRouteOfApplication };
