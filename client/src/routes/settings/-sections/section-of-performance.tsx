@@ -39,10 +39,8 @@ const MINIMUM_COUNT_OF_TRIAL_SLOTS = 1;
 
 const labelOfMemoryLimitSource = (source: SourceOfJvmMemoryLimit): string => {
   switch (source) {
-    case "cgroup_v1":
-      return "cgroup v1";
-    case "cgroup_v2":
-      return "cgroup v2";
+    case "cgroup":
+      return "Process cgroup memory";
     case "conservative_fallback":
       return "Conservative fallback";
     case "host_available_memory":
@@ -276,7 +274,7 @@ const SectionOfPerformance = () => {
         </ListOfDescriptionEntries>
 
         {settings.memoryAdmission.maximumTrialSlotCapacityByMemory ===
-          NO_MEMORY_SUPPORTED_TRIAL_SLOTS ? (
+        NO_MEMORY_SUPPORTED_TRIAL_SLOTS ? (
           <FieldError>
             The current memory budget may not admit the configured Ludii JVM. Reduce the configured
             heap with VOLVELLE_JVM_MAX_HEAP_MIB or free system memory, then restart Volvelle.

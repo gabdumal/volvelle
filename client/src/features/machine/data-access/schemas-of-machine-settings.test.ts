@@ -50,7 +50,7 @@ const MACHINE_SETTINGS = {
     nativeOverheadBytes: String(NATIVE_OVERHEAD_BYTES),
     perTrialSlotMemoryBudgetBytes: String(PER_TRIAL_SLOT_MEMORY_BUDGET_BYTES),
     sourceOfHeapConfiguration: "default",
-    sourceOfMemoryLimit: "cgroup_v2",
+    sourceOfMemoryLimit: "cgroup",
     systemApplicationReserveBytes: String(SYSTEM_APPLICATION_RESERVE_BYTES),
     usableMemoryBudgetBytes: String(USABLE_MEMORY_BUDGET_BYTES),
   },

@@ -49,7 +49,7 @@ const SETTINGS_OF_MACHINE: MachineSettings = {
     nativeOverheadBytes: "805306368",
     perTrialSlotMemoryBudgetBytes: "2415919104",
     sourceOfHeapConfiguration: "default",
-    sourceOfMemoryLimit: "cgroup_v2",
+    sourceOfMemoryLimit: "cgroup",
     systemApplicationReserveBytes: "1645000000",
     usableMemoryBudgetBytes: "12855000000",
   },
@@ -92,7 +92,7 @@ describe("SectionOfPerformance", () => {
       screen.getByText(`${COUNT_OF_ESTIMATED_MEMORY_SUPPORTED_SLOTS} trial slots`),
     ).toBeInTheDocument();
     expect(screen.getByText("Memory limit source")).toBeInTheDocument();
-    expect(screen.getByText("cgroup v2")).toBeInTheDocument();
+    expect(screen.getByText("Process cgroup memory")).toBeInTheDocument();
     expect(screen.getByText("Configured maximum JVM heap")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /All available CPU parallelism/u })).toBeChecked();
     expect(screen.getByText(/You may choose a lower limit/u)).toBeInTheDocument();
@@ -119,9 +119,7 @@ describe("SectionOfPerformance", () => {
     expect(screen.getByText("Estimated memory-supported Trial slots")).toBeInTheDocument();
     expect(screen.getByText("0 trial slots")).toBeInTheDocument();
     expect(
-      screen.getByText(
-        /The current memory budget may not admit the configured Ludii JVM/u,
-      ),
+      screen.getByText(/The current memory budget may not admit the configured Ludii JVM/u),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/VOLVELLE_JVM_MAX_HEAP_MIB or free system memory/u),

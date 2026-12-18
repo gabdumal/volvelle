@@ -7,7 +7,9 @@ The Kotlin code is a thin adapter around Ludii, not a second application backend
 - Rust owns persistence, Simulation scheduling, concurrency admission, cancellation policy, and worker-process supervision.
 - Kotlin owns Ludii-specific inspection, compilation, agent discovery/configuration, and execution of one Trial request.
 - The worker never opens a Volvelle database and does not decide how many Trials may be admitted.
-- Keep the JSON-RPC contract typed and small. Do not introduce a second transport, broker, custom event bus, or module split without a real deployment or dependency-isolation need.
+- Keep the JSON-RPC contract typed and small. Group request/response DTOs by feature rather than creating one file per trivial type. Keep wire adapters together in `JsonProtocolAdapters.kt`.
+- LSP4J's `Launcher.createIoLauncher` exposes a `Consumer<GsonBuilder>` customization point. Replacing Gson with kotlinx.serialization directly would require replacing the LSP4J message transport and taking ownership of Content-Length framing, request correlation, and concurrent response handling. Keep one Gson configuration at this boundary; do not add a second serializer until a transport replacement is justified by a concrete requirement.
+- The worker exposes one small `worker.getProtocolInfo` handshake. Rust checks the protocol major version once per process generation before making other requests. See `ludii-service/docs/worker-protocol.md` for the method names and wire contract.
 
 ## Asynchrony and cancellation
 

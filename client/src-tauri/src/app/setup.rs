@@ -326,49 +326,14 @@ pub fn run() {
                 trial_slot_preference = ?trial_slot_preference,
                 execution_slot_capacity,
                 maximum_capacity_by_cpu,
-                affinity_processor_count = ?capabilities_of_machine
-                    .resource_diagnostics
-                    .affinity_processor_count,
-                cgroup_status = capabilities_of_machine.resource_diagnostics.cgroup_status,
-                cgroup_version = ?capabilities_of_machine.resource_diagnostics.cgroup_version,
-                cgroup_cpu_quota_millicores = ?capabilities_of_machine
-                    .resource_diagnostics
-                    .cgroup_cpu_quota_millicores,
-                cgroup_memory_limit_bytes = ?capabilities_of_machine
-                    .resource_diagnostics
-                    .cgroup_memory_limit_bytes,
-                cgroup_memory_current_bytes = ?capabilities_of_machine
-                    .resource_diagnostics
-                    .cgroup_memory_current_bytes,
-                cgroup_memory_available_bytes = ?capabilities_of_machine
-                    .resource_diagnostics
-                    .cgroup_memory_available_bytes,
-                swap_total_bytes = ?capabilities_of_machine.resource_diagnostics.swap_total_bytes,
-                swap_free_bytes = ?capabilities_of_machine.resource_diagnostics.swap_free_bytes,
-                memory_pressure_avg10_basis_points = ?capabilities_of_machine
-                    .resource_diagnostics
-                    .memory_pressure_avg10_basis_points,
-                cgroup_memory_high_events = ?capabilities_of_machine
-                    .resource_diagnostics
-                    .cgroup_memory_high_events,
-                cgroup_memory_max_events = ?capabilities_of_machine
-                    .resource_diagnostics
-                    .cgroup_memory_max_events,
-                cgroup_memory_fail_count = ?capabilities_of_machine
-                    .resource_diagnostics
-                    .cgroup_memory_fail_count,
-                cgroup_oom_events = ?capabilities_of_machine.resource_diagnostics.cgroup_oom_events,
-                cgroup_oom_kill_events =
-                    ?capabilities_of_machine.resource_diagnostics.cgroup_oom_kill_events,
-                cgroup_under_oom = ?capabilities_of_machine.resource_diagnostics.cgroup_under_oom,
-                cgroup_cpu_throttled_periods = ?capabilities_of_machine
-                    .resource_diagnostics
-                    .cgroup_cpu_throttled_periods,
-                cgroup_cpu_throttled_usec = ?capabilities_of_machine
-                    .resource_diagnostics
-                    .cgroup_cpu_throttled_usec,
-                runtime_memory_admission = admission_of_ludii_runtime.can_admit_ludii_runtime(),
-                "Configured Trial concurrency from effective CPU parallelism and the optional lower user ceiling"
+                memory_limit_source = admission_of_ludii_runtime
+                    .plan()
+                    .source_of_memory_limit
+                    .as_str(),
+                memory_safe_capacity = admission_of_ludii_runtime
+                    .plan()
+                    .maximum_trial_slot_capacity_by_memory,
+                "Configured Trial concurrency from OS parallelism and the user's lower ceiling"
             );
             application.manage(capabilities_of_machine);
             application.manage(admission_of_ludii_runtime.clone());
@@ -384,10 +349,8 @@ pub fn run() {
 
             // One lazy runtime serves prototype inspection, compilation, agent discovery,
             // and trial execution. Merely launching the desktop application does not start Java.
-            let ludii_runtime = RuntimeOfLudii::start(
-                application.handle(),
-                admission_of_ludii_runtime.clone(),
-            );
+            let ludii_runtime =
+                RuntimeOfLudii::start(application.handle(), admission_of_ludii_runtime.clone());
             application.manage(ludii_runtime.clone());
 
             // Prime sysinfo's CPU counters before the first published measurement and

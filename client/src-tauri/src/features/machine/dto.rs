@@ -147,7 +147,7 @@ mod tests {
             available_memory_bytes: 16_000,
             operating_system: "Test OS".to_owned(),
             architecture: "test-architecture".to_owned(),
-            resource_diagnostics: Default::default(),
+            cgroup_memory: None,
         }
     }
 
@@ -159,7 +159,7 @@ mod tests {
             per_trial_slot_memory_budget_bytes: u64::MAX,
             source_of_trial_slot_memory_budget: SourceOfTrialSlotMemoryBudget::Default,
             source_of_heap_configuration: SourceOfJvmHeapConfiguration::Environment,
-            source_of_memory_limit: SourceOfJvmMemoryLimit::CgroupV2,
+            source_of_memory_limit: SourceOfJvmMemoryLimit::Cgroup,
             effective_memory_limit_bytes: Some(u64::MAX),
             available_memory_at_start_bytes: Some(u64::MAX - 1),
             system_application_reserve_bytes: Some(1_536),
@@ -184,10 +184,7 @@ mod tests {
             u64::MAX.to_string()
         );
         assert_eq!(response.memory_admission.native_overhead_bytes, "512");
-        assert_eq!(
-            response.memory_admission.source_of_memory_limit,
-            "cgroup_v2"
-        );
+        assert_eq!(response.memory_admission.source_of_memory_limit, "cgroup");
         assert_eq!(
             response.memory_admission.source_of_heap_configuration,
             "environment"
@@ -279,7 +276,7 @@ mod tests {
             memory_admission["estimatedJvmMemoryBytes"],
             u64::MAX.to_string()
         );
-        assert_eq!(memory_admission["sourceOfMemoryLimit"], "cgroup_v2");
+        assert_eq!(memory_admission["sourceOfMemoryLimit"], "cgroup");
         assert_eq!(memory_admission["maximumTrialSlotCapacityByMemory"], 8);
     }
 
@@ -294,7 +291,7 @@ mod tests {
             available_memory_bytes: u64::MAX - 1,
             operating_system: "Test OS".to_owned(),
             architecture: "test-architecture".to_owned(),
-            resource_diagnostics: Default::default(),
+            cgroup_memory: None,
         };
 
         let projected = CapabilitiesOfMachineForSettings::from(capabilities);

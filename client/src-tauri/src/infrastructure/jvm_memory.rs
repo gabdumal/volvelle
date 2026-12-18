@@ -9,17 +9,22 @@
 use std::{
     env,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
 };
 
-#[cfg(all(target_os = "linux", test))]
-use std::{fs, path::Path};
+use sysinfo::System;
 
 use crate::infrastructure::machine_resources::CapabilitiesOfMachine;
+
 #[cfg(target_os = "linux")]
-use crate::infrastructure::resource_probe::detect_diagnostics_of_machine_resources;
+use crate::infrastructure::machine_resources::{
+    memory_limits_of_current_process, system_with_current_process,
+};
+
+#[cfg(test)]
+use crate::infrastructure::machine_resources::MemoryLimitsOfProcess;
 
 #[cfg(test)]
 use std::sync::atomic::AtomicUsize;
@@ -60,8 +65,7 @@ impl SourceOfTrialSlotMemoryBudget {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceOfJvmMemoryLimit {
-    CgroupV2,
-    CgroupV1,
+    Cgroup,
     HostAvailableMemory,
     ConservativeFallback,
 }
@@ -69,8 +73,7 @@ pub enum SourceOfJvmMemoryLimit {
 impl SourceOfJvmMemoryLimit {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::CgroupV2 => "cgroup_v2",
-            Self::CgroupV1 => "cgroup_v1",
+            Self::Cgroup => "cgroup",
             Self::HostAvailableMemory => "host_available_memory",
             Self::ConservativeFallback => "conservative_fallback",
         }
@@ -147,6 +150,7 @@ pub struct AdmissionOfLudiiRuntime {
 struct InnerOfLudiiRuntimeAdmission {
     plan: PlanOfLudiiRuntimeMemory,
     is_runtime_reserved: AtomicBool,
+    system_of_current_process: Mutex<Option<System>>,
 }
 
 /// A cloneable reservation held for the lifetime of the one supervised JVM generation.
@@ -232,6 +236,12 @@ impl AdmissionOfLudiiRuntime {
             }
         };
 
+        #[cfg(target_os = "linux")]
+        let system_of_current_process = (source_of_memory_limit == SourceOfJvmMemoryLimit::Cgroup)
+            .then(system_with_current_process);
+        #[cfg(not(target_os = "linux"))]
+        let system_of_current_process: Option<System> = None;
+
         let plan = PlanOfLudiiRuntimeMemory {
             maximum_heap_bytes,
             native_overhead_bytes,
@@ -282,6 +292,7 @@ impl AdmissionOfLudiiRuntime {
             inner: Arc::new(InnerOfLudiiRuntimeAdmission {
                 plan,
                 is_runtime_reserved: AtomicBool::new(false),
+                system_of_current_process: Mutex::new(system_of_current_process.flatten()),
             }),
         }
     }
@@ -290,25 +301,23 @@ impl AdmissionOfLudiiRuntime {
         &self.inner.plan
     }
 
-    /// Reads current free memory from the same source used by the startup admission plan.
-    /// A cgroup sample is bounded by host headroom when available. A failed cgroup read
-    /// remains unknown instead of silently switching to host memory.
+    /// Reads current free memory from the source used by the startup admission plan.
+    /// A missing process-cgroup sample remains unknown; it never silently switches to host RAM.
     pub fn current_available_memory_bytes(
         &self,
         available_host_memory_bytes: Option<u64>,
     ) -> Option<u64> {
         match self.inner.plan.source_of_memory_limit {
             SourceOfJvmMemoryLimit::HostAvailableMemory => available_host_memory_bytes,
-            SourceOfJvmMemoryLimit::CgroupV1 | SourceOfJvmMemoryLimit::CgroupV2 => {
+            SourceOfJvmMemoryLimit::Cgroup => {
                 #[cfg(target_os = "linux")]
                 {
-                    detect_current_cgroup_memory_snapshot(self.inner.plan.source_of_memory_limit)
-                        .map(|snapshot| {
-                            minimum_of_host_and_cgroup_memory_headroom(
-                                snapshot.available_bytes,
-                                available_host_memory_bytes,
-                            )
-                        })
+                    let system = self.inner.system_of_current_process.lock().ok()?;
+                    let limits = memory_limits_of_current_process(system.as_ref()?)?;
+                    Some(minimum_of_host_and_cgroup_memory_headroom(
+                        limits.available_memory_bytes,
+                        available_host_memory_bytes,
+                    ))
                 }
                 #[cfg(not(target_os = "linux"))]
                 {
@@ -481,209 +490,32 @@ fn reserve_for_system_and_application(memory_limit_bytes: u64) -> u64 {
 fn detect_available_memory(
     capabilities: &CapabilitiesOfMachine,
 ) -> Option<(SourceOfJvmMemoryLimit, u64, u64)> {
-    let diagnostics = &capabilities.resource_diagnostics;
-    if let Some(cgroup_limit_bytes) = diagnostics.cgroup_memory_limit_bytes {
-        // A finite cgroup limit with an unavailable usage sample is not permission to
-        // fall back to host RAM: doing so could admit more trials than the container allows.
-        let cgroup_available_bytes = diagnostics.cgroup_memory_available_bytes?;
+    if let Some(cgroup_memory) = capabilities.cgroup_memory {
         let effective_limit_bytes = if capabilities.total_memory_bytes > 0 {
-            cgroup_limit_bytes.min(capabilities.total_memory_bytes)
+            cgroup_memory
+                .total_memory_bytes
+                .min(capabilities.total_memory_bytes)
         } else {
-            cgroup_limit_bytes
+            cgroup_memory.total_memory_bytes
         };
-        let available_bytes = cgroup_available_bytes.min(capabilities.available_memory_bytes);
-        let source = match diagnostics.cgroup_version {
-            Some(1) => SourceOfJvmMemoryLimit::CgroupV1,
-            Some(2) => SourceOfJvmMemoryLimit::CgroupV2,
-            _ => return None,
-        };
-        return Some((source, effective_limit_bytes, available_bytes));
-    }
-
-    if diagnostics.cgroup_status == "unreadable" {
-        return None;
+        return Some((
+            SourceOfJvmMemoryLimit::Cgroup,
+            effective_limit_bytes,
+            capabilities.available_memory_bytes,
+        ));
     }
 
     if capabilities.total_memory_bytes > 0
         && capabilities.available_memory_bytes <= capabilities.total_memory_bytes
     {
-        return Some((
+        Some((
             SourceOfJvmMemoryLimit::HostAvailableMemory,
             capabilities.total_memory_bytes,
             capabilities.available_memory_bytes,
-        ));
+        ))
+    } else {
+        None
     }
-
-    None
-}
-
-#[cfg(target_os = "linux")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct SnapshotOfCgroupMemory {
-    source: SourceOfJvmMemoryLimit,
-    limit_bytes: u64,
-    available_bytes: u64,
-}
-
-#[cfg(all(target_os = "linux", test))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct ErrorOfCgroupMemorySnapshot;
-
-#[cfg(all(target_os = "linux", test))]
-fn read_current_cgroup_memory_snapshot_for_hierarchy(
-    cgroup_mount: &Path,
-    group_path: &str,
-    name_of_memory_limit_file: &str,
-    name_of_current_usage_file: &str,
-    source: SourceOfJvmMemoryLimit,
-) -> Option<SnapshotOfCgroupMemory> {
-    let mut directory = cgroup_mount.join(group_path.trim_start_matches('/'));
-    let mut most_restrictive_snapshot: Option<SnapshotOfCgroupMemory> = None;
-
-    loop {
-        match read_cgroup_memory_snapshot(
-            &directory,
-            name_of_memory_limit_file,
-            name_of_current_usage_file,
-            source,
-        ) {
-            Ok(Some(snapshot)) => {
-                most_restrictive_snapshot = Some(match most_restrictive_snapshot {
-                    Some(previous) => SnapshotOfCgroupMemory {
-                        source,
-                        limit_bytes: previous.limit_bytes.min(snapshot.limit_bytes),
-                        available_bytes: previous.available_bytes.min(snapshot.available_bytes),
-                    },
-                    None => snapshot,
-                });
-            }
-            Ok(None) => {}
-            // A finite limit without a trustworthy usage sample makes the hierarchy
-            // unknown. Do not silently fall back to a less restrictive ancestor.
-            Err(ErrorOfCgroupMemorySnapshot) => return None,
-        }
-
-        if directory == cgroup_mount || !directory.pop() {
-            break;
-        }
-    }
-
-    most_restrictive_snapshot
-}
-
-#[cfg(all(target_os = "linux", test))]
-fn read_cgroup_memory_snapshot_for_hierarchy(
-    cgroup_mount: &Path,
-    group_path: &str,
-    name_of_memory_limit_file: &str,
-    name_of_current_usage_file: &str,
-    source: SourceOfJvmMemoryLimit,
-) -> Option<SnapshotOfCgroupMemory> {
-    read_current_cgroup_memory_snapshot_for_hierarchy(
-        cgroup_mount,
-        group_path,
-        name_of_memory_limit_file,
-        name_of_current_usage_file,
-        source,
-    )
-}
-
-#[cfg(target_os = "linux")]
-fn detect_current_cgroup_memory_snapshot(
-    source: SourceOfJvmMemoryLimit,
-) -> Option<SnapshotOfCgroupMemory> {
-    // Reuse the canonical probe so startup admission and live adaptive admission apply
-    // identical v1/v2 parsing, ancestor limits, and fail-closed behavior.
-    let diagnostics = detect_diagnostics_of_machine_resources();
-    let expected_version = match source {
-        SourceOfJvmMemoryLimit::CgroupV1 => 1,
-        SourceOfJvmMemoryLimit::CgroupV2 => 2,
-        SourceOfJvmMemoryLimit::HostAvailableMemory
-        | SourceOfJvmMemoryLimit::ConservativeFallback => return None,
-    };
-    if diagnostics.cgroup_version != Some(expected_version)
-        || diagnostics.cgroup_status != "readable"
-    {
-        return None;
-    }
-
-    Some(SnapshotOfCgroupMemory {
-        source,
-        limit_bytes: diagnostics.cgroup_memory_limit_bytes?,
-        available_bytes: diagnostics.cgroup_memory_available_bytes?,
-    })
-}
-
-#[cfg(all(target_os = "linux", test))]
-fn read_cgroup_memory_snapshot(
-    directory: &Path,
-    name_of_memory_limit_file: &str,
-    name_of_current_usage_file: &str,
-    source: SourceOfJvmMemoryLimit,
-) -> Result<Option<SnapshotOfCgroupMemory>, ErrorOfCgroupMemorySnapshot> {
-    let limit_path = directory.join(name_of_memory_limit_file);
-    let limit_contents = match fs::read_to_string(limit_path) {
-        Ok(contents) => contents,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(_) => return Err(ErrorOfCgroupMemorySnapshot),
-    };
-    let limit_value = limit_contents.trim();
-    if limit_value == "max" {
-        return Ok(None);
-    }
-
-    // Parse separately so malformed data fails closed while the cgroup v1 unlimited
-    // sentinel remains distinguishable from a finite limit.
-    let numeric_limit = limit_value
-        .parse::<u64>()
-        .map_err(|_| ErrorOfCgroupMemorySnapshot)?;
-    if numeric_limit >= (1_u64 << 60) {
-        return Ok(None);
-    }
-    let limit_bytes = parse_finite_cgroup_limit(limit_value).ok_or(ErrorOfCgroupMemorySnapshot)?;
-    let usage_contents = fs::read_to_string(directory.join(name_of_current_usage_file))
-        .map_err(|_| ErrorOfCgroupMemorySnapshot)?;
-    let current_usage_bytes = usage_contents
-        .trim()
-        .parse::<u64>()
-        .map_err(|_| ErrorOfCgroupMemorySnapshot)?;
-
-    Ok(Some(SnapshotOfCgroupMemory {
-        source,
-        limit_bytes,
-        available_bytes: limit_bytes.saturating_sub(current_usage_bytes),
-    }))
-}
-
-#[cfg(test)]
-fn parse_finite_cgroup_limit(contents: &str) -> Option<u64> {
-    let value = contents.trim();
-    if value.is_empty() || value == "max" {
-        return None;
-    }
-    let limit_bytes = value.parse::<u64>().ok()?;
-    // cgroup v1 represents an unlimited limit with a very large sentinel value.
-    (limit_bytes < (1_u64 << 60)).then_some(limit_bytes)
-}
-
-#[cfg(all(target_os = "linux", test))]
-fn path_of_cgroup_v2(contents: &str) -> Option<&str> {
-    contents.lines().find_map(|line| {
-        let (hierarchy, group_path) = line.split_once("::")?;
-        (hierarchy == "0").then_some(group_path)
-    })
-}
-
-#[cfg(all(target_os = "linux", test))]
-fn path_of_cgroup_v1_memory(contents: &str) -> Option<&str> {
-    contents.lines().find_map(|line| {
-        let (hierarchy, rest) = line.split_once(':')?;
-        let (controllers, group_path) = rest.split_once(':')?;
-        let has_memory_controller = controllers
-            .split(',')
-            .any(|controller| controller == "memory");
-        (!hierarchy.is_empty() && has_memory_controller).then_some(group_path)
-    })
 }
 
 #[cfg(test)]
@@ -769,20 +601,16 @@ mod tests {
             available_memory_bytes: 2 * BYTES_PER_GIBIBYTE,
             operating_system: "Test OS".to_owned(),
             architecture: "test-architecture".to_owned(),
-            resource_diagnostics:
-                crate::infrastructure::resource_probe::DiagnosticsOfMachineResources {
-                    cgroup_version: Some(2),
-                    cgroup_status: "readable",
-                    cgroup_memory_limit_bytes: Some(8 * BYTES_PER_GIBIBYTE),
-                    cgroup_memory_available_bytes: Some(3 * BYTES_PER_GIBIBYTE),
-                    ..Default::default()
-                },
+            cgroup_memory: Some(MemoryLimitsOfProcess {
+                total_memory_bytes: 8 * BYTES_PER_GIBIBYTE,
+                available_memory_bytes: 3 * BYTES_PER_GIBIBYTE,
+            }),
         };
 
         assert_eq!(
             detect_available_memory(&capabilities),
             Some((
-                SourceOfJvmMemoryLimit::CgroupV2,
+                SourceOfJvmMemoryLimit::Cgroup,
                 8 * BYTES_PER_GIBIBYTE,
                 2 * BYTES_PER_GIBIBYTE,
             ))
@@ -796,27 +624,18 @@ mod tests {
     }
 
     #[test]
-    fn finite_cgroup_limit_without_usage_sample_is_not_replaced_by_host_memory() {
-        let capabilities = CapabilitiesOfMachine {
-            cpu_model: "Test CPU".to_owned(),
-            physical_core_count: Some(4),
-            logical_processor_count: 8,
-            available_parallelism: 8,
-            total_memory_bytes: 16 * BYTES_PER_GIBIBYTE,
-            available_memory_bytes: 12 * BYTES_PER_GIBIBYTE,
-            operating_system: "Test OS".to_owned(),
-            architecture: "test-architecture".to_owned(),
-            resource_diagnostics:
-                crate::infrastructure::resource_probe::DiagnosticsOfMachineResources {
-                    cgroup_version: Some(2),
-                    cgroup_status: "readable",
-                    cgroup_memory_limit_bytes: Some(4 * BYTES_PER_GIBIBYTE),
-                    cgroup_memory_available_bytes: None,
-                    ..Default::default()
-                },
+    fn missing_live_cgroup_sample_does_not_fall_back_to_host_memory() {
+        let mut plan = plan_for_capacity(2_304 * BYTES_PER_MEBIBYTE, 1);
+        plan.source_of_memory_limit = SourceOfJvmMemoryLimit::Cgroup;
+        let admission = AdmissionOfLudiiRuntime {
+            inner: Arc::new(InnerOfLudiiRuntimeAdmission {
+                plan,
+                is_runtime_reserved: AtomicBool::new(false),
+                system_of_current_process: Mutex::new(None),
+            }),
         };
 
-        assert_eq!(detect_available_memory(&capabilities), None);
+        assert_eq!(admission.current_available_memory_bytes(Some(123)), None);
     }
 
     #[test]
@@ -827,6 +646,7 @@ mod tests {
             inner: Arc::new(InnerOfLudiiRuntimeAdmission {
                 plan: host_plan,
                 is_runtime_reserved: AtomicBool::new(false),
+                system_of_current_process: Mutex::new(None),
             }),
         };
         assert_eq!(
@@ -840,6 +660,7 @@ mod tests {
             inner: Arc::new(InnerOfLudiiRuntimeAdmission {
                 plan: fallback_plan,
                 is_runtime_reserved: AtomicBool::new(false),
+                system_of_current_process: Mutex::new(None),
             }),
         };
         assert_eq!(
@@ -860,63 +681,6 @@ mod tests {
             300
         );
         assert_eq!(minimum_of_host_and_cgroup_memory_headroom(300, None), 300);
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn runtime_cgroup_sampling_uses_the_most_restrictive_ancestor_headroom() {
-        let directory = tempfile::tempdir().expect("a temporary cgroup hierarchy should exist");
-        let child = directory.path().join("child");
-        std::fs::create_dir_all(&child).expect("the child cgroup directory should be created");
-        std::fs::write(child.join("memory.max"), "1024")
-            .expect("the child memory limit should be written");
-        std::fs::write(child.join("memory.current"), "256")
-            .expect("the child memory usage should be written");
-        std::fs::write(directory.path().join("memory.max"), "2048")
-            .expect("the parent memory limit should be written");
-        std::fs::write(directory.path().join("memory.current"), "1800")
-            .expect("the parent memory usage should be written");
-
-        assert_eq!(
-            read_current_cgroup_memory_snapshot_for_hierarchy(
-                directory.path(),
-                "child",
-                "memory.max",
-                "memory.current",
-                SourceOfJvmMemoryLimit::CgroupV2,
-            ),
-            Some(SnapshotOfCgroupMemory {
-                source: SourceOfJvmMemoryLimit::CgroupV2,
-                limit_bytes: 1_024,
-                available_bytes: 248,
-            }),
-        );
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn runtime_cgroup_sampling_returns_unknown_when_a_finite_limit_usage_read_fails() {
-        let directory = tempfile::tempdir().expect("a temporary cgroup hierarchy should exist");
-        let child = directory.path().join("child");
-        std::fs::create_dir_all(&child).expect("the child cgroup directory should be created");
-        std::fs::write(child.join("memory.max"), "1024")
-            .expect("the child memory limit should be written");
-        std::fs::write(directory.path().join("memory.max"), "2048")
-            .expect("the parent memory limit should be written");
-        std::fs::write(directory.path().join("memory.current"), "256")
-            .expect("the parent memory usage should be written");
-
-        assert_eq!(
-            read_current_cgroup_memory_snapshot_for_hierarchy(
-                directory.path(),
-                "child",
-                "memory.max",
-                "memory.current",
-                SourceOfJvmMemoryLimit::CgroupV2,
-            ),
-            None,
-            "a missing usage sample must not be replaced with a less restrictive parent reading",
-        );
     }
 
     #[test]
@@ -1050,66 +814,6 @@ mod tests {
     }
 
     #[test]
-    fn cgroup_limit_parsing_rejects_unlimited_and_malformed_values() {
-        assert_eq!(
-            parse_finite_cgroup_limit("1073741824\n"),
-            Some(BYTES_PER_GIBIBYTE)
-        );
-        assert_eq!(parse_finite_cgroup_limit("max"), None);
-        assert_eq!(parse_finite_cgroup_limit("0"), Some(0));
-        assert_eq!(parse_finite_cgroup_limit("9223372036854771712"), None);
-        assert_eq!(parse_finite_cgroup_limit("unavailable"), None);
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn cgroup_memory_admission_uses_the_most_restrictive_ancestor_limit() {
-        use std::fs;
-
-        let cgroup_mount = std::env::temp_dir().join(format!(
-            "volvelle-cgroup-hierarchy-test-{}",
-            std::process::id()
-        ));
-        let group = cgroup_mount.join("slice/user");
-        fs::create_dir_all(&group).expect("cgroup fixture should be created");
-        fs::write(cgroup_mount.join("memory.max"), "max").unwrap();
-        fs::write(cgroup_mount.join("memory.current"), "0").unwrap();
-        fs::write(cgroup_mount.join("slice/memory.max"), "8589934592").unwrap();
-        fs::write(cgroup_mount.join("slice/memory.current"), "6442450944").unwrap();
-        fs::write(group.join("memory.max"), "4294967296").unwrap();
-        fs::write(group.join("memory.current"), "1073741824").unwrap();
-
-        let snapshot = read_cgroup_memory_snapshot_for_hierarchy(
-            &cgroup_mount,
-            "/slice/user",
-            "memory.max",
-            "memory.current",
-            SourceOfJvmMemoryLimit::CgroupV2,
-        )
-        .expect("a finite ancestor cgroup limit should be found");
-
-        assert_eq!(snapshot.limit_bytes, 4 * BYTES_PER_GIBIBYTE);
-        assert_eq!(snapshot.available_bytes, 2 * BYTES_PER_GIBIBYTE);
-
-        fs::remove_dir_all(cgroup_mount).expect("cgroup fixture should be removed");
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn cgroup_paths_resolve_v2_and_memory_controller_v1_entries() {
-        let v2 = "0::/user.slice/user-1000.slice/session-2.scope\n";
-        let v1 = "2:cpu,cpuacct:/\n5:memory:/docker/abc123\n";
-
-        assert_eq!(
-            path_of_cgroup_v2(v2),
-            Some("/user.slice/user-1000.slice/session-2.scope")
-        );
-        assert_eq!(path_of_cgroup_v1_memory(v1), Some("/docker/abc123"));
-        assert_eq!(path_of_cgroup_v2(v1), None);
-        assert_eq!(path_of_cgroup_v1_memory(v2), None);
-    }
-
-    #[test]
     fn an_unknown_memory_limit_uses_the_engine_fallback_capacity() {
         let maximum_heap_bytes = DEFAULT_JVM_MAX_HEAP_MEBIBYTES * BYTES_PER_MEBIBYTE;
         let native_overhead_bytes = native_overhead_for_heap(maximum_heap_bytes);
@@ -1134,6 +838,7 @@ mod tests {
             inner: Arc::new(InnerOfLudiiRuntimeAdmission {
                 plan: fallback.clone(),
                 is_runtime_reserved: AtomicBool::new(false),
+                system_of_current_process: Mutex::new(None),
             }),
         };
 
@@ -1151,6 +856,7 @@ mod tests {
             inner: Arc::new(InnerOfLudiiRuntimeAdmission {
                 plan: plan_for_capacity(2_304 * BYTES_PER_MEBIBYTE, 1),
                 is_runtime_reserved: AtomicBool::new(false),
+                system_of_current_process: Mutex::new(None),
             }),
         };
 
@@ -1170,6 +876,7 @@ mod tests {
             inner: Arc::new(InnerOfLudiiRuntimeAdmission {
                 plan: plan_for_capacity(2_304 * BYTES_PER_MEBIBYTE, 1),
                 is_runtime_reserved: AtomicBool::new(false),
+                system_of_current_process: Mutex::new(None),
             }),
         });
         let barrier = Arc::new(Barrier::new(8));
@@ -1205,6 +912,7 @@ mod tests {
             inner: Arc::new(InnerOfLudiiRuntimeAdmission {
                 plan: plan_for_capacity(0, 0),
                 is_runtime_reserved: AtomicBool::new(false),
+                system_of_current_process: Mutex::new(None),
             }),
         };
 

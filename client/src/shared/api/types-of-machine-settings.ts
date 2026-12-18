@@ -4,8 +4,7 @@ import type {
 } from "@/shared/api/generated/machine/commands";
 
 type SourceOfJvmMemoryLimit =
-  | "cgroup_v1"
-  | "cgroup_v2"
+  | "cgroup"
   | "host_available_memory"
   | "conservative_fallback";
 type SourceOfJvmHeapConfiguration = "environment" | "default";

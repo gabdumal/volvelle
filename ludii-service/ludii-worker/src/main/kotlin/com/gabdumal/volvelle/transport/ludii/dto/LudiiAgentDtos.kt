@@ -9,6 +9,11 @@ data class RequestToInspectLudiiAgents(
     val selections: List<SelectionOfOption>,
 )
 
+@RequiredJsonFields("registeredNames")
+data class RequestToInspectLudiiAgentConfigurations(
+    val registeredNames: List<String>,
+)
+
 @RequiredJsonFields("registeredName", "seedability", "seedabilityDetails")
 data class LudiiRegisteredAgent(
     val registeredName: String,
@@ -48,9 +53,4 @@ data class LudiiAgentsForGame(
     val gameRandomnessSeedabilityDetails: String,
     val registeredAgentNames: List<String>,
     val notes: List<String>,
-)
-
-@RequiredJsonFields("registeredNames")
-data class RequestToInspectLudiiAgentConfigurations(
-    val registeredNames: List<String>,
 )

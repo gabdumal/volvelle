@@ -42,8 +42,7 @@ const SCHEMA_OF_MACHINE_CAPABILITIES = z
   );
 
 const SCHEMA_OF_SOURCE_OF_JVM_MEMORY_LIMIT = z.enum([
-  "cgroup_v1",
-  "cgroup_v2",
+  "cgroup",
   "host_available_memory",
   "conservative_fallback",
 ]) satisfies z.ZodType<SourceOfJvmMemoryLimit>;

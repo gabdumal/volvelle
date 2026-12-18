@@ -1,18 +1,16 @@
 //! Read-only hardware capabilities and live system resource measurements.
 //!
-//! CPU utilization and parallelism measurements are informational, not trial-slot ceilings.
-//! Rust uses the effective host/cgroup memory limit and available headroom for memory-safety
-//! admission; the operating system remains responsible for CPU scheduling and hard memory
-//! containment.
+//! CPU utilization is informational, not a trial-slot ceiling. Rust uses the process cgroup
+//! memory limits exposed by `sysinfo` (when present) together with host memory availability
+//! for memory-safety admission.
 
 use std::sync::Mutex;
 
 use serde::{Serialize, Serializer};
 use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
 
-use super::resource_probe::{
-    DiagnosticsOfMachineResources, detect_diagnostics_of_machine_resources,
-};
+#[cfg(target_os = "linux")]
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate};
 
 pub const EVENT_OF_MACHINE_RESOURCE_USAGE: &str = "machine-resource-usage";
 pub const INTERVAL_OF_MACHINE_RESOURCE_SAMPLING_IN_SECONDS: u64 = 2;
@@ -25,6 +23,12 @@ pub fn available_parallelism_of_process() -> usize {
 }
 
 /// Hardware facts used for diagnostics and the runtime memory-safety admission plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MemoryLimitsOfProcess {
+    pub total_memory_bytes: u64,
+    pub available_memory_bytes: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CapabilitiesOfMachine {
     pub cpu_model: String,
@@ -35,55 +39,80 @@ pub struct CapabilitiesOfMachine {
     pub available_memory_bytes: u64,
     pub operating_system: String,
     pub architecture: String,
-    pub resource_diagnostics: DiagnosticsOfMachineResources,
+    pub cgroup_memory: Option<MemoryLimitsOfProcess>,
 }
 
 fn effective_available_memory_bytes(
-    total_memory_bytes: u64,
-    host_available_memory_bytes: u64,
-    diagnostics: &DiagnosticsOfMachineResources,
+    host_available_memory_bytes: Option<u64>,
+    cgroup_memory: Option<MemoryLimitsOfProcess>,
 ) -> u64 {
-    match (
-        diagnostics.cgroup_status,
-        diagnostics.cgroup_memory_limit_bytes,
-        diagnostics.cgroup_memory_available_bytes,
-    ) {
-        ("unreadable", _, _) => 0,
-        (_, Some(_), Some(cgroup_available)) if total_memory_bytes == 0 => cgroup_available,
-        (_, Some(_), Some(cgroup_available)) => host_available_memory_bytes.min(cgroup_available),
-        (_, Some(_), None) => 0,
-        _ => host_available_memory_bytes,
+    match (host_available_memory_bytes, cgroup_memory) {
+        (Some(host_available), Some(cgroup)) => host_available.min(cgroup.available_memory_bytes),
+        (Some(host_available), None) => host_available,
+        (None, Some(cgroup)) => cgroup.available_memory_bytes,
+        (None, None) => 0,
     }
+}
+
+/// Refreshes only the current process entry, avoiding a full process-table scan.
+#[cfg(target_os = "linux")]
+pub(crate) fn refresh_current_process(system: &mut System) -> bool {
+    let process_id = Pid::from_u32(std::process::id());
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[process_id]),
+        false,
+        ProcessRefreshKind::nothing(),
+    ) > 0
+}
+
+/// Creates a lightweight sysinfo handle containing only the current process.
+#[cfg(target_os = "linux")]
+pub(crate) fn system_with_current_process() -> Option<System> {
+    let mut system = System::new().ok()?;
+    refresh_current_process(&mut system).then_some(system)
+}
+
+/// Returns the current process's cgroup memory limit and remaining headroom, when available.
+#[cfg(target_os = "linux")]
+pub(crate) fn memory_limits_of_current_process(system: &System) -> Option<MemoryLimitsOfProcess> {
+    let process_id = Pid::from_u32(std::process::id());
+    let limits = system.process(process_id)?.cgroup_limits()?;
+    (limits.total_memory > 0).then_some(MemoryLimitsOfProcess {
+        total_memory_bytes: limits.total_memory,
+        available_memory_bytes: limits.free_memory.min(limits.total_memory),
+    })
 }
 
 impl CapabilitiesOfMachine {
     pub fn detect() -> Self {
-        let system = System::new_with_specifics(
+        let mut system = System::new_with_specifics(
             RefreshKind::nothing()
-                .with_cpu(CpuRefreshKind::everything())
-                .with_memory(MemoryRefreshKind::everything()),
+                .with_cpu(CpuRefreshKind::nothing().with_usage())
+                .with_memory(MemoryRefreshKind::nothing().with_ram()),
         )
         .ok();
+        #[cfg(target_os = "linux")]
+        if let Some(system) = system.as_mut() {
+            refresh_current_process(system);
+        }
         let process_parallelism = available_parallelism_of_process();
         let logical_processor_count = system
             .as_ref()
             .map_or(process_parallelism, |system| system.cpus().len().max(1));
-        // `available_parallelism` already applies the platform's effective process
-        // constraints where supported (for example, CPU affinity and container quotas).
-        // Keep cgroup CPU counters as diagnostics only; do not maintain a second parser
-        // or a competing capacity policy in the application.
+        // Use the standard library's process-effective CPU estimate; do not maintain a
+        // separate affinity or CPU-quota parser. Process-cgroup memory is only used for safety.
         let available_parallelism = process_parallelism;
-        let resource_diagnostics = detect_diagnostics_of_machine_resources();
+        #[cfg(target_os = "linux")]
+        let cgroup_memory = system.as_ref().and_then(memory_limits_of_current_process);
+        #[cfg(not(target_os = "linux"))]
+        let cgroup_memory = None;
         let total_memory_bytes = system.as_ref().map_or(0, System::total_memory);
         let host_available_memory_bytes = system
             .as_ref()
-            .map_or(0, System::available_memory)
-            .min(total_memory_bytes);
-        let available_memory_bytes = effective_available_memory_bytes(
-            total_memory_bytes,
-            host_available_memory_bytes,
-            &resource_diagnostics,
-        );
+            .filter(|system| system.total_memory() > 0)
+            .map(|system| system.available_memory().min(system.total_memory()));
+        let available_memory_bytes =
+            effective_available_memory_bytes(host_available_memory_bytes, cgroup_memory);
 
         Self {
             cpu_model: system
@@ -103,7 +132,7 @@ impl CapabilitiesOfMachine {
                 .or_else(|_| System::name())
                 .unwrap_or_else(|_| std::env::consts::OS.to_owned()),
             architecture: std::env::consts::ARCH.to_owned(),
-            resource_diagnostics,
+            cgroup_memory,
         }
     }
 }
@@ -165,8 +194,8 @@ impl MonitorOfMachineResources {
     pub fn new(total_memory_bytes: u64) -> Self {
         let system = System::new_with_specifics(
             RefreshKind::nothing()
-                .with_cpu(CpuRefreshKind::everything())
-                .with_memory(MemoryRefreshKind::everything()),
+                .with_cpu(CpuRefreshKind::nothing().with_usage())
+                .with_memory(MemoryRefreshKind::nothing().with_ram()),
         );
         let system = match system {
             Ok(system) => Some(system),
@@ -203,7 +232,7 @@ impl MonitorOfMachineResources {
         };
 
         system.refresh_cpu_usage();
-        system.refresh_memory();
+        system.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
 
         let available_memory_bytes = system.available_memory().min(total_memory_bytes);
 
@@ -235,55 +264,36 @@ mod tests {
     }
 
     #[test]
-    fn finite_cgroup_headroom_is_usable_when_host_memory_totals_are_unavailable() {
-        let diagnostics = DiagnosticsOfMachineResources {
-            cgroup_status: "readable",
-            cgroup_version: Some(2),
-            cgroup_memory_limit_bytes: Some(8_192),
-            cgroup_memory_available_bytes: Some(6_144),
-            ..Default::default()
-        };
+    fn cgroup_headroom_is_used_when_host_memory_is_unavailable() {
+        let cgroup_memory = Some(MemoryLimitsOfProcess {
+            total_memory_bytes: 8_192,
+            available_memory_bytes: 6_144,
+        });
 
-        assert_eq!(effective_available_memory_bytes(0, 0, &diagnostics), 6_144);
+        assert_eq!(effective_available_memory_bytes(None, cgroup_memory), 6_144);
     }
 
     #[test]
     fn effective_memory_headroom_uses_the_stricter_host_and_cgroup_sample() {
-        let diagnostics = DiagnosticsOfMachineResources {
-            cgroup_status: "readable",
-            cgroup_version: Some(2),
-            cgroup_memory_limit_bytes: Some(8_192),
-            cgroup_memory_available_bytes: Some(6_144),
-            ..Default::default()
-        };
+        let cgroup_memory = Some(MemoryLimitsOfProcess {
+            total_memory_bytes: 8_192,
+            available_memory_bytes: 6_144,
+        });
 
         assert_eq!(
-            effective_available_memory_bytes(16_384, 4_096, &diagnostics),
+            effective_available_memory_bytes(Some(4_096), cgroup_memory),
             4_096
         );
     }
 
     #[test]
-    fn unreadable_or_incomplete_finite_cgroup_memory_fails_closed() {
-        let unreadable = DiagnosticsOfMachineResources {
-            cgroup_status: "unreadable",
-            ..Default::default()
-        };
-        let missing_usage = DiagnosticsOfMachineResources {
-            cgroup_status: "readable",
-            cgroup_memory_limit_bytes: Some(8_192),
-            cgroup_memory_available_bytes: None,
-            ..Default::default()
-        };
+    fn host_memory_is_used_when_the_process_has_no_cgroup_limit() {
+        assert_eq!(effective_available_memory_bytes(Some(12_288), None), 12_288);
+    }
 
-        assert_eq!(
-            effective_available_memory_bytes(16_384, 12_288, &unreadable),
-            0
-        );
-        assert_eq!(
-            effective_available_memory_bytes(16_384, 12_288, &missing_usage),
-            0
-        );
+    #[test]
+    fn unavailable_memory_sources_report_no_headroom() {
+        assert_eq!(effective_available_memory_bytes(None, None), 0);
     }
 
     #[test]
