@@ -24,7 +24,9 @@ dependencies {
     implementation(files(jarOfLudii))
 }
 
-tasks.processResources {
+// Benchmark workload definitions are available to tests only. They are not packaged
+// into the production service JAR or consulted by runtime execution/admission.
+tasks.processTestResources {
     from(rootProject.file("../scripts/backend-validation/workload-catalogue.json")) {
         rename { "workload-catalogue.json" }
     }

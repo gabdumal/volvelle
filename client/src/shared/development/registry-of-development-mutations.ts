@@ -3,9 +3,9 @@
  * with the corresponding mutation keys.
  */
 const REGISTRY_OF_DEVELOPMENT_MUTATIONS = {
+  "machine:update-trial-slot-preference": "Save Trial-slot preference",
   "projects:create": "Create project",
   "projects:update": "Update project",
-  "machine:update-trial-slot-preference": "Save Trial-slot preference",
   "prototypes:create": "Create prototype",
   "prototypes:update": "Update prototype",
   "simulations:create": "Create simulation",

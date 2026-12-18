@@ -11,7 +11,7 @@ import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 
-/** Exact player-to-agent assignment loaded from the canonical campaign workload catalogue. */
+/** Benchmark-only player-to-agent assignment loaded from the external campaign workload catalogue. */
 internal data class AssignmentOfLudiiWorkloadProfile(
     val numberOfPlayer: Long,
     val registeredAgentName: String,
@@ -26,7 +26,7 @@ internal data class ApprovedUctSearchProfileOfLudiiWorkload(
     val maxSearchDepthPerMove: Int?,
 )
 
-/** A reviewed workload definition from scripts/backend-validation/workload-catalogue.json. */
+/** A benchmark-only workload definition loaded by the test source set. */
 internal data class ProfileOfLudiiWorkload(
     val id: String,
     val gameName: String,

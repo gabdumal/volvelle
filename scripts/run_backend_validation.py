@@ -122,88 +122,20 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def verify_packaged_workload_catalogue(
-    runtime_library_directory: Path, canonical_catalogue_path: Path
-) -> dict[str, Any]:
-    """Require every runtime JAR copy of the allowlist to match the source catalogue.
-
-    Kotlin loads `/workload-catalogue.json` from its classpath at runtime, while Rust and
-    the Python runner read the repository copy. A stale installDist can therefore make
-    Rust dispatch concurrent requests that the JVM still classifies as exclusive.
-    """
+def fingerprint_runtime_classpath_jars(runtime_library_directory: Path) -> dict[str, str]:
+    """Fingerprint the installed runtime classpath without inspecting benchmark resources."""
     if not runtime_library_directory.is_dir():
         raise ValidationError(
             f"Runtime distribution is missing: {runtime_library_directory}. Build it first with "
             "`./client/prepare-ludii-service.sh`."
         )
-    if not canonical_catalogue_path.is_file():
+
+    jar_paths = sorted(runtime_library_directory.glob("*.jar"))
+    if not jar_paths:
         raise ValidationError(
-            f"Canonical workload catalogue is missing: {canonical_catalogue_path}."
+            f"Runtime distribution contains no JAR files: {runtime_library_directory}."
         )
-
-    expected_bytes = canonical_catalogue_path.read_bytes()
-    expected_hash = sha256_bytes(expected_bytes)
-    packaged_resources: list[tuple[Path, bytes]] = []
-    packaged_jars: list[Path] = []
-    for jar_path in sorted(runtime_library_directory.glob("*.jar")):
-        try:
-            with zipfile.ZipFile(jar_path) as archive:
-                packaged_jars.append(jar_path)
-                resource_count = archive.namelist().count("workload-catalogue.json")
-                if resource_count > 1:
-                    raise ValidationError(
-                        "The runtime classpath contains an ambiguous workload catalogue: "
-                        f"{jar_path.name} embeds workload-catalogue.json {resource_count} times. "
-                        "Rebuild and stage the runtime with `./client/prepare-ludii-service.sh`."
-                    )
-                if resource_count == 1:
-                    packaged_resources.append(
-                        (jar_path, archive.read("workload-catalogue.json"))
-                    )
-        except ValidationError:
-            raise
-        except (OSError, RuntimeError, zipfile.BadZipFile) as error:
-            raise ValidationError(
-                f"The runtime classpath JAR could not be inspected: {jar_path.name} ({error}). "
-                "Rebuild and stage the runtime with `./client/prepare-ludii-service.sh`."
-            ) from error
-
-    if not packaged_resources:
-        raise ValidationError(
-            "The installed Ludii runtime has no JAR containing "
-            "`workload-catalogue.json`; rebuild and stage it with "
-            "`./client/prepare-ludii-service.sh`."
-        )
-
-    stale_resources = [
-        (jar_path, sha256_bytes(resource_bytes))
-        for jar_path, resource_bytes in packaged_resources
-        if resource_bytes != expected_bytes
-    ]
-    if stale_resources:
-        stale_summary = "; ".join(
-            f"{jar_path.name} embeds {embedded_hash}"
-            for jar_path, embedded_hash in stale_resources
-        )
-        raise ValidationError(
-            "The packaged Ludii runtime workload catalogue is stale or inconsistent. "
-            f"Source {canonical_catalogue_path} has SHA-256 {expected_hash}; "
-            f"{stale_summary}. The JVM would apply a different concurrency allowlist "
-            "than Rust and the campaign runner. Rebuild and stage the runtime with "
-            "`./client/prepare-ludii-service.sh`, then rerun the campaign. No benchmark "
-            "points were launched."
-        )
-
-    return {
-        "sourceSha256": expected_hash,
-        "packagedJars": [jar_path.name for jar_path, _ in packaged_resources],
-        "packagedJarSha256": {
-            jar_path.name: sha256_file(jar_path) for jar_path, _ in packaged_resources
-        },
-        "runtimeClasspathJarCount": len(packaged_jars),
-        "resourceCount": len(packaged_resources),
-        "inSync": True,
-    }
+    return {jar_path.name: sha256_file(jar_path) for jar_path in jar_paths}
 
 
 def generate_unique_game_seeds(count: int) -> list[int]:
@@ -854,13 +786,13 @@ def load_json(path: Path) -> Any:
         ) from error
 
 
-RESOURCE_POLICY_PATH = (
-    Path(__file__).resolve().parent / "backend-validation" / "resource-policy.json"
+BENCHMARK_RESOURCE_POLICY_PATH = (
+    Path(__file__).resolve().parent / "backend-validation" / "benchmark-resource-policy.json"
 )
 BYTES_PER_MEBIBYTE = 1024 * 1024
 
 
-def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
+def load_benchmark_resource_policy(path: Path = BENCHMARK_RESOURCE_POLICY_PATH) -> dict[str, Any]:
     policy = load_json(path)
     if (
         not isinstance(policy, dict)
@@ -869,16 +801,21 @@ def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
     ):
         raise ValidationError("Resource policy must be a schemaVersion 1 object.")
 
-    admission = policy.get("trialSlotAdmission")
+    admission = policy.get("benchmarkPreflight")
     calibration = policy.get("memoryCalibration")
     memory_envelope = policy.get("memoryEnvelope")
     capacity_model = policy.get("capacityModel")
     if any(
         not isinstance(value, dict)
-        for value in (admission, calibration, memory_envelope, capacity_model)
+        for value in (
+            admission,
+            calibration,
+            memory_envelope,
+            capacity_model,
+        )
     ):
         raise ValidationError(
-            "Resource policy must declare trialSlotAdmission, capacityModel, memoryEnvelope, and memoryCalibration."
+            "Benchmark resource policy must declare benchmarkPreflight, capacityModel, memoryEnvelope, and memoryCalibration."
         )
 
     unknown_memory_fallback = admission.get("unknownMemoryLimitFallbackCapacity")
@@ -891,12 +828,12 @@ def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
         raise ValidationError(
             "Resource policy unknownMemoryLimitFallbackCapacity must be a positive platform-sized integer."
         )
-    environment_name = admission.get("calibratedMemoryBudgetEnvironmentVariable")
+    environment_name = admission.get("memoryBudgetEnvironmentVariable")
     if not isinstance(environment_name, str) or not re.fullmatch(
         r"[A-Z_][A-Z0-9_]*", environment_name
     ):
         raise ValidationError(
-            "Resource policy must declare a valid calibrated memory-budget environment variable."
+            "Benchmark resource policy must declare a valid benchmark-only memory-budget environment variable."
         )
 
     expected_constraints = ["memory-capacity", "runtime-representation-limit"]
@@ -931,7 +868,8 @@ def load_resource_policy(path: Path = RESOURCE_POLICY_PATH) -> dict[str, Any]:
         != "minimum-of-host-available-and-finite-cgroup-headroom"
         or memory_model.get("sharedRuntimeCost")
         != "configured-maximum-heap-plus-native-jvm-overhead"
-        or memory_model.get("uncalibratedMarginalSlotCost") != "shared-runtime-cost"
+        or memory_model.get("benchmarkUncalibratedMarginalSlotCost")
+        != "shared-runtime-cost-for-benchmark-preflight-only"
         or memory_model.get("calibratedMarginalSlotCost")
         != "operator-reviewed-workload-class-calibration"
         or not isinstance(memory_model.get("marginalSlotsStartAt"), int)
@@ -3003,7 +2941,7 @@ def native_overhead_budget_bytes(
     resource_policy: dict[str, Any] | None = None,
 ) -> int:
     """Match the runtime's heap-proportional native allowance, with an optional stricter campaign floor."""
-    policy = resource_policy or load_resource_policy()
+    policy = resource_policy or load_benchmark_resource_policy()
     memory_envelope = policy["memoryEnvelope"]
     return max(
         heap_bytes // memory_envelope["nativeOverheadDivisor"],
@@ -3018,7 +2956,7 @@ def system_application_reserve_bytes(
     resource_policy: dict[str, Any] | None = None,
 ) -> int:
     """Use the same proportional/minimum reserve as Rust, never below the campaign override."""
-    policy = resource_policy or load_resource_policy()
+    policy = resource_policy or load_benchmark_resource_policy()
     memory_envelope = policy["memoryEnvelope"]
     return max(
         memory_limit_bytes // memory_envelope["systemApplicationReserveDivisor"],
@@ -3037,7 +2975,7 @@ def planned_resource_budget(
     memory = config["resources"]
     runtime = config["runtime"]
     heap = int(runtime["heapBytes"])
-    resource_policy = load_resource_policy()
+    resource_policy = load_benchmark_resource_policy()
     maximum_slot_capacity = resource_policy["capacityModel"]["runtimeRepresentation"][
         "maximumSlotCapacity"
     ]
@@ -3050,8 +2988,8 @@ def planned_resource_budget(
         raise ValidationError(
             f"trialSlotCount must be between one and the runtime representation limit ({maximum_slot_capacity})."
         )
-    calibrated_budget_name = resource_policy["trialSlotAdmission"][
-        "calibratedMemoryBudgetEnvironmentVariable"
+    calibrated_budget_name = resource_policy["benchmarkPreflight"][
+        "memoryBudgetEnvironmentVariable"
     ]
     calibrated_budget_value = (
         os.environ.get(calibrated_budget_name) if allow_calibrated_override else None
@@ -3079,7 +3017,8 @@ def planned_resource_budget(
     )
     planned_runtime_bytes = heap + overhead
     if calibrated_budget_mib is None:
-        # No calibration: budget each additional logical slot as another whole JVM envelope.
+        # Campaign preflight intentionally remains stricter than desktop admission: without
+        # an explicit campaign calibration, budget each additional slot as a whole JVM envelope.
         marginal_trial_slot_bytes = planned_runtime_bytes
         marginal_budget_source = "conservative_runtime_envelope"
     else:
@@ -3108,7 +3047,7 @@ def planned_resource_budget(
             )
         # Match Rust's conservative unknown-memory source: do not infer that a
         # larger Trial pool is safe merely because the campaign permits missing telemetry.
-        memory_supported_capacity = resource_policy["trialSlotAdmission"][
+        memory_supported_capacity = resource_policy["benchmarkPreflight"][
             "unknownMemoryLimitFallbackCapacity"
         ]
     else:
@@ -3194,7 +3133,7 @@ def ensure_campaign_config(
         ("UCT", "Random"),
         ("UCT", "UCT"),
     }
-    calibration_policy = load_resource_policy()["memoryCalibration"]
+    calibration_policy = load_benchmark_resource_policy()["memoryCalibration"]
     required_memory_calibration_kinds = set(calibration_policy["requiredWorkloadKinds"])
     agent_kind_map = calibration_policy["agentKindMap"]
     workload_kind_precedence = calibration_policy["workloadKindPrecedence"]
@@ -3256,7 +3195,7 @@ def ensure_campaign_config(
             or sorted(memory_calibration_kinds) != expected_memory_calibration_kinds
         ):
             raise ValidationError(
-                f"Workload {workload_id} memoryCalibrationKinds must match the shared policy's registered-agent mapping."
+                f"Workload {workload_id} memoryCalibrationKinds must match the benchmark policy's registered-agent mapping."
             )
         roles = workload.get("roles")
         if (
@@ -4370,7 +4309,7 @@ def run_fingerprint(
     point: dict[str, Any],
     java_version: str,
     jar_hash: str,
-    workload_catalogue_fingerprint: str | None = None,
+    runtime_classpath_fingerprint: str | None = None,
 ) -> str:
     relevant = {
         "schemaVersion": SCHEMA_VERSION,
@@ -4382,7 +4321,7 @@ def run_fingerprint(
             "ludiiVersion": config["runtime"]["ludiiVersion"],
             "jvmArguments": config["runtime"]["jvmArguments"],
             "jarSha256": jar_hash,
-            "workloadCatalogueAndRuntimeJarsSha256": workload_catalogue_fingerprint,
+            "runtimeClasspathJarsSha256": runtime_classpath_fingerprint,
         },
         "resources": config["resources"],
     }
@@ -4680,7 +4619,7 @@ def run_campaign(
         elif recorded_signature != memory_admission_signature:
             raise ValidationError(
                 "Memory-admission settings differ from the original extension. Keep the same "
-                "VOLVELLE_TRIAL_SLOT_MEMORY_MIB value, JVM heap, native overhead, application "
+                "VOLVELLE_BENCHMARK_TRIAL_SLOT_MEMORY_MIB value, JVM heap, native overhead, application "
                 "reserve, and effective memory limit when resuming this campaign."
             )
 
@@ -4701,9 +4640,8 @@ def run_campaign(
             raise ValidationError(
                 f"Ludii runtime JAR is missing from the installed runtime distribution: {ludii_jar}"
             )
-        workload_catalogue = verify_packaged_workload_catalogue(
-            runtime_library_directory,
-            root / "scripts" / "backend-validation" / "workload-catalogue.json",
+        runtime_classpath_jars = fingerprint_runtime_classpath_jars(
+            runtime_library_directory
         )
         if not cargo_manifest.is_file():
             raise ValidationError(
@@ -4711,7 +4649,7 @@ def run_campaign(
             )
         java_version = detect_java_version(java_executable)
         environment = detect_environment(root, java_executable, ludii_jar, config)
-        environment["runtime"]["workloadCatalogue"] = workload_catalogue
+        environment["runtime"]["runtimeClasspathJarsSha256"] = runtime_classpath_jars
 
     print(f"Campaign: {config['campaign']['id']}")
     print(f"Output:   {campaign_directory}")
@@ -4822,7 +4760,7 @@ def run_campaign(
     runtime_record = {
         "javaVersion": java_version,
         "ludiiJarSha256": environment["runtime"]["ludiiJarSha256"],
-        "workloadCatalogue": workload_catalogue,
+        "runtimeClasspathJarsSha256": runtime_classpath_jars,
         "profilingMode": config["runtime"].get("profilingMode", "unprofiled"),
         "jvmArguments": config["runtime"]["jvmArguments"],
     }
@@ -4865,7 +4803,7 @@ def run_campaign(
                 fingerprint_point,
                 java_version,
                 environment["runtime"]["ludiiJarSha256"],
-                sha256_bytes(canonical_json_bytes(workload_catalogue)),
+                sha256_bytes(canonical_json_bytes(runtime_classpath_jars)),
             )
             recorded_fingerprint = entry.get("configurationFingerprint")
             if (
@@ -4981,7 +4919,7 @@ def run_campaign(
             point,
             java_version,
             environment["runtime"]["ludiiJarSha256"],
-            sha256_bytes(canonical_json_bytes(workload_catalogue)),
+            sha256_bytes(canonical_json_bytes(runtime_classpath_jars)),
         )
         entry["configurationFingerprint"] = fingerprint
         run_directory = (
@@ -5117,8 +5055,8 @@ def execute_one_run(
 ) -> dict[str, Any]:
     environment = os.environ.copy()
     if "saturation" in config.get("matrix", {}).get("modes", []):
-        calibrated_budget_name = load_resource_policy()["trialSlotAdmission"][
-            "calibratedMemoryBudgetEnvironmentVariable"
+        calibrated_budget_name = load_benchmark_resource_policy()["benchmarkPreflight"][
+            "memoryBudgetEnvironmentVariable"
         ]
         environment.pop(calibrated_budget_name, None)
     environment["VOLVELLE_BACKEND_DRIVER_CONFIG"] = str(
@@ -7386,7 +7324,7 @@ def derive_marginal_memory_budget(
         )
     recommended_bytes = math.ceil(global_p95 * safety_factor)
     recommended_mib = math.ceil(recommended_bytes / BYTES_PER_MEBIBYTE)
-    admission = policy["trialSlotAdmission"]
+    admission = policy["benchmarkPreflight"]
     return {
         "method": "paired fixed-work marginal peak; per slot-pair maximum of JVM heap+non-heap delta and runtime RSS delta; non-positive deltas floored at zero; worst slot-pair slope within each repetition; nearest-rank percentile across independent repetitions; highest per-workload percentile selected",
         "percentileMethod": percentile_method,
@@ -7399,8 +7337,8 @@ def derive_marginal_memory_budget(
         "worstWorkloadMarginalP95BytesPerSlot": math.ceil(global_p95),
         "recommendedPerTrialSlotBudgetBytes": recommended_bytes,
         "recommendedPerTrialSlotBudgetMiB": recommended_mib,
-        "environmentVariable": admission["calibratedMemoryBudgetEnvironmentVariable"],
-        "operatorOptIn": f"{admission['calibratedMemoryBudgetEnvironmentVariable']}={recommended_mib}",
+        "benchmarkPreflightEnvironmentVariable": admission["memoryBudgetEnvironmentVariable"],
+        "benchmarkPreflightOperatorOptIn": f"{admission['memoryBudgetEnvironmentVariable']}={recommended_mib}",
         "workloads": workload_reports,
         "status": "ready_for_operator_review_not_automatically_approved",
     }
@@ -7408,7 +7346,7 @@ def derive_marginal_memory_budget(
 
 def build_memory_calibration_report(campaign_directory: Path) -> dict[str, Any]:
     """Validate and summarize a complete one-JVM 1/2/4 fixed-work calibration campaign."""
-    policy = load_resource_policy()
+    policy = load_benchmark_resource_policy()
     validation = validate_campaign(campaign_directory)
     if not validation.get("eligibleForAnalysis"):
         raise ValidationError(
@@ -7545,7 +7483,7 @@ def build_memory_calibration_report(campaign_directory: Path) -> dict[str, Any]:
             "validatedPointCount": validation.get("validatedPointCount"),
             "completedPointCount": validation.get("completedPointCount"),
         },
-        "resourcePolicySha256": sha256_file(RESOURCE_POLICY_PATH),
+        "benchmarkResourcePolicySha256": sha256_file(BENCHMARK_RESOURCE_POLICY_PATH),
         "runtimeProcessCount": 1,
         "profilingMode": expected_profiling,
         "trialSeedPairingValidated": True,
@@ -9595,8 +9533,9 @@ def command_memory_report(args: argparse.Namespace) -> int:
     print(json.dumps(report, indent=2))
     print(f"Memory calibration report: {destination}")
     print(
-        "Review this estimate and the raw memory observations before exporting "
-        f"{report['calibration']['operatorOptIn']} to the application environment."
+        "This report describes the measured benchmark workloads only. Its calibration "
+        "override applies to benchmark preflight only; it does not configure or modify "
+        "the production engine."
     )
     return 0
 

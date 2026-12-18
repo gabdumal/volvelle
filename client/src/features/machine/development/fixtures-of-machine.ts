@@ -68,7 +68,4 @@ const MACHINE_SETTINGS: ResponseOfMachineSettings = {
   trialSlotCapacityAfterRestart: MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY,
 };
 
-export {
-  MACHINE_RESOURCE_USAGE,
-  MACHINE_SETTINGS,
-};
+export { MACHINE_RESOURCE_USAGE, MACHINE_SETTINGS };

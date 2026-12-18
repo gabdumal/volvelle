@@ -97,7 +97,6 @@
       "effectiveLimitSource": "minimum-of-host-visible-total-and-finite-cgroup-limit",
       "availableHeadroomSource": "minimum-of-host-available-and-finite-cgroup-headroom",
       "sharedRuntimeCost": "configured-maximum-heap-plus-native-jvm-overhead",
-      "uncalibratedMarginalSlotCost": "shared-runtime-cost",
       "calibratedMarginalSlotCost": "operator-reviewed-workload-class-calibration",
       "marginalSlotsStartAt": 2,
       "totalCapacityFormula": "1+floor((usable-memory-shared-runtime-cost)/marginal-additional-slot-cost)",
@@ -138,7 +137,8 @@
           "marginalAdditionalSlotBytes": 0,
           "expectedCapacity": 0
         }
-      ]
+      ],
+      "benchmarkUncalibratedMarginalSlotCost": "shared-runtime-cost-for-benchmark-preflight-only"
     },
     "workloadCorrectnessCeiling": "benchmark-catalogue-only-not-applied-to-application-runtime-admission",
     "runtimeRepresentation": {
@@ -152,8 +152,8 @@
       "cpuThrottlingSource": "cgroup-cpu-stat-nr_throttled-and-throttled_usec;v1-throttled_time-normalized-to-microseconds"
     }
   },
-  "trialSlotAdmission": {
+  "benchmarkPreflight": {
     "unknownMemoryLimitFallbackCapacity": 1,
-    "calibratedMemoryBudgetEnvironmentVariable": "VOLVELLE_TRIAL_SLOT_MEMORY_MIB"
+    "memoryBudgetEnvironmentVariable": "VOLVELLE_BENCHMARK_TRIAL_SLOT_MEMORY_MIB"
   }
 }

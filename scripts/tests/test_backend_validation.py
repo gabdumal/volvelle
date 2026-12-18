@@ -259,17 +259,17 @@ class TestBackendValidationStatistics(unittest.TestCase):
         )
         self.assertEqual(configuration["schemaVersion"], 1)
 
-    def test_resource_policy_is_shared_and_defines_the_canonical_capacity_model(
+    def test_benchmark_resource_policy_defines_its_own_capacity_model(
         self,
     ) -> None:
-        policy = validation.load_resource_policy()
-        admission = policy["trialSlotAdmission"]
+        policy = validation.load_benchmark_resource_policy()
+        admission = policy["benchmarkPreflight"]
         capacity_model = policy["capacityModel"]
         calibration = policy["memoryCalibration"]
         self.assertEqual(admission["unknownMemoryLimitFallbackCapacity"], 1)
         self.assertEqual(
-            admission["calibratedMemoryBudgetEnvironmentVariable"],
-            "VOLVELLE_TRIAL_SLOT_MEMORY_MIB",
+            admission["memoryBudgetEnvironmentVariable"],
+            "VOLVELLE_BENCHMARK_TRIAL_SLOT_MEMORY_MIB",
         )
         self.assertEqual(
             capacity_model["capacityOperation"],
@@ -338,6 +338,7 @@ class TestBackendValidationStatistics(unittest.TestCase):
             evidence["recommendedPerAdditionalSlotBudgetBytes"], 223_713_280
         )
         self.assertEqual(evidence["recommendedPerAdditionalSlotBudgetMiB"], 214)
+        self.assertNotIn("applicationAdmission", policy)
         self.assertEqual(
             policy["memoryEnvelope"],
             {
@@ -362,57 +363,57 @@ class TestBackendValidationStatistics(unittest.TestCase):
             (64 * gibibyte) // 20,
         )
 
-    def test_resource_policy_rejects_boolean_schema_versions(self) -> None:
-        policy = validation.load_resource_policy()
+    def test_benchmark_resource_policy_rejects_boolean_schema_versions(self) -> None:
+        policy = validation.load_benchmark_resource_policy()
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "resource-policy.json"
+            path = Path(directory) / "benchmark-resource-policy.json"
             policy["schemaVersion"] = True
             path.write_text(json.dumps(policy), encoding="utf-8")
             with self.assertRaisesRegex(validation.ValidationError, "schemaVersion 1"):
-                validation.load_resource_policy(path)
+                validation.load_benchmark_resource_policy(path)
 
-    def test_resource_policy_rejects_unknown_memory_fallback_outside_platform_usize(
+    def test_benchmark_resource_policy_rejects_unknown_memory_fallback_outside_platform_usize(
         self,
     ) -> None:
-        policy = validation.load_resource_policy()
+        policy = validation.load_benchmark_resource_policy()
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "resource-policy.json"
-            policy["trialSlotAdmission"]["unknownMemoryLimitFallbackCapacity"] = (
+            path = Path(directory) / "benchmark-resource-policy.json"
+            policy["benchmarkPreflight"]["unknownMemoryLimitFallbackCapacity"] = (
                 validation.sys.maxsize + 1
             )
             path.write_text(json.dumps(policy), encoding="utf-8")
             with self.assertRaisesRegex(
                 validation.ValidationError, "positive platform-sized integer"
             ):
-                validation.load_resource_policy(path)
+                validation.load_benchmark_resource_policy(path)
 
-    def test_resource_policy_rejects_unknown_memory_fallback_above_runtime_limit(
+    def test_benchmark_resource_policy_rejects_unknown_memory_fallback_above_runtime_limit(
         self,
     ) -> None:
-        policy = validation.load_resource_policy()
+        policy = validation.load_benchmark_resource_policy()
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "resource-policy.json"
-            policy["trialSlotAdmission"]["unknownMemoryLimitFallbackCapacity"] = (
+            path = Path(directory) / "benchmark-resource-policy.json"
+            policy["benchmarkPreflight"]["unknownMemoryLimitFallbackCapacity"] = (
                 policy["capacityModel"]["runtimeRepresentation"]["maximumSlotCapacity"]
                 + 1
             )
             path.write_text(json.dumps(policy), encoding="utf-8")
             with self.assertRaisesRegex(validation.ValidationError, "capacityModel"):
-                validation.load_resource_policy(path)
+                validation.load_benchmark_resource_policy(path)
 
-    def test_resource_policy_rejects_capacity_model_drift(self) -> None:
-        policy = validation.load_resource_policy()
+    def test_benchmark_resource_policy_rejects_capacity_model_drift(self) -> None:
+        policy = validation.load_benchmark_resource_policy()
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "resource-policy.json"
+            path = Path(directory) / "benchmark-resource-policy.json"
             policy["capacityModel"]["cpu"]["admissionRole"] = "performance-gated"
             path.write_text(json.dumps(policy), encoding="utf-8")
             with self.assertRaisesRegex(validation.ValidationError, "capacityModel"):
-                validation.load_resource_policy(path)
+                validation.load_benchmark_resource_policy(path)
 
-    def test_resource_policy_rejects_capacity_formula_conformance_drift(self) -> None:
-        policy = validation.load_resource_policy()
+    def test_benchmark_resource_policy_rejects_capacity_formula_conformance_drift(self) -> None:
+        policy = validation.load_benchmark_resource_policy()
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "resource-policy.json"
+            path = Path(directory) / "benchmark-resource-policy.json"
             policy["capacityModel"]["memory"]["capacityConformanceCases"][2][
                 "expectedCapacity"
             ] = 99
@@ -420,49 +421,49 @@ class TestBackendValidationStatistics(unittest.TestCase):
             with self.assertRaisesRegex(
                 validation.ValidationError, "capacity conformance cases"
             ):
-                validation.load_resource_policy(path)
+                validation.load_benchmark_resource_policy(path)
 
-    def test_resource_policy_rejects_calibration_evidence_that_is_not_reviewable(
+    def test_benchmark_resource_policy_rejects_calibration_evidence_that_is_not_reviewable(
         self,
     ) -> None:
-        policy = validation.load_resource_policy()
+        policy = validation.load_benchmark_resource_policy()
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "resource-policy.json"
+            path = Path(directory) / "benchmark-resource-policy.json"
             policy["memoryCalibration"]["evidence"]["reviewStatus"] = "approved"
             path.write_text(json.dumps(policy), encoding="utf-8")
             with self.assertRaisesRegex(
                 validation.ValidationError, "operator-review-required"
             ):
-                validation.load_resource_policy(path)
+                validation.load_benchmark_resource_policy(path)
 
-    def test_resource_policy_rejects_memory_envelope_values_that_overflow_rust_u64(
+    def test_benchmark_resource_policy_rejects_memory_envelope_values_that_overflow_rust_u64(
         self,
     ) -> None:
-        policy = validation.load_resource_policy()
+        policy = validation.load_benchmark_resource_policy()
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "resource-policy.json"
+            path = Path(directory) / "benchmark-resource-policy.json"
             policy["memoryEnvelope"]["minimumNativeOverheadMiB"] = (1 << 64) - 1
             path.write_text(json.dumps(policy), encoding="utf-8")
             with self.assertRaisesRegex(validation.ValidationError, "overflows u64"):
-                validation.load_resource_policy(path)
+                validation.load_benchmark_resource_policy(path)
 
-    def test_resource_policy_rejects_calibration_without_both_workload_classes(
+    def test_benchmark_resource_policy_rejects_calibration_without_both_workload_classes(
         self,
     ) -> None:
-        policy = validation.load_resource_policy()
+        policy = validation.load_benchmark_resource_policy()
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "resource-policy.json"
+            path = Path(directory) / "benchmark-resource-policy.json"
             policy["memoryCalibration"]["requiredWorkloadKinds"] = ["random-only"]
             path.write_text(json.dumps(policy), encoding="utf-8")
             with self.assertRaisesRegex(
                 validation.ValidationError, "Random-only and UCT-containing"
             ):
-                validation.load_resource_policy(path)
+                validation.load_benchmark_resource_policy(path)
 
-    def test_resource_policy_rejects_non_string_workload_classes_cleanly(self) -> None:
-        policy = validation.load_resource_policy()
+    def test_benchmark_resource_policy_rejects_non_string_workload_classes_cleanly(self) -> None:
+        policy = validation.load_benchmark_resource_policy()
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "resource-policy.json"
+            path = Path(directory) / "benchmark-resource-policy.json"
             policy["memoryCalibration"]["requiredWorkloadKinds"] = [
                 "random-only",
                 {"kind": "uct-containing"},
@@ -471,16 +472,16 @@ class TestBackendValidationStatistics(unittest.TestCase):
             with self.assertRaisesRegex(
                 validation.ValidationError, "Random-only and UCT-containing"
             ):
-                validation.load_resource_policy(path)
+                validation.load_benchmark_resource_policy(path)
 
-    def test_resource_policy_rejects_incomplete_agent_kind_mapping(self) -> None:
-        policy = validation.load_resource_policy()
+    def test_benchmark_resource_policy_rejects_incomplete_agent_kind_mapping(self) -> None:
+        policy = validation.load_benchmark_resource_policy()
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "resource-policy.json"
+            path = Path(directory) / "benchmark-resource-policy.json"
             policy["memoryCalibration"]["agentKindMap"] = {"Random": "random-only"}
             path.write_text(json.dumps(policy), encoding="utf-8")
             with self.assertRaisesRegex(validation.ValidationError, "agentKindMap"):
-                validation.load_resource_policy(path)
+                validation.load_benchmark_resource_policy(path)
 
     def test_campaign_config_rejects_memory_calibration_kind_drift(self) -> None:
         configuration = json.loads(
@@ -494,44 +495,44 @@ class TestBackendValidationStatistics(unittest.TestCase):
         ):
             validation.ensure_campaign_config(configuration)
 
-    def test_resource_policy_rejects_missing_required_calibration_slot_counts(
+    def test_benchmark_resource_policy_rejects_missing_required_calibration_slot_counts(
         self,
     ) -> None:
-        policy = validation.load_resource_policy()
+        policy = validation.load_benchmark_resource_policy()
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "resource-policy.json"
+            path = Path(directory) / "benchmark-resource-policy.json"
             for required_slots in ([1, 2], [1, 2, 8]):
                 policy["memoryCalibration"]["requiredSlotCounts"] = required_slots
                 path.write_text(json.dumps(policy), encoding="utf-8")
                 with self.assertRaisesRegex(
                     validation.ValidationError, "requiredSlotCounts"
                 ):
-                    validation.load_resource_policy(path)
+                    validation.load_benchmark_resource_policy(path)
 
-    def test_resource_policy_accepts_environment_variable_names_allowed_by_rust(
+    def test_benchmark_resource_policy_accepts_environment_variable_names_allowed_by_rust(
         self,
     ) -> None:
-        policy = validation.load_resource_policy()
+        policy = validation.load_benchmark_resource_policy()
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "resource-policy.json"
-            policy["trialSlotAdmission"][
-                "calibratedMemoryBudgetEnvironmentVariable"
-            ] = "_VOLVELLE_TRIAL_SLOT_MEMORY_MIB"
+            path = Path(directory) / "benchmark-resource-policy.json"
+            policy["benchmarkPreflight"][
+                "memoryBudgetEnvironmentVariable"
+            ] = "_VOLVELLE_BENCHMARK_TRIAL_SLOT_MEMORY_MIB"
             path.write_text(json.dumps(policy), encoding="utf-8")
             self.assertEqual(
-                validation.load_resource_policy(path)["trialSlotAdmission"][
-                    "calibratedMemoryBudgetEnvironmentVariable"
+                validation.load_benchmark_resource_policy(path)["benchmarkPreflight"][
+                    "memoryBudgetEnvironmentVariable"
                 ],
-                "_VOLVELLE_TRIAL_SLOT_MEMORY_MIB",
+                "_VOLVELLE_BENCHMARK_TRIAL_SLOT_MEMORY_MIB",
             )
-            policy["trialSlotAdmission"][
-                "calibratedMemoryBudgetEnvironmentVariable"
-            ] = "volvelle_trial_slot_memory_mib"
+            policy["benchmarkPreflight"][
+                "memoryBudgetEnvironmentVariable"
+            ] = "volvelle_benchmark_trial_slot_memory_mib"
             path.write_text(json.dumps(policy), encoding="utf-8")
             with self.assertRaisesRegex(
                 validation.ValidationError, "environment variable"
             ):
-                validation.load_resource_policy(path)
+                validation.load_benchmark_resource_policy(path)
 
     def test_memory_measurement_uses_only_measured_interval_runtime_and_rss_samples(
         self,
@@ -629,7 +630,7 @@ class TestBackendValidationStatistics(unittest.TestCase):
     def test_marginal_memory_budget_uses_paired_heap_rss_and_safety_factor(
         self,
     ) -> None:
-        policy = validation.load_resource_policy()
+        policy = validation.load_benchmark_resource_policy()
         measurements = {}
         for workload_id, kinds in (
             ("random", ["random-only"]),
@@ -658,7 +659,7 @@ class TestBackendValidationStatistics(unittest.TestCase):
         self.assertEqual(report["recommendedPerTrialSlotBudgetBytes"], 188)
         self.assertEqual(report["recommendedPerTrialSlotBudgetMiB"], 1)
         self.assertEqual(
-            report["environmentVariable"], "VOLVELLE_TRIAL_SLOT_MEMORY_MIB"
+            report["benchmarkPreflightEnvironmentVariable"], "VOLVELLE_BENCHMARK_TRIAL_SLOT_MEMORY_MIB"
         )
         self.assertEqual(len(report["workloads"]), 2)
         self.assertEqual(
@@ -670,7 +671,7 @@ class TestBackendValidationStatistics(unittest.TestCase):
     def test_marginal_memory_budget_uses_repetitions_as_samples_not_correlated_pairwise_slopes(
         self,
     ) -> None:
-        policy = validation.load_resource_policy()
+        policy = validation.load_benchmark_resource_policy()
         measurements = {}
         for workload_id, kind in (
             ("random", "random-only"),
@@ -723,7 +724,7 @@ class TestBackendValidationStatistics(unittest.TestCase):
     def test_marginal_memory_budget_requires_random_and_uct_representatives(
         self,
     ) -> None:
-        policy = validation.load_resource_policy()
+        policy = validation.load_benchmark_resource_policy()
         measurements = {
             "random": {
                 "memoryCalibrationKinds": ["random-only"],
@@ -750,7 +751,7 @@ class TestBackendValidationStatistics(unittest.TestCase):
             validation.derive_marginal_memory_budget(measurements, policy)
 
     def test_marginal_memory_budget_rejects_zero_growth(self) -> None:
-        policy = validation.load_resource_policy()
+        policy = validation.load_benchmark_resource_policy()
         measurements = {
             workload_id: {
                 "memoryCalibrationKinds": [kind],
@@ -777,7 +778,7 @@ class TestBackendValidationStatistics(unittest.TestCase):
             validation.derive_marginal_memory_budget(measurements, policy)
 
     def test_marginal_memory_budget_rejects_missing_slot_measurements(self) -> None:
-        policy = validation.load_resource_policy()
+        policy = validation.load_benchmark_resource_policy()
         measurements = {
             kind: {
                 "memoryCalibrationKinds": [kind],
@@ -1271,8 +1272,8 @@ class TestBackendValidationStatistics(unittest.TestCase):
             1.0,
         )
 
-    def test_memory_envelope_uses_the_shared_rust_divisors_and_minimums(self) -> None:
-        policy = validation.load_resource_policy()
+    def test_benchmark_memory_envelope_uses_its_own_divisors_and_minimums(self) -> None:
+        policy = validation.load_benchmark_resource_policy()
         minimum_native = policy["memoryEnvelope"]["minimumNativeOverheadMiB"] * 1024**2
         self.assertEqual(validation.native_overhead_budget_bytes(1024), minimum_native)
         self.assertEqual(
@@ -1354,7 +1355,7 @@ class TestBackendValidationStatistics(unittest.TestCase):
             4 * expected_runtime_envelope + expected_reserve,
         )
 
-    @mock.patch.dict(validation.os.environ, {"VOLVELLE_TRIAL_SLOT_MEMORY_MIB": "128"})
+    @mock.patch.dict(validation.os.environ, {"VOLVELLE_BENCHMARK_TRIAL_SLOT_MEMORY_MIB": "128"})
     def test_planned_memory_budget_uses_the_operator_calibration_for_additional_slots(
         self,
     ) -> None:
@@ -1380,7 +1381,7 @@ class TestBackendValidationStatistics(unittest.TestCase):
             budget["perAdditionalTrialSlotBudgetSource"], "campaign_calibration"
         )
 
-    @mock.patch.dict(validation.os.environ, {"VOLVELLE_TRIAL_SLOT_MEMORY_MIB": "214"})
+    @mock.patch.dict(validation.os.environ, {"VOLVELLE_BENCHMARK_TRIAL_SLOT_MEMORY_MIB": "214"})
     def test_saturation_memory_budget_ignores_unrelated_fixed_work_calibration(
         self,
     ) -> None:
@@ -1493,8 +1494,8 @@ class TestBackendValidationStatistics(unittest.TestCase):
                 "requireKnownEffectiveMemoryLimit": True,
             },
         }
-        environment_name = validation.load_resource_policy()["trialSlotAdmission"][
-            "calibratedMemoryBudgetEnvironmentVariable"
+        environment_name = validation.load_benchmark_resource_policy()["benchmarkPreflight"][
+            "memoryBudgetEnvironmentVariable"
         ]
         for invalid_value in ("", " 128", "128 ", "+128", "0", "18446744073709551615"):
             with (
@@ -1528,9 +1529,9 @@ class TestBackendValidationStatistics(unittest.TestCase):
                 "requireKnownEffectiveMemoryLimit": True,
             },
         }
-        policy = validation.load_resource_policy()
-        environment_name = policy["trialSlotAdmission"][
-            "calibratedMemoryBudgetEnvironmentVariable"
+        policy = validation.load_benchmark_resource_policy()
+        environment_name = policy["benchmarkPreflight"][
+            "memoryBudgetEnvironmentVariable"
         ]
         with mock.patch.dict(validation.os.environ, {environment_name: "128"}):
             budget = validation.planned_resource_budget(
@@ -2337,19 +2338,17 @@ class TestBackendValidationStatistics(unittest.TestCase):
 
 
 class TestRuntimeIdentityDiagnostics(unittest.TestCase):
-    def test_runtime_identity_differences_report_nested_packaged_jar_hash(self) -> None:
+    def test_runtime_identity_differences_report_nested_runtime_jar_hash(self) -> None:
         baseline = {
             "javaVersion": "25.0.5.1",
-            "workloadCatalogue": {
-                "sourceSha256": "source-hash",
-                "packagedJarSha256": {"service-0.1.0.jar": "baseline-jar-hash"},
+            "runtimeClasspathJarsSha256": {
+                "service-0.1.0.jar": "baseline-jar-hash",
             },
         }
         current = {
             "javaVersion": "25.0.5.1",
-            "workloadCatalogue": {
-                "sourceSha256": "source-hash",
-                "packagedJarSha256": {"service-0.1.0.jar": "current-jar-hash"},
+            "runtimeClasspathJarsSha256": {
+                "service-0.1.0.jar": "current-jar-hash",
             },
         }
 
@@ -2359,14 +2358,14 @@ class TestRuntimeIdentityDiagnostics(unittest.TestCase):
             differences,
             [
                 (
-                    "workloadCatalogue.packagedJarSha256.service-0.1.0.jar",
+                    "runtimeClasspathJarsSha256.service-0.1.0.jar",
                     "baseline-jar-hash",
                     "current-jar-hash",
                 )
             ],
         )
         message = validation.format_runtime_identity_differences(differences)
-        self.assertIn("workloadCatalogue.packagedJarSha256.service-0.1.0.jar", message)
+        self.assertIn("runtimeClasspathJarsSha256.service-0.1.0.jar", message)
         self.assertIn("baseline-jar-hash", message)
         self.assertIn("current-jar-hash", message)
 
@@ -3621,15 +3620,13 @@ class TestCommandRunWorkloadApproval(unittest.TestCase):
 
 
 class TestRuntimeFingerprint(unittest.TestCase):
-    def test_packaged_runtime_catalogue_and_jar_hashes_change_run_identity(
-        self,
-    ) -> None:
+    def test_runtime_classpath_jar_hashes_change_run_identity(self) -> None:
         config = {
             "campaign": {"id": "runtime-fingerprint-test"},
             "runtime": {"ludiiVersion": "1.3.14", "jvmArguments": ["-Xmx1g"]},
             "resources": {},
         }
-        workload = {"id": "workload"}
+        workload = {"id": "benchmark-workload"}
         point = {"trialSlotCount": 2, "trialSeeds": [17]}
 
         before_rebuild = validation.run_fingerprint(
@@ -3641,126 +3638,49 @@ class TestRuntimeFingerprint(unittest.TestCase):
 
         self.assertNotEqual(before_rebuild, after_rebuild)
 
-
-class TestPackagedWorkloadCatalogue(unittest.TestCase):
-    def test_matching_packaged_catalogue_is_accepted_and_fingerprinted(self) -> None:
+    def test_runtime_jars_are_fingerprinted_without_benchmark_resources(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            library = root / "runtime" / "lib"
+            library = Path(directory) / "runtime" / "lib"
             library.mkdir(parents=True)
-            catalogue = root / "workload-catalogue.json"
-            expected = b'{"schemaVersion":1,"workloads":[]}\n'
-            catalogue.write_bytes(expected)
-            service_jar = library / "service.jar"
-            with zipfile.ZipFile(service_jar, "w") as archive:
-                archive.writestr("workload-catalogue.json", expected)
+            engine_jar = library / "service.jar"
+            with zipfile.ZipFile(engine_jar, "w") as archive:
+                archive.writestr("com/example/Runtime.class", b"runtime-bytecode")
 
-            result = validation.verify_packaged_workload_catalogue(library, catalogue)
+            result = validation.fingerprint_runtime_classpath_jars(library)
 
-            self.assertEqual(result["sourceSha256"], validation.sha256_bytes(expected))
-            self.assertEqual(result["packagedJars"], ["service.jar"])
+            self.assertEqual(result, {"service.jar": validation.sha256_file(engine_jar)})
+            with zipfile.ZipFile(engine_jar) as archive:
+                self.assertNotIn("workload-catalogue.json", archive.namelist())
+
+    def test_runtime_classpath_fingerprint_does_not_interpret_jar_contents(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            library = Path(directory) / "runtime" / "lib"
+            library.mkdir(parents=True)
+            (library / "runtime.jar").write_bytes(b"opaque runtime artifact")
+
+            result = validation.fingerprint_runtime_classpath_jars(library)
+
             self.assertEqual(
-                result["packagedJarSha256"],
-                {"service.jar": validation.sha256_file(service_jar)},
+                result,
+                {"runtime.jar": validation.sha256_file(library / "runtime.jar")},
             )
-            self.assertEqual(result["runtimeClasspathJarCount"], 1)
-            self.assertEqual(result["resourceCount"], 1)
-            self.assertTrue(result["inSync"])
 
-    def test_stale_packaged_catalogue_fails_before_campaign_launch(self) -> None:
+    def test_runtime_distribution_without_jars_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            library = root / "runtime" / "lib"
+            library = Path(directory) / "runtime" / "lib"
             library.mkdir(parents=True)
-            catalogue = root / "workload-catalogue.json"
-            catalogue.write_text(
-                '{"workloads":[{"status":"verified"}]}\n', encoding="utf-8"
-            )
-            service_jar = library / "service.jar"
-            with zipfile.ZipFile(service_jar, "w") as archive:
-                archive.writestr(
-                    "workload-catalogue.json",
-                    '{"workloads":[{"status":"prepared"}]}\n',
-                )
-
             with self.assertRaisesRegex(
-                validation.ValidationError,
-                "packaged Ludii runtime workload catalogue is stale.*prepare-ludii-service.sh",
+                validation.ValidationError, "contains no JAR files"
             ):
-                validation.verify_packaged_workload_catalogue(library, catalogue)
+                validation.fingerprint_runtime_classpath_jars(library)
 
-    def test_runtime_without_catalogue_resource_is_rejected(self) -> None:
+    def test_missing_runtime_distribution_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            library = root / "runtime" / "lib"
-            library.mkdir(parents=True)
-            catalogue = root / "workload-catalogue.json"
-            catalogue.write_text('{"workloads":[]}\n', encoding="utf-8")
-            with zipfile.ZipFile(library / "runtime.jar", "w") as archive:
-                archive.writestr("com/example/Main.class", b"class")
-
+            library = Path(directory) / "missing" / "lib"
             with self.assertRaisesRegex(
-                validation.ValidationError,
-                "no JAR containing `workload-catalogue.json`",
+                validation.ValidationError, "Runtime distribution is missing"
             ):
-                validation.verify_packaged_workload_catalogue(library, catalogue)
-
-    def test_unreadable_runtime_classpath_jar_is_rejected(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            library = root / "runtime" / "lib"
-            library.mkdir(parents=True)
-            catalogue = root / "workload-catalogue.json"
-            expected = b'{"workloads":[]}\n'
-            catalogue.write_bytes(expected)
-            with zipfile.ZipFile(library / "service.jar", "w") as archive:
-                archive.writestr("workload-catalogue.json", expected)
-            (library / "broken-dependency.jar").write_bytes(b"not a jar")
-
-            with self.assertRaisesRegex(
-                validation.ValidationError,
-                "runtime classpath JAR could not be inspected",
-            ):
-                validation.verify_packaged_workload_catalogue(library, catalogue)
-
-    def test_duplicate_catalogue_entries_in_one_jar_are_rejected(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            library = root / "runtime" / "lib"
-            library.mkdir(parents=True)
-            catalogue = root / "workload-catalogue.json"
-            expected = b'{"workloads":[]}\n'
-            catalogue.write_bytes(expected)
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore", UserWarning)
-                with zipfile.ZipFile(library / "service.jar", "w") as archive:
-                    archive.writestr("workload-catalogue.json", expected)
-                    archive.writestr("workload-catalogue.json", b'{"workloads":[]}\n ')
-
-            with self.assertRaisesRegex(
-                validation.ValidationError, "ambiguous workload catalogue"
-            ):
-                validation.verify_packaged_workload_catalogue(library, catalogue)
-
-    def test_every_catalogue_copy_on_runtime_classpath_must_match(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            library = root / "runtime" / "lib"
-            library.mkdir(parents=True)
-            catalogue = root / "workload-catalogue.json"
-            expected = b'{"workloads":[]}\n'
-            catalogue.write_bytes(expected)
-            for name, contents in (
-                ("service.jar", expected),
-                ("stale-service-copy.jar", b'{"workloads":[{"status":"prepared"}]}\n'),
-            ):
-                with zipfile.ZipFile(library / name, "w") as archive:
-                    archive.writestr("workload-catalogue.json", contents)
-
-            with self.assertRaisesRegex(
-                validation.ValidationError, "stale or inconsistent"
-            ):
-                validation.verify_packaged_workload_catalogue(library, catalogue)
+                validation.fingerprint_runtime_classpath_jars(library)
 
 
 class TestArchitectureApprovalGate(unittest.TestCase):

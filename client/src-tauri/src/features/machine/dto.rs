@@ -159,8 +159,7 @@ mod tests {
             native_overhead_bytes: 512,
             estimated_jvm_memory_bytes: u64::MAX,
             per_trial_slot_memory_budget_bytes: u64::MAX,
-            source_of_trial_slot_memory_budget:
-                SourceOfTrialSlotMemoryBudget::ConservativeRuntimeEnvelope,
+            source_of_trial_slot_memory_budget: SourceOfTrialSlotMemoryBudget::Default,
             source_of_heap_configuration: SourceOfJvmHeapConfiguration::Environment,
             source_of_memory_limit: SourceOfJvmMemoryLimit::CgroupV2,
             effective_memory_limit_bytes: Some(u64::MAX),
@@ -168,7 +167,6 @@ mod tests {
             system_application_reserve_bytes: Some(1_536),
             usable_memory_budget_bytes: u64::MAX,
             maximum_trial_slot_capacity_by_memory,
-            workload_memory_capacity_estimates: Vec::new(),
         }
     }
 
