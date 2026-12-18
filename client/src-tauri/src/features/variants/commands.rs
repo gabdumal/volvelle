@@ -41,9 +41,6 @@ pub async fn create_variant_in_prototype(
     )
     .await
     .map_err(CommandErrorOfVariant::from)?;
-    if !result.already_existed {
-        state.database_changes.publish_after_commit();
-    }
     Ok(ResponseOfVariantCreation {
         variant: VariantInPrototypeList::from(&result.variant),
         already_existed: result.already_existed,
@@ -94,7 +91,6 @@ pub async fn delete_variant_in_prototype(
 
         match operations::delete_variant(&state.database, id_of_prototype, id_of_variant).await {
             Ok(()) => {
-                state.database_changes.publish_after_commit();
                 state.database_changes.publish_simulation_data_after_commit(
                     EventOfSimulationDataChanged::new(
                         None,
@@ -156,7 +152,6 @@ pub async fn update_activation_of_variants(
     operations::update_activation_of_variants(&state.database, id_of_prototype, updates)
         .await
         .map_err(CommandErrorOfVariant::from)?;
-    state.database_changes.publish_after_commit();
     Ok(())
 }
 
@@ -179,7 +174,6 @@ pub async fn update_annotations_of_variant(
     )
     .await
     .map_err(CommandErrorOfVariant::from)?;
-    state.database_changes.publish_after_commit();
     Ok(ResponseOfVariantUpdate::from(&variant))
 }
 

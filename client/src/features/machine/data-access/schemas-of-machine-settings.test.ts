@@ -30,7 +30,7 @@ const MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY =
 const NUMERIC_MEMORY_BYTES_FOR_REJECTION = 32_000;
 const MEMORY_BYTE_COUNT_ABOVE_UNSIGNED_64_BIT_MAXIMUM = "18446744073709551616";
 const MACHINE_SETTINGS = {
-  activeTrialSlotCapacity: MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY,
+  activeTrialSlotCapacity: COUNT_OF_AVAILABLE_PARALLELISM,
   capabilities: {
     architecture: "x86_64",
     availableMemoryBytes: String(BYTES_OF_AVAILABLE_MEMORY),
@@ -55,7 +55,7 @@ const MACHINE_SETTINGS = {
     usableMemoryBudgetBytes: String(USABLE_MEMORY_BUDGET_BYTES),
   },
   preference: { mode: "all_available" },
-  trialSlotCapacityAfterRestart: MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY,
+  trialSlotCapacityAfterRestart: COUNT_OF_AVAILABLE_PARALLELISM,
 };
 
 describe("machine settings schemas", () => {
@@ -167,18 +167,18 @@ describe("machine settings schemas", () => {
     );
   });
 
-  it("accepts zero trial-slot capacity when memory admission rejects the runtime", () => {
+  it("keeps CPU concurrency separate from a zero memory-admission estimate", () => {
     expect(
       SCHEMA_OF_MACHINE_SETTINGS.safeParse({
         ...MACHINE_SETTINGS,
-        activeTrialSlotCapacity: 0,
+        activeTrialSlotCapacity: COUNT_OF_AVAILABLE_PARALLELISM,
         memoryAdmission: {
           ...MACHINE_SETTINGS.memoryAdmission,
           availableMemoryAtStartBytes: "0",
           maximumTrialSlotCapacityByMemory: 0,
           usableMemoryBudgetBytes: "0",
         },
-        trialSlotCapacityAfterRestart: 0,
+        trialSlotCapacityAfterRestart: COUNT_OF_AVAILABLE_PARALLELISM,
       }).success,
     ).toBe(true);
   });

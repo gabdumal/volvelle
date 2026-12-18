@@ -5,7 +5,7 @@ CLIENT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 WORKSPACE_ROOT="$(cd -- "$CLIENT_DIR/.." && pwd -P)"
 
 LUDII_SERVICE="$WORKSPACE_ROOT/ludii-service"
-RUNTIME_DIST="$LUDII_SERVICE/modules/runtime/build/install/ludii-runtime"
+RUNTIME_DIST="$LUDII_SERVICE/ludii-worker/build/install/ludii-worker"
 STAGING="$CLIENT_DIR/src-tauri/resources/ludii-service"
 
 JAVA_EXECUTABLE=""
@@ -16,14 +16,14 @@ else
 fi
 
 if [[ -z "$JAVA_EXECUTABLE" ]]; then
-    echo "Java 25 or newer is required to package the Ludii runtime, but Java was not found." >&2
+    echo "Java 25 or newer is required to package the Ludii worker, but Java was not found." >&2
     exit 1
 fi
 
 JAVA_VERSION_OUTPUT="$("$JAVA_EXECUTABLE" -version 2>&1)"
 JAVA_MAJOR_VERSION="$(printf '%s\n' "$JAVA_VERSION_OUTPUT" | awk -F '\"' '/version/ { split($2, parts, /\./); if (parts[1] == "1") print parts[2]; else { match(parts[1], /^[0-9]+/); print substr(parts[1], RSTART, RLENGTH) } exit }')"
 if [[ -z "$JAVA_MAJOR_VERSION" || "$JAVA_MAJOR_VERSION" -lt 25 ]]; then
-    echo "Java 25 or newer is required to package the Ludii runtime." >&2
+    echo "Java 25 or newer is required to package the Ludii worker." >&2
     printf '%s\n' "$JAVA_VERSION_OUTPUT" >&2
     exit 1
 fi
@@ -46,16 +46,16 @@ if [[ ! -x "$LUDII_SERVICE/gradlew" ]]; then
     exit 1
 fi
 
-if [[ ! -f "$LUDII_SERVICE/modules/service/libs/Ludii-1.3.14.jar" ]]; then
+if [[ ! -f "$LUDII_SERVICE/ludii-worker/libs/Ludii-1.3.14.jar" ]]; then
     echo "The Ludii 1.3.14 dependency is missing." >&2
-    echo "Expected: $LUDII_SERVICE/modules/service/libs/Ludii-1.3.14.jar" >&2
+    echo "Expected: $LUDII_SERVICE/ludii-worker/libs/Ludii-1.3.14.jar" >&2
     exit 1
 fi
 
-echo "Building the unified Ludii runtime with $JAVA_EXECUTABLE..."
+echo "Building the Ludii worker with $JAVA_EXECUTABLE..."
 "$LUDII_SERVICE/gradlew" \
     -p "$LUDII_SERVICE" \
-    :runtime:installDist
+    :ludii-worker:installDist
 
 verify_distribution() {
     local distribution="$1"
@@ -68,7 +68,7 @@ verify_distribution() {
     fi
 
     if [[ ! -f "$distribution/lib/Ludii-1.3.14.jar" ]]; then
-        echo "Ludii-1.3.14.jar is missing from the $label runtime distribution." >&2
+        echo "Ludii-1.3.14.jar is missing from the $label worker distribution." >&2
         exit 1
     fi
 
@@ -88,12 +88,12 @@ verify_distribution() {
     fi
 }
 
-verify_distribution "$RUNTIME_DIST" "com/gabdumal/volvelle/runtime/MainKt.class" "Ludii runtime"
+verify_distribution "$RUNTIME_DIST" "com/gabdumal/volvelle/runtime/MainKt.class" "Ludii worker"
 
 echo "Preparing Tauri resources..."
 rm -rf "$STAGING"
 mkdir -p "$STAGING/runtime/lib"
 cp -R "$RUNTIME_DIST/lib/." "$STAGING/runtime/lib/"
 
-echo "Ludii runtime is ready."
+echo "Ludii worker is ready."
 echo "Runtime resources: $STAGING/runtime/lib"

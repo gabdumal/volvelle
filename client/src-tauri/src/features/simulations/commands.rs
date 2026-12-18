@@ -236,7 +236,6 @@ pub async fn create_simulation(
     let simulation = result.map_err(|error| {
         CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
     })?;
-    state.database_changes.publish_after_commit();
     state
         .database_changes
         .publish_simulation_data_after_commit(EventOfSimulationDataChanged::new(
@@ -297,7 +296,6 @@ pub async fn update_annotations_of_simulation(
     )
     .await
     .map_err(ErrorOfSimulationCommand::Operation)?;
-    state.database_changes.publish_after_commit();
     state
         .database_changes
         .publish_simulation_data_after_commit(EventOfSimulationDataChanged::new(
@@ -326,7 +324,6 @@ pub async fn delete_simulation(
         .await
         .map_err(ErrorOfSimulationCommand::Operation)
         .map_err(CommandErrorOfSimulation::from)?;
-    state.database_changes.publish_after_commit();
     state
         .database_changes
         .publish_simulation_data_after_commit(EventOfSimulationDataChanged::new(

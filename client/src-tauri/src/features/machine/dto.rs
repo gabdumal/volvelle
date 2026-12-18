@@ -45,7 +45,7 @@ fn count_for_typescript(count: usize) -> u32 {
     u32::try_from(count).unwrap_or(u32::MAX)
 }
 
-/// The startup memory-admission estimate for the one JVM and its logical trial slots.
+/// The startup memory-admission estimate for the JVM and generic Trial workload envelope.
 /// Every byte count is serialized as a decimal string to preserve the full `u64` range.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -115,10 +115,8 @@ impl ResponseOfMachineSettings {
         active_trial_slot_capacity: usize,
         memory_plan: &PlanOfLudiiRuntimeMemory,
     ) -> Self {
-        let trial_slot_capacity_after_restart = resolve_trial_slot_capacity(
-            preference,
-            memory_plan.maximum_trial_slot_capacity_by_memory,
-        );
+        let trial_slot_capacity_after_restart =
+            resolve_trial_slot_capacity(preference, capabilities.available_parallelism);
 
         Self {
             capabilities: capabilities.into(),
@@ -203,7 +201,7 @@ mod tests {
     }
 
     #[test]
-    fn response_does_not_clamp_user_preference_to_cpu_parallelism() {
+    fn response_clamps_user_preference_to_effective_cpu_parallelism() {
         let response = ResponseOfMachineSettings::new(
             capabilities(2),
             PreferenceOfTrialSlots::Limited { limit: 4 },
@@ -211,11 +209,11 @@ mod tests {
             &memory_plan(8),
         );
 
-        assert_eq!(response.trial_slot_capacity_after_restart, 4);
+        assert_eq!(response.trial_slot_capacity_after_restart, 2);
     }
 
     #[test]
-    fn all_available_uses_hard_memory_capacity_even_when_cpu_parallelism_is_lower() {
+    fn all_available_uses_effective_cpu_parallelism() {
         let response = ResponseOfMachineSettings::new(
             capabilities(2),
             PreferenceOfTrialSlots::AllAvailable,
@@ -223,24 +221,30 @@ mod tests {
             &memory_plan(8),
         );
 
-        assert_eq!(response.trial_slot_capacity_after_restart, 8);
+        assert_eq!(response.trial_slot_capacity_after_restart, 2);
     }
 
     #[test]
-    fn response_reports_zero_trial_slots_when_memory_admission_rejects_runtime_startup() {
+    fn memory_admission_remains_a_diagnostic_separate_from_cpu_concurrency() {
         let response = ResponseOfMachineSettings::new(
             capabilities(16),
             PreferenceOfTrialSlots::AllAvailable,
-            0,
+            16,
             &memory_plan(0),
         );
 
-        assert_eq!(response.active_trial_slot_capacity, 0);
-        assert_eq!(response.trial_slot_capacity_after_restart, 0);
+        assert_eq!(response.active_trial_slot_capacity, 16);
+        assert_eq!(response.trial_slot_capacity_after_restart, 16);
+        assert_eq!(
+            response
+                .memory_admission
+                .maximum_trial_slot_capacity_by_memory,
+            0
+        );
     }
 
     #[test]
-    fn memory_admission_capacity_is_clamped_to_the_signed_runtime_representation() {
+    fn memory_admission_capacity_is_clamped_while_trial_capacity_remains_cpu_limited() {
         let response = ResponseOfMachineSettings::new(
             capabilities(16),
             PreferenceOfTrialSlots::AllAvailable,
@@ -254,7 +258,7 @@ mod tests {
                 .maximum_trial_slot_capacity_by_memory,
             i32::MAX as u32
         );
-        assert_eq!(response.trial_slot_capacity_after_restart, i32::MAX as u32);
+        assert_eq!(response.trial_slot_capacity_after_restart, 16);
     }
 
     #[test]

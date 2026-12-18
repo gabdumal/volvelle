@@ -1,8 +1,8 @@
-//! Machine-local user preferences that reduce, but never increase, hard trial-slot capacity.
+//! Machine-local user preferences that reduce, but never increase, effective CPU parallelism.
 //!
-//! Hardware and resource limits are detected at runtime and are never persisted. The
-//! optional user preference is an upper bound selected by the user; it is applied only
-//! after the independently calculated memory-safety and runtime-representation limits.
+//! Hardware limits are detected at runtime and are never persisted. The optional user
+//! preference is an upper bound selected by the user; memory safety is handled separately
+//! by the execution coordinator.
 
 use std::{
     fs,
@@ -19,8 +19,8 @@ const KEY_OF_TRIAL_SLOT_PREFERENCE: &str = "trialSlots";
 
 /// Optional user-selected ceiling for concurrently executing trials.
 ///
-/// `AllAvailable` means use the complete hard resource-admitted capacity. `Limited`
-/// expresses the user's own lower ceiling; it is not inferred from CPU or performance.
+/// `AllAvailable` means use all effective CPU parallelism. `Limited` expresses
+/// the user's own lower ceiling; it is not inferred from performance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type, Default)]
 #[serde(tag = "mode", rename_all = "snake_case")]
 pub enum PreferenceOfTrialSlots {
@@ -32,21 +32,21 @@ pub enum PreferenceOfTrialSlots {
 }
 
 impl PreferenceOfTrialSlots {
-    /// Applies the optional user ceiling to hard memory/runtime capacity only.
-    pub fn effective_capacity(self, maximum_hard_capacity: usize) -> usize {
-        let maximum_hard_capacity = maximum_hard_capacity.min(i32::MAX as usize);
+    /// Applies the optional user ceiling to effective CPU parallelism.
+    pub fn effective_capacity(self, maximum_capacity: usize) -> usize {
+        let maximum_capacity = maximum_capacity.min(i32::MAX as usize);
         match self {
-            Self::AllAvailable => maximum_hard_capacity,
+            Self::AllAvailable => maximum_capacity,
             Self::Limited { limit } => usize::try_from(limit)
                 .unwrap_or(usize::MAX)
                 .max(1)
-                .min(maximum_hard_capacity),
+                .min(maximum_capacity),
         }
     }
 
-    /// Validates a custom limit against hard capacity, never CPU parallelism or benchmarks.
-    pub fn validate_for_hard_capacity(self, maximum_hard_capacity: usize) -> Result<(), String> {
-        let maximum_hard_capacity = maximum_hard_capacity.min(i32::MAX as usize);
+    /// Validates a custom limit against effective CPU parallelism.
+    pub fn validate_for_maximum_capacity(self, maximum_capacity: usize) -> Result<(), String> {
+        let maximum_capacity = maximum_capacity.min(i32::MAX as usize);
         match self {
             Self::AllAvailable => Ok(()),
             Self::Limited { limit: 0 } => {
@@ -54,9 +54,9 @@ impl PreferenceOfTrialSlots {
             }
             Self::Limited { limit } => {
                 let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-                if limit > maximum_hard_capacity {
+                if limit > maximum_capacity {
                     Err(format!(
-                        "The custom trial-slot limit cannot exceed the current hard memory/runtime capacity of {maximum_hard_capacity}."
+                        "The custom trial-slot limit cannot exceed effective CPU parallelism ({maximum_capacity})."
                     ))
                 } else {
                     Ok(())
@@ -73,12 +73,12 @@ impl PreferenceOfTrialSlots {
     }
 }
 
-/// Resolves the runtime trial-slot ceiling from hard capacity and the optional user cap.
+/// Resolves the trial concurrency ceiling from CPU parallelism and the optional user cap.
 pub fn resolve_trial_slot_capacity(
     preference: PreferenceOfTrialSlots,
-    maximum_hard_capacity: usize,
+    maximum_capacity: usize,
 ) -> usize {
-    preference.effective_capacity(maximum_hard_capacity)
+    preference.effective_capacity(maximum_capacity)
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -89,9 +89,9 @@ struct FileOfMachineSettings {
 
 /// Rust-owned, machine-local user preference storage.
 ///
-/// A saved preference is applied at the next application launch because the single JVM's
-/// slot allocator is created once during startup. Saving it never resizes or interrupts the
-/// current runtime. If hardware/memory constraints later decrease, the saved value is safely
+/// A saved preference is applied at the next application launch because the execution
+/// semaphore is created once during startup. Saving it never resizes or interrupts the
+/// current runtime. If effective CPU parallelism later decreases, the saved value is safely
 /// clamped at startup and the UI explains the changed maximum.
 pub struct StateOfMachineSettings {
     path: PathBuf,
@@ -116,9 +116,9 @@ impl StateOfMachineSettings {
     pub fn save_preference(
         &self,
         preference: PreferenceOfTrialSlots,
-        maximum_hard_capacity: usize,
+        maximum_capacity: usize,
     ) -> Result<(), String> {
-        preference.validate_for_hard_capacity(maximum_hard_capacity)?;
+        preference.validate_for_maximum_capacity(maximum_capacity)?;
 
         let mut current_preference = self
             .preference
@@ -143,7 +143,7 @@ fn load_preference(path: &Path) -> PreferenceOfTrialSlots {
             return PreferenceOfTrialSlots::default();
         }
         Err(error) => {
-            tracing::warn!(%error, "Could not read machine settings; using all hard-admitted trial slots");
+            tracing::warn!(%error, "Could not read machine settings; using all available CPU parallelism");
             return PreferenceOfTrialSlots::default();
         }
     };
@@ -151,7 +151,7 @@ fn load_preference(path: &Path) -> PreferenceOfTrialSlots {
     let value = match serde_json::from_slice::<Value>(&contents) {
         Ok(value) => value,
         Err(error) => {
-            tracing::warn!(%error, "Machine settings are invalid; using all hard-admitted trial slots");
+            tracing::warn!(%error, "Machine settings are invalid; using all available CPU parallelism");
             return PreferenceOfTrialSlots::default();
         }
     };
@@ -167,11 +167,11 @@ fn load_preference(path: &Path) -> PreferenceOfTrialSlots {
         }) {
         Ok(preference) if preference.is_valid() => preference,
         Ok(_) => {
-            tracing::warn!("Saved trial-slot limit is zero; using all hard-admitted trial slots");
+            tracing::warn!("Saved trial-slot limit is zero; using all available CPU parallelism");
             PreferenceOfTrialSlots::default()
         }
         Err(error) => {
-            tracing::warn!(%error, "Machine settings are invalid; using all hard-admitted trial slots");
+            tracing::warn!(%error, "Machine settings are invalid; using all available CPU parallelism");
             PreferenceOfTrialSlots::default()
         }
     }
@@ -182,7 +182,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_available_uses_hard_capacity_without_considering_cpu() {
+    fn all_available_uses_effective_cpu_parallelism() {
         assert_eq!(
             resolve_trial_slot_capacity(PreferenceOfTrialSlots::AllAvailable, 10),
             10
@@ -190,7 +190,7 @@ mod tests {
     }
 
     #[test]
-    fn user_custom_limit_reduces_hard_capacity() {
+    fn user_custom_limit_reduces_cpu_parallelism() {
         assert_eq!(
             resolve_trial_slot_capacity(PreferenceOfTrialSlots::Limited { limit: 4 }, 10),
             4
@@ -198,7 +198,7 @@ mod tests {
     }
 
     #[test]
-    fn stored_custom_limit_is_clamped_when_hard_capacity_falls() {
+    fn stored_custom_limit_is_clamped_when_cpu_parallelism_falls() {
         assert_eq!(
             resolve_trial_slot_capacity(PreferenceOfTrialSlots::Limited { limit: 8 }, 6),
             6
@@ -214,20 +214,20 @@ mod tests {
     }
 
     #[test]
-    fn user_custom_limit_is_validated_against_hard_capacity_not_cpu_parallelism() {
+    fn user_custom_limit_is_validated_against_cpu_parallelism() {
         assert!(
             PreferenceOfTrialSlots::Limited { limit: 10 }
-                .validate_for_hard_capacity(10)
+                .validate_for_maximum_capacity(10)
                 .is_ok()
         );
         assert!(
             PreferenceOfTrialSlots::Limited { limit: 11 }
-                .validate_for_hard_capacity(10)
+                .validate_for_maximum_capacity(10)
                 .is_err()
         );
         assert!(
             PreferenceOfTrialSlots::Limited { limit: 0 }
-                .validate_for_hard_capacity(10)
+                .validate_for_maximum_capacity(10)
                 .is_err()
         );
     }

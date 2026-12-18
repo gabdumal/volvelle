@@ -33,7 +33,6 @@ pub async fn create_prototype_in_project(
     )
     .await
     .map_err(CommandErrorOfPrototype::from)?;
-    state.database_changes.publish_after_commit();
     Ok(ResponseOfPrototypeCreation::from(&prototype))
 }
 
@@ -85,7 +84,6 @@ pub async fn update_prototype_in_project(
     )
     .await
     .map_err(CommandErrorOfPrototype::from)?;
-    state.database_changes.publish_after_commit();
     Ok(PrototypeInProjectList::from(prototype))
 }
 
@@ -100,7 +98,6 @@ pub async fn delete_prototype_in_project(
     operations::delete_prototype(&state.database, id_of_project, id_of_prototype)
         .await
         .map_err(CommandErrorOfPrototype::from)?;
-    state.database_changes.publish_after_commit();
     Ok(())
 }
 

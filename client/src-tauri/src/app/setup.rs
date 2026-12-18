@@ -10,7 +10,7 @@ use tauri_specta::{Builder, ErrorHandlingMode, collect_commands};
 
 use crate::features::simulations::coordinator::CoordinatorOfSimulations;
 use crate::{
-    app::{database_watcher::WatcherOfDatabase, state::StateOfApp},
+    app::state::StateOfApp,
     features::{machine, projects, prototypes, simulations, variants},
     infrastructure::{
         database::connect_database,
@@ -312,20 +312,20 @@ pub fn run() {
             let total_memory_bytes = capabilities_of_machine.total_memory_bytes;
             let admission_of_ludii_runtime =
                 AdmissionOfLudiiRuntime::detect(&capabilities_of_machine);
-            let maximum_capacity_by_memory = admission_of_ludii_runtime
-                .maximum_trial_slot_capacity_by_memory()
+            let maximum_capacity_by_cpu = capabilities_of_machine
+                .available_parallelism
                 .min(i32::MAX as usize);
             let state_of_machine_settings = StateOfMachineSettings::load(path_of_machine_settings);
             let trial_slot_preference = state_of_machine_settings.preference();
             let execution_slot_capacity =
-                resolve_trial_slot_capacity(trial_slot_preference, maximum_capacity_by_memory);
+                resolve_trial_slot_capacity(trial_slot_preference, maximum_capacity_by_cpu);
             tracing::info!(
                 available_parallelism = capabilities_of_machine.available_parallelism,
                 physical_core_count = ?capabilities_of_machine.physical_core_count,
                 logical_processor_count = capabilities_of_machine.logical_processor_count,
                 trial_slot_preference = ?trial_slot_preference,
                 execution_slot_capacity,
-                maximum_capacity_by_memory,
+                maximum_capacity_by_cpu,
                 affinity_processor_count = ?capabilities_of_machine
                     .resource_diagnostics
                     .affinity_processor_count,
@@ -368,7 +368,7 @@ pub fn run() {
                     .resource_diagnostics
                     .cgroup_cpu_throttled_usec,
                 runtime_memory_admission = admission_of_ludii_runtime.can_admit_ludii_runtime(),
-                "Configured the single Ludii runtime using hard memory admission and the optional user trial-slot ceiling"
+                "Configured Trial concurrency from effective CPU parallelism and the optional lower user ceiling"
             );
             application.manage(capabilities_of_machine);
             application.manage(admission_of_ludii_runtime.clone());
@@ -387,7 +387,6 @@ pub fn run() {
             let ludii_runtime = RuntimeOfLudii::start(
                 application.handle(),
                 admission_of_ludii_runtime.clone(),
-                execution_slot_capacity,
             );
             application.manage(ludii_runtime.clone());
 
@@ -445,16 +444,6 @@ pub fn run() {
                     }
                 }
             });
-
-            // Watch the containing directory, not just the main file: SQLite uses
-            // WAL and may create, rename, checkpoint, or remove sidecar files.
-            let watcher_of_database = tauri::async_runtime::block_on(WatcherOfDatabase::start(
-                &path_of_database,
-                database,
-                publisher_of_database_changes,
-                coordinator.clone(),
-            ))?;
-            application.manage(watcher_of_database);
             coordinator.start_scheduler();
 
             Ok(())
@@ -468,9 +457,6 @@ pub fn run() {
             if let Some(coordinator) = application_handle.try_state::<CoordinatorOfSimulations>() {
                 let coordinator = coordinator.inner().clone();
                 tauri::async_runtime::block_on(coordinator.shutdown_all());
-            }
-            if let Some(watcher_of_database) = application_handle.try_state::<WatcherOfDatabase>() {
-                tauri::async_runtime::block_on(watcher_of_database.shutdown());
             }
             if let Some(ludii_runtime) = application_handle.try_state::<RuntimeOfLudii>() {
                 ludii_runtime.shutdown_and_wait();

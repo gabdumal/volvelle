@@ -1,7 +1,8 @@
-//! Read-only host and cgroup resource probes used by capacity admission and diagnostics.
+//! Read-only host and cgroup memory/pressure probes plus supplemental CPU diagnostics.
 //!
-//! The probe deliberately records missing information as `None`. It never substitutes a
-//! guessed physical-core count, an unlimited cgroup value, or host headroom for an unreadable
+//! The probe deliberately records missing information as `None`. CPU concurrency is derived
+//! separately from the standard-library process-parallelism API; these CPU counters are
+//! informational only. Memory measurements never substitute host headroom for an unreadable
 //! finite cgroup limit.
 
 use std::{collections::HashMap, fs, path::Path};
@@ -50,23 +51,6 @@ pub struct CgroupResourceSnapshot {
     pub memory_pressure_avg10_basis_points: Option<u32>,
 }
 
-/// Detects the current process's resource boundaries and additional pressure signals.
-pub fn detect_online_logical_processor_count(fallback_count: usize) -> usize {
-    #[cfg(target_os = "linux")]
-    {
-        resolve_online_logical_processor_count(
-            fs::read_to_string("/sys/devices/system/cpu/online")
-                .ok()
-                .as_deref(),
-            fallback_count,
-        )
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        fallback_count.max(1)
-    }
-}
-
 pub fn detect_diagnostics_of_machine_resources() -> DiagnosticsOfMachineResources {
     let mut diagnostics = DiagnosticsOfMachineResources {
         affinity_processor_count: detect_affinity_processor_count(),
@@ -102,37 +86,6 @@ pub fn detect_diagnostics_of_machine_resources() -> DiagnosticsOfMachineResource
     }
 
     diagnostics
-}
-
-/// Uses the Linux online CPU list when valid and otherwise keeps the detected fallback.
-pub fn resolve_online_logical_processor_count(
-    online_cpu_list: Option<&str>,
-    fallback_count: usize,
-) -> usize {
-    online_cpu_list
-        .and_then(count_cpu_list)
-        .unwrap_or(fallback_count.max(1))
-}
-
-/// Returns the strictest detected integer trial-slot parallelism limit.
-/// A positive quota below one core still permits one scheduled trial, albeit throttled.
-pub fn effective_cpu_parallelism(
-    process_parallelism: usize,
-    online_logical_processors: usize,
-    affinity_processors: Option<usize>,
-    quota_millicores: Option<u64>,
-) -> usize {
-    let mut capacity = process_parallelism
-        .max(1)
-        .min(online_logical_processors.max(1));
-    if let Some(affinity_count) = affinity_processors.filter(|count| *count > 0) {
-        capacity = capacity.min(affinity_count);
-    }
-    if let Some(quota) = quota_millicores.filter(|quota| *quota > 0) {
-        let quota_slots = usize::try_from(quota / 1_000).unwrap_or(usize::MAX).max(1);
-        capacity = capacity.min(quota_slots);
-    }
-    capacity.max(1)
 }
 
 /// Counts a Linux CPU-list expression such as `0-3,5,8-9`.
@@ -693,31 +646,6 @@ mod tests {
         assert_eq!(count_cpu_list("0-2,4-"), None);
         assert_eq!(count_cpu_list("4-2"), None);
         assert_eq!(count_cpu_list("0-18446744073709551615"), None);
-    }
-
-    #[test]
-    fn online_cpu_count_falls_back_when_sysfs_is_missing_or_malformed() {
-        assert_eq!(resolve_online_logical_processor_count(None, 6), 6);
-        assert_eq!(
-            resolve_online_logical_processor_count(Some("invalid"), 6),
-            6
-        );
-        assert_eq!(resolve_online_logical_processor_count(Some("0-3,6"), 2), 5);
-        assert_eq!(resolve_online_logical_processor_count(None, 0), 1);
-    }
-
-    #[test]
-    fn effective_cpu_capacity_uses_the_strictest_available_bound() {
-        assert_eq!(effective_cpu_parallelism(16, 12, Some(10), Some(8_000)), 8);
-        assert_eq!(effective_cpu_parallelism(16, 12, Some(10), None), 10);
-        assert_eq!(effective_cpu_parallelism(16, 12, None, Some(4_000)), 4);
-    }
-
-    #[test]
-    fn fractional_cpu_quota_does_not_create_zero_admission_capacity() {
-        assert_eq!(effective_cpu_parallelism(8, 8, Some(8), Some(500)), 1);
-        assert_eq!(effective_cpu_parallelism(8, 8, Some(8), Some(1_999)), 1);
-        assert_eq!(effective_cpu_parallelism(8, 8, Some(8), Some(2_000)), 2);
     }
 
     #[test]

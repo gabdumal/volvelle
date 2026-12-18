@@ -3,7 +3,7 @@ use tauri::State;
 use crate::{
     app::state::StateOfApp,
     features::simulations::coordinator::CoordinatorOfSimulations,
-    infrastructure::database_changes::EventOfSimulationDataChanged,
+    infrastructure::database_changes::{EventOfSimulationDataChanged, ScopeOfSimulationDataChange},
     shared::domain::ids::{IdOfProject, parse_typed_id},
 };
 
@@ -24,7 +24,6 @@ pub async fn create_project(
     let project = operations::create_project(&state.database, request.name, request.notes)
         .await
         .map_err(CommandErrorOfProject::from)?;
-    state.database_changes.publish_after_commit();
     Ok(ResponseOfProjectDetails::from(project))
 }
 
@@ -60,7 +59,6 @@ pub async fn update_project(
         operations::update_project(&state.database, id_of_project, request.name, request.notes)
             .await
             .map_err(CommandErrorOfProject::from)?;
-    state.database_changes.publish_after_commit();
     Ok(ResponseOfProjectDetails::from(project))
 }
 
@@ -82,9 +80,17 @@ pub async fn delete_project(
 
         match operations::delete_project(&state.database, id_of_project).await {
             Ok(()) => {
-                state.database_changes.publish_after_commit();
                 state.database_changes.publish_simulation_data_after_commit(
-                    EventOfSimulationDataChanged::all_simulation_data(),
+                    EventOfSimulationDataChanged::new(
+                        None,
+                        None,
+                        [
+                            ScopeOfSimulationDataChange::Queue,
+                            ScopeOfSimulationDataChange::Simulation,
+                            ScopeOfSimulationDataChange::Trials,
+                            ScopeOfSimulationDataChange::Summary,
+                        ],
+                    ),
                 );
                 return Ok(());
             }

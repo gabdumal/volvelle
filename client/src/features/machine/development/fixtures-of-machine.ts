@@ -33,14 +33,17 @@ const MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY =
 const MACHINE_RESOURCE_USAGE: EventOfMachineResourceUsage = {
   availableMemoryBytes: String(AVAILABLE_MEMORY_BYTES),
   cpuUsagePercent: CPU_USAGE_PERCENT,
-  effectiveTrialSlotCapacity: MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY,
-  maximumTrialSlotCapacity: MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY,
+  effectiveTrialSlotCapacity: Math.min(
+    MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY,
+    COUNT_OF_AVAILABLE_PARALLELISM,
+  ),
+  maximumTrialSlotCapacity: COUNT_OF_AVAILABLE_PARALLELISM,
   totalMemoryBytes: String(TOTAL_MEMORY_BYTES),
   usedMemoryBytes: String(GIBIBYTES_OF_USED_MEMORY * BYTES_PER_GIBIBYTE),
 };
 
 const MACHINE_SETTINGS: ResponseOfMachineSettings = {
-  activeTrialSlotCapacity: MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY,
+  activeTrialSlotCapacity: COUNT_OF_AVAILABLE_PARALLELISM,
   capabilities: {
     architecture: "x86_64",
     availableMemoryBytes: String(AVAILABLE_MEMORY_BYTES),
@@ -65,7 +68,7 @@ const MACHINE_SETTINGS: ResponseOfMachineSettings = {
     usableMemoryBudgetBytes: String(USABLE_MEMORY_BUDGET_BYTES),
   },
   preference: { mode: "all_available" },
-  trialSlotCapacityAfterRestart: MAXIMUM_TRIAL_SLOT_CAPACITY_BY_MEMORY,
+  trialSlotCapacityAfterRestart: COUNT_OF_AVAILABLE_PARALLELISM,
 };
 
 export { MACHINE_RESOURCE_USAGE, MACHINE_SETTINGS };

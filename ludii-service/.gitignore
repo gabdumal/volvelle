@@ -47,3 +47,6 @@ bin/
 
 # Local test data
 **/src/test-data/
+
+# Locally restored third-party runtime dependency
+/ludii-worker/libs/*.jar

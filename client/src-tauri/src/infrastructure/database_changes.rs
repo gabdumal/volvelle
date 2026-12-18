@@ -1,7 +1,6 @@
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-pub const EVENT_OF_DATABASE_CHANGE: &str = "database-changed";
 pub const EVENT_OF_SIMULATION_DATA_CHANGE: &str = "simulation-data-changed";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -41,19 +40,6 @@ impl EventOfSimulationDataChanged {
             scopes: unique_scopes,
         }
     }
-
-    pub fn all_simulation_data() -> Self {
-        Self::new(
-            None,
-            None,
-            [
-                ScopeOfSimulationDataChange::Queue,
-                ScopeOfSimulationDataChange::Simulation,
-                ScopeOfSimulationDataChange::Trials,
-                ScopeOfSimulationDataChange::Summary,
-            ],
-        )
-    }
 }
 
 /// Publishes lightweight invalidations after application-owned database writes.
@@ -76,17 +62,6 @@ impl PublisherOfDatabaseChanges {
         Self::default()
     }
 
-    /// Emits the general database invalidation used by non-simulation features.
-    pub fn publish_after_commit(&self) {
-        let Some(application) = &self.application else {
-            return;
-        };
-
-        if let Err(error) = application.emit(EVENT_OF_DATABASE_CHANGE, ()) {
-            tracing::warn!(%error, "Could not publish the database-change event");
-        }
-    }
-
     /// Emits the scoped simulation invalidation consumed by the app-level listener.
     pub fn publish_simulation_data_after_commit(&self, event: EventOfSimulationDataChanged) {
         let Some(application) = &self.application else {
@@ -96,16 +71,6 @@ impl PublisherOfDatabaseChanges {
         if let Err(error) = application.emit(EVENT_OF_SIMULATION_DATA_CHANGE, event) {
             tracing::warn!(%error, "Could not publish the simulation-data-change event");
         }
-    }
-
-    /// A commit observed from another SQLite connection is not attributed to a
-    /// particular command path, so conservatively invalidate every simulation
-    /// projection as well as general database data.
-    pub fn publish_observed_database_change(&self) {
-        self.publish_after_commit();
-        self.publish_simulation_data_after_commit(
-            EventOfSimulationDataChanged::all_simulation_data(),
-        );
     }
 }
 
@@ -133,17 +98,6 @@ mod tests {
             json!({
                 "idOfSimulation": "simulation-1",
                 "idOfVariant": "variant-1",
-                "scopes": ["queue", "simulation", "trials", "summary"]
-            })
-        );
-    }
-
-    #[test]
-    fn broad_simulation_change_event_omits_unknown_identifiers() {
-        let event = EventOfSimulationDataChanged::all_simulation_data();
-        assert_eq!(
-            serde_json::to_value(event).unwrap(),
-            json!({
                 "scopes": ["queue", "simulation", "trials", "summary"]
             })
         );

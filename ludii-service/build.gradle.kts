@@ -10,32 +10,15 @@ plugins {
 group = "com.gabdumal.volvelle"
 version = "0.1.0"
 
-// Resolve plugin IDs and shared test dependencies once in the root project.
-val idOfKotlinJvmPlugin =
-    libs.plugins.kotlin.jvm
-        .get()
-        .pluginId
-val idOfKtlintPlugin =
-    libs.plugins.ktlint
-        .get()
-        .pluginId
-val idOfDetektPlugin =
-    libs.plugins.detekt
-        .get()
-        .pluginId
-
-val dependenciesForTests =
-    listOf(
-        libs.kotest.runner,
-        libs.kotest.assertions,
-        libs.kotest.property,
-    )
+val idOfKotlinJvmPlugin = libs.plugins.kotlin.jvm.get().pluginId
+val idOfKtlintPlugin = libs.plugins.ktlint.get().pluginId
+val idOfDetektPlugin = libs.plugins.detekt.get().pluginId
+val dependenciesForTests = listOf(libs.kotest.runner, libs.kotest.assertions, libs.kotest.property)
 
 subprojects {
     group = rootProject.group
     version = rootProject.version
 
-    // Every module in this build is a Kotlin/JVM module.
     apply(plugin = idOfKotlinJvmPlugin)
     apply(plugin = idOfKtlintPlugin)
     apply(plugin = idOfDetektPlugin)

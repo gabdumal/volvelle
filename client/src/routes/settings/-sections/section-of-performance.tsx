@@ -34,7 +34,7 @@ import { RadioGroup, RadioGroupItem } from "@/shared/components/ui/radio-group";
 import { formatMemoryInGibibytes } from "@/shared/lib/format-memory-in-gibibytes";
 import { mutationFunctionWithDevelopmentState } from "@/shared/mutation/mutation-function-with-development-state";
 
-const NO_ACTIVE_TRIAL_SLOT_CAPACITY = 0;
+const NO_MEMORY_SUPPORTED_TRIAL_SLOTS = 0;
 const MINIMUM_COUNT_OF_TRIAL_SLOTS = 1;
 
 const labelOfMemoryLimitSource = (source: SourceOfJvmMemoryLimit): string => {
@@ -93,7 +93,7 @@ const SectionOfPerformance = () => {
     setLimitOfTrialSlots(
       settings.preference.mode === "limited"
         ? String(settings.preference.limit)
-        : String(settings.memoryAdmission.maximumTrialSlotCapacityByMemory),
+        : String(settings.capabilities.availableParallelism),
     );
   }, [queryOfMachineSettings.data]);
 
@@ -124,7 +124,7 @@ const SectionOfPerformance = () => {
 
   const settings = queryOfMachineSettings.data;
   const { capabilities } = settings;
-  const maximumTrialSlotCapacity = settings.memoryAdmission.maximumTrialSlotCapacityByMemory;
+  const maximumTrialSlotCapacity = capabilities.availableParallelism;
   const numericLimitOfTrialSlots = Number(limitOfTrialSlots);
   const isValidLimitOfTrialSlots =
     Number.isInteger(numericLimitOfTrialSlots) &&
@@ -176,7 +176,8 @@ const SectionOfPerformance = () => {
         <FieldLegend>Simulation execution</FieldLegend>
         <FieldDescription>
           Choose the maximum number of trials Volvelle may run at once. By default, it uses all
-          memory-admitted slots. You may choose a lower limit. Changes apply after restart.
+          CPU-available concurrency. You may choose a lower limit. Memory safety is monitored
+          separately and may temporarily stop new Trials from starting.
         </FieldDescription>
 
         <RadioGroup
@@ -188,10 +189,10 @@ const SectionOfPerformance = () => {
           <FieldLabel className="min-w-0 flex-1 basis-92" htmlFor="trial-slots-all-available">
             <Field orientation="horizontal">
               <FieldContent>
-                <FieldTitle>All memory-admitted slots</FieldTitle>
+                <FieldTitle>All available CPU parallelism</FieldTitle>
                 <FieldDescription>
                   Allow up to {maximumTrialSlotCapacity} concurrent trials, subject to memory-safety
-                  and runtime limits.
+                  checks.
                 </FieldDescription>
               </FieldContent>
               <RadioGroupItem id="trial-slots-all-available" value="all_available" />
@@ -217,7 +218,7 @@ const SectionOfPerformance = () => {
               <FieldLabel htmlFor="trial-slot-limit">Maximum concurrent trial slots</FieldLabel>
               <FieldDescription>
                 Choose between {MINIMUM_COUNT_OF_TRIAL_SLOTS} and {maximumTrialSlotCapacity}. This
-                is your own concurrency ceiling, not a performance recommendation.
+                is your own lower concurrency ceiling.
               </FieldDescription>
             </FieldContent>
 
@@ -236,9 +237,8 @@ const SectionOfPerformance = () => {
             {settings.preference.mode === "limited" &&
             settings.preference.limit > maximumTrialSlotCapacity ? (
               <FieldError>
-                The saved limit exceeds the current hard memory/runtime capacity. Volvelle will
-                safely clamp it for this launch; choose a lower limit or use all memory-admitted
-                slots to update the saved preference.
+                The saved limit exceeds the current effective CPU parallelism. Volvelle will clamp
+                it for this launch; choose a lower limit or use all available CPU parallelism.
               </FieldError>
             ) : null}
           </Field>
@@ -275,11 +275,11 @@ const SectionOfPerformance = () => {
           </EntryOfDescriptionList>
         </ListOfDescriptionEntries>
 
-        {settings.activeTrialSlotCapacity === NO_ACTIVE_TRIAL_SLOT_CAPACITY ? (
+        {settings.memoryAdmission.maximumTrialSlotCapacityByMemory ===
+          NO_MEMORY_SUPPORTED_TRIAL_SLOTS ? (
           <FieldError>
-            The available memory budget cannot admit the estimated heap and native envelope for the
-            unified Ludii runtime. Reduce the configured heap with VOLVELLE_JVM_MAX_HEAP_MIB or free
-            system memory, then restart Volvelle. The backend log records the admission assumptions.
+            The current memory budget may not admit the configured Ludii JVM. Reduce the configured
+            heap with VOLVELLE_JVM_MAX_HEAP_MIB or free system memory, then restart Volvelle.
           </FieldError>
         ) : null}
 
@@ -472,7 +472,7 @@ const SectionOfPerformance = () => {
             orientation="vertical"
             term={
               <span className="text-sm font-normal text-muted-foreground">
-                Hard memory-admitted capacity
+                Estimated memory-supported Trial slots
               </span>
             }
             valueClassName="font-medium wrap-anywhere"

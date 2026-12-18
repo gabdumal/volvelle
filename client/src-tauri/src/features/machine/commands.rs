@@ -31,7 +31,7 @@ pub fn get_machine_settings(
 }
 
 /// Saves the user's optional lower trial-slot ceiling for the next application launch.
-/// The running JVM allocator is intentionally not resized during the current session.
+/// The execution semaphore is intentionally not resized during the current session.
 #[tauri::command]
 pub fn update_trial_slot_preference(
     request: RequestToUpdateTrialSlotPreference,
@@ -40,17 +40,15 @@ pub fn update_trial_slot_preference(
     settings: State<'_, StateOfMachineSettings>,
     memory_admission: State<'_, AdmissionOfLudiiRuntime>,
 ) -> Result<ResponseOfMachineSettings, CommandErrorOfMachineSettings> {
-    let maximum_hard_capacity = memory_admission
-        .maximum_trial_slot_capacity_by_memory()
-        .min(i32::MAX as usize);
+    let maximum_capacity = capabilities.available_parallelism.min(i32::MAX as usize);
 
     request
         .preference
-        .validate_for_hard_capacity(maximum_hard_capacity)
+        .validate_for_maximum_capacity(maximum_capacity)
         .map_err(CommandErrorOfMachineSettings::invalid_trial_slot_preference)?;
 
     settings
-        .save_preference(request.preference, maximum_hard_capacity)
+        .save_preference(request.preference, maximum_capacity)
         .map_err(CommandErrorOfMachineSettings::storage)?;
 
     Ok(response_of_machine_settings(

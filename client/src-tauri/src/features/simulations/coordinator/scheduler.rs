@@ -34,16 +34,6 @@ impl CoordinatorOfSimulations {
         self.scheduler.notification_of_work.notify_one();
     }
 
-    /// Reconcile local waiters after another process commits a database change.
-    /// Queue activation and parent teardown both re-read persisted state instead
-    /// of assuming that the process which issued a lifecycle command owns the worker.
-    pub fn notify_database_changed(&self) {
-        self.notify_queue_changed();
-        self.scheduler
-            .notification_of_simulation_control_change
-            .notify_waiters();
-    }
-
     /// Returns runtime-slot occupancy for live queue monitoring. Occupied slots
     /// include runtime startup and process-liveness checks as well as active trial leases.
     pub fn trial_slot_occupancy(&self) -> (u32, u32) {

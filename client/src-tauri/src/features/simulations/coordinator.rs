@@ -71,9 +71,8 @@ impl ControlOfSimulationScheduler {
     }
 }
 
-/// Rust-owned global scheduler. Exactly one Simulation owns the persistent execution
-/// lease. Its active trials share one supervised runtime generation through the
-/// machine-wide resource-admitted logical trial-slot pool.
+/// Rust-owned scheduler. One Simulation is active at a time; its Trials share the
+/// application-wide semaphore and supervised Ludii worker.
 #[derive(Clone)]
 pub struct CoordinatorOfSimulations {
     database: SqlitePool,
@@ -206,13 +205,13 @@ impl CoordinatorOfSimulations {
         }
     }
 
-    /// Maximum global trial concurrency admitted by the startup memory-safety budget.
-    /// CPU parallelism and performance measurements do not cap this value.
+    /// Startup concurrency ceiling derived from effective CPU parallelism and the user's
+    /// optional lower preference. Memory safety may temporarily admit fewer Trials.
     pub fn execution_slot_capacity(&self) -> usize {
         self.runtime_supervisor.execution_slot_capacity()
     }
 
-    /// Current memory-safe trial admission capacity, never greater than the startup ceiling.
+    /// Current memory-safe admission capacity, never greater than the startup ceiling.
     pub fn effective_execution_slot_capacity(&self) -> usize {
         self.memory_safety_admission.current_capacity()
     }
@@ -259,7 +258,6 @@ impl CoordinatorOfSimulations {
                     ScopeOfSimulationDataChange::Summary,
                 ],
             };
-            self.database_changes.publish_after_commit();
             self.database_changes.publish_simulation_data_after_commit(
                 EventOfSimulationDataChanged::new(
                     Some(simulation.id().to_string()),
@@ -286,7 +284,6 @@ impl CoordinatorOfSimulations {
         )
         .await;
         if result.as_ref().is_ok_and(Option::is_some) {
-            self.database_changes.publish_after_commit();
             self.database_changes.publish_simulation_data_after_commit(
                 EventOfSimulationDataChanged::new(
                     Some(id.to_string()),
@@ -317,7 +314,6 @@ impl CoordinatorOfSimulations {
         )
         .await;
         if result.is_ok() {
-            self.database_changes.publish_after_commit();
             self.database_changes.publish_simulation_data_after_commit(
                 EventOfSimulationDataChanged::new(
                     Some(update.id_of_simulation.to_string()),
@@ -350,7 +346,6 @@ impl CoordinatorOfSimulations {
         )
         .await;
         if result.is_ok() {
-            self.database_changes.publish_after_commit();
             self.database_changes.publish_simulation_data_after_commit(
                 EventOfSimulationDataChanged::new(
                     Some(id.to_string()),
@@ -375,7 +370,6 @@ impl CoordinatorOfSimulations {
                 .await
                 .ok()
                 .map(|simulation| simulation.configuration().variant.id.to_string());
-            self.database_changes.publish_after_commit();
             self.database_changes.publish_simulation_data_after_commit(
                 EventOfSimulationDataChanged::new(
                     Some(id_of_simulation.to_string()),
@@ -395,7 +389,5 @@ mod dispatch;
 mod lifecycle;
 mod scheduler;
 
-#[cfg(test)]
-mod backend_validation;
 #[cfg(test)]
 mod tests;

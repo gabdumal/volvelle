@@ -45,28 +45,9 @@ const COUNT_OF_TRIAL_SLOTS_TO_OCCUPY: usize = 2;
 const COUNT_OF_TRIALS_TO_FILL_SLOTS_AND_LEAVE_ONE_PENDING: u32 = 3;
 const SOURCE_OF_REVIEWED_TIC_TAC_TOE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../ludii-service/modules/test-fixtures/src/main/resources/games/Tic-Tac-Toe.lud"
+    "/../../ludii-service/ludii-worker/src/test/resources/games/Tic-Tac-Toe.lud"
 ));
-const CANONICAL_WORKLOAD_CATALOGUE: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../scripts/backend-validation/workload-catalogue.json"
-));
-const ID_OF_REVIEWED_TIC_TAC_TOE_RANDOM_RANDOM_PROFILE: &str = "tic-tac-toe-random-random";
-
-fn max_turns_per_player_of_reviewed_tic_tac_toe() -> i32 {
-    let campaign: serde_json::Value =
-        serde_json::from_str(CANONICAL_WORKLOAD_CATALOGUE).expect("canonical benchmark campaign");
-    campaign["workloads"]
-        .as_array()
-        .expect("canonical workload profiles")
-        .iter()
-        .find(|profile| {
-            profile["id"].as_str() == Some(ID_OF_REVIEWED_TIC_TAC_TOE_RANDOM_RANDOM_PROFILE)
-        })
-        .and_then(|profile| profile["maxTurnsPerPlayer"].as_i64())
-        .and_then(|limit| i32::try_from(limit).ok())
-        .expect("reviewed Tic-Tac-Toe Random versus Random turn limit")
-}
+const MAX_TURNS_OF_TIC_TAC_TOE_FOR_TESTS: i32 = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BehaviorOfTestWorker {
@@ -374,7 +355,7 @@ async fn create_queued_shareable_simulation_with_trial_count(
         database,
         id_of_variant,
         count_of_trials_requested,
-        max_turns_per_player_of_reviewed_tic_tac_toe(),
+        MAX_TURNS_OF_TIC_TAC_TOE_FOR_TESTS,
     )
     .await
 }
@@ -2048,34 +2029,6 @@ async fn startup_recovery_fails_an_interrupted_pause_without_retrying_active_tri
     assert_eq!(trials[0].status(), StatusOfTrial::Failed);
     assert_eq!(trials[1].status(), StatusOfTrial::Failed);
     assert_eq!(trials[2].status(), StatusOfTrial::Skipped);
-}
-
-#[tokio::test]
-async fn external_database_change_wakes_queue_and_lifecycle_waiters() {
-    let (_directory, database, _) = database_with_variant().await;
-    let factory: Arc<FactoryOfLudiiRuntime> =
-        Arc::new(|| Err("the test does not start workers".to_owned()));
-    let coordinator = CoordinatorOfSimulations::with_worker_factory(database, factory);
-
-    let notification_of_work = coordinator.scheduler.notification_of_work.notified();
-    tokio::pin!(notification_of_work);
-    notification_of_work.as_mut().enable();
-
-    let notification_of_control_change = coordinator
-        .scheduler
-        .notification_of_simulation_control_change
-        .notified();
-    tokio::pin!(notification_of_control_change);
-    notification_of_control_change.as_mut().enable();
-
-    coordinator.notify_database_changed();
-
-    tokio::time::timeout(Duration::from_secs(1), &mut notification_of_work)
-        .await
-        .expect("foreign database changes should wake the queue scheduler");
-    tokio::time::timeout(Duration::from_secs(1), &mut notification_of_control_change)
-        .await
-        .expect("foreign lifecycle transitions should wake teardown waiters");
 }
 
 #[tokio::test]

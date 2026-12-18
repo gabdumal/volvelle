@@ -12,7 +12,6 @@ use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
 
 use super::resource_probe::{
     DiagnosticsOfMachineResources, detect_diagnostics_of_machine_resources,
-    detect_online_logical_processor_count, effective_cpu_parallelism,
 };
 
 pub const EVENT_OF_MACHINE_RESOURCE_USAGE: &str = "machine-resource-usage";
@@ -66,18 +65,15 @@ impl CapabilitiesOfMachine {
         )
         .ok();
         let process_parallelism = available_parallelism_of_process();
-        let fallback_logical_processor_count = system
+        let logical_processor_count = system
             .as_ref()
             .map_or(process_parallelism, |system| system.cpus().len().max(1));
-        let logical_processor_count =
-            detect_online_logical_processor_count(fallback_logical_processor_count);
+        // `available_parallelism` already applies the platform's effective process
+        // constraints where supported (for example, CPU affinity and container quotas).
+        // Keep cgroup CPU counters as diagnostics only; do not maintain a second parser
+        // or a competing capacity policy in the application.
+        let available_parallelism = process_parallelism;
         let resource_diagnostics = detect_diagnostics_of_machine_resources();
-        let available_parallelism = effective_cpu_parallelism(
-            process_parallelism,
-            logical_processor_count,
-            resource_diagnostics.affinity_processor_count,
-            resource_diagnostics.cgroup_cpu_quota_millicores,
-        );
         let total_memory_bytes = system.as_ref().map_or(0, System::total_memory);
         let host_available_memory_bytes = system
             .as_ref()

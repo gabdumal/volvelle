@@ -21,12 +21,11 @@ vi.mock("@/features/machine/data-access/api-of-machine", () => ({
   },
 }));
 
-const COUNT_OF_AVAILABLE_PARALLELISM = 2;
+const COUNT_OF_AVAILABLE_PARALLELISM = 8;
 const COUNT_OF_PHYSICAL_CORES = 8;
 const COUNT_OF_CUSTOM_TRIAL_SLOTS = 4;
-const COUNT_OF_HARD_MEMORY_CAPACITY = 10;
-const COUNT_OF_TRIAL_SLOTS = COUNT_OF_HARD_MEMORY_CAPACITY;
-const COUNT_OF_EXPECTED_ZERO_CAPACITY_LABELS = 3;
+const COUNT_OF_ESTIMATED_MEMORY_SUPPORTED_SLOTS = 10;
+const COUNT_OF_TRIAL_SLOTS = COUNT_OF_AVAILABLE_PARALLELISM;
 const AVAILABLE_MEMORY_BYTES = "14500000000";
 const TOTAL_MEMORY_BYTES = "32900000000";
 const SETTINGS_OF_MACHINE: MachineSettings = {
@@ -46,7 +45,7 @@ const SETTINGS_OF_MACHINE: MachineSettings = {
     effectiveMemoryLimitBytes: TOTAL_MEMORY_BYTES,
     estimatedJvmMemoryBytes: "2415919104",
     maximumHeapBytes: "1610612736",
-    maximumTrialSlotCapacityByMemory: COUNT_OF_HARD_MEMORY_CAPACITY,
+    maximumTrialSlotCapacityByMemory: COUNT_OF_ESTIMATED_MEMORY_SUPPORTED_SLOTS,
     nativeOverheadBytes: "805306368",
     perTrialSlotMemoryBudgetBytes: "2415919104",
     sourceOfHeapConfiguration: "default",
@@ -55,7 +54,7 @@ const SETTINGS_OF_MACHINE: MachineSettings = {
     usableMemoryBudgetBytes: "12855000000",
   },
   preference: { mode: "all_available" },
-  trialSlotCapacityAfterRestart: COUNT_OF_HARD_MEMORY_CAPACITY,
+  trialSlotCapacityAfterRestart: COUNT_OF_AVAILABLE_PARALLELISM,
 };
 
 const renderSectionOfPerformance = () => {
@@ -88,25 +87,28 @@ describe("SectionOfPerformance", () => {
     expect(screen.getByText("13.5 GiB")).toBeInTheDocument();
     expect(screen.getByText("Current session concurrency ceiling")).toBeInTheDocument();
     expect(screen.getByText("Saved maximum concurrent trials after restart")).toBeInTheDocument();
-    expect(screen.getAllByText(`${COUNT_OF_HARD_MEMORY_CAPACITY} trial slots`)).toHaveLength(3);
+    expect(screen.getAllByText(`${COUNT_OF_AVAILABLE_PARALLELISM} trial slots`)).toHaveLength(2);
+    expect(
+      screen.getByText(`${COUNT_OF_ESTIMATED_MEMORY_SUPPORTED_SLOTS} trial slots`),
+    ).toBeInTheDocument();
     expect(screen.getByText("Memory limit source")).toBeInTheDocument();
     expect(screen.getByText("cgroup v2")).toBeInTheDocument();
     expect(screen.getByText("Configured maximum JVM heap")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /All memory-admitted slots/u })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /All available CPU parallelism/u })).toBeChecked();
     expect(screen.getByText(/You may choose a lower limit/u)).toBeInTheDocument();
   });
 
-  it("explains when hard memory admission prevents starting the unified runtime", async () => {
+  it("shows the memory estimate separately from CPU concurrency", async () => {
     apiMocks.getSettings.mockResolvedValue({
       ...SETTINGS_OF_MACHINE,
-      activeTrialSlotCapacity: 0,
+      activeTrialSlotCapacity: COUNT_OF_AVAILABLE_PARALLELISM,
       memoryAdmission: {
         ...SETTINGS_OF_MACHINE.memoryAdmission,
         availableMemoryAtStartBytes: "0",
         maximumTrialSlotCapacityByMemory: 0,
         usableMemoryBudgetBytes: "0",
       },
-      trialSlotCapacityAfterRestart: 0,
+      trialSlotCapacityAfterRestart: COUNT_OF_AVAILABLE_PARALLELISM,
     });
 
     renderSectionOfPerformance();
@@ -114,13 +116,11 @@ describe("SectionOfPerformance", () => {
     await screen.findByText("Test CPU");
     expect(screen.getByText("Current session concurrency ceiling")).toBeInTheDocument();
     expect(screen.getByText("Saved maximum concurrent trials after restart")).toBeInTheDocument();
-    expect(screen.getByText("Hard memory-admitted capacity")).toBeInTheDocument();
-    expect(screen.getAllByText("0 trial slots")).toHaveLength(
-      COUNT_OF_EXPECTED_ZERO_CAPACITY_LABELS,
-    );
+    expect(screen.getByText("Estimated memory-supported Trial slots")).toBeInTheDocument();
+    expect(screen.getByText("0 trial slots")).toBeInTheDocument();
     expect(
       screen.getByText(
-        /The available memory budget cannot admit the estimated heap and native envelope/u,
+        /The current memory budget may not admit the configured Ludii JVM/u,
       ),
     ).toBeInTheDocument();
     expect(
@@ -128,7 +128,7 @@ describe("SectionOfPerformance", () => {
     ).toBeInTheDocument();
   });
 
-  it("lets the user restore all memory-admitted slots after choosing a lower ceiling", async () => {
+  it("lets the user restore all CPU-available slots after choosing a lower ceiling", async () => {
     const settingsWithCustomLimit: MachineSettings = {
       ...SETTINGS_OF_MACHINE,
       activeTrialSlotCapacity: COUNT_OF_CUSTOM_TRIAL_SLOTS,
@@ -140,14 +140,14 @@ describe("SectionOfPerformance", () => {
       ...SETTINGS_OF_MACHINE,
       activeTrialSlotCapacity: COUNT_OF_CUSTOM_TRIAL_SLOTS,
       preference: { mode: "all_available" },
-      trialSlotCapacityAfterRestart: COUNT_OF_HARD_MEMORY_CAPACITY,
+      trialSlotCapacityAfterRestart: COUNT_OF_AVAILABLE_PARALLELISM,
     });
 
     renderSectionOfPerformance();
 
     await screen.findByText("Test CPU");
     expect(screen.getByRole("radio", { name: /Custom limit/u })).toBeChecked();
-    fireEvent.click(screen.getByRole("radio", { name: /All memory-admitted slots/u }));
+    fireEvent.click(screen.getByRole("radio", { name: /All available CPU parallelism/u }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => {
@@ -161,7 +161,7 @@ describe("SectionOfPerformance", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(`${COUNT_OF_CUSTOM_TRIAL_SLOTS} trial slots`)).toBeInTheDocument();
-    expect(screen.getAllByText(`${COUNT_OF_HARD_MEMORY_CAPACITY} trial slots`)).toHaveLength(2);
+    expect(screen.getByText(`${COUNT_OF_AVAILABLE_PARALLELISM} trial slots`)).toBeInTheDocument();
   });
 
   it("saves a lower custom trial-slot preference without implying a live pool resize", async () => {
@@ -170,7 +170,7 @@ describe("SectionOfPerformance", () => {
       ...SETTINGS_OF_MACHINE,
       preference,
       trialSlotCapacityAfterRestart:
-        preference.mode === "limited" ? preference.limit : COUNT_OF_HARD_MEMORY_CAPACITY,
+        preference.mode === "limited" ? preference.limit : COUNT_OF_AVAILABLE_PARALLELISM,
     }));
 
     renderSectionOfPerformance();
@@ -189,14 +189,13 @@ describe("SectionOfPerformance", () => {
       limit: COUNT_OF_CUSTOM_TRIAL_SLOTS,
       mode: "limited",
     });
-    expect(COUNT_OF_CUSTOM_TRIAL_SLOTS).toBeGreaterThan(COUNT_OF_AVAILABLE_PARALLELISM);
-    expect(COUNT_OF_CUSTOM_TRIAL_SLOTS).toBeLessThan(COUNT_OF_HARD_MEMORY_CAPACITY);
+    expect(COUNT_OF_CUSTOM_TRIAL_SLOTS).toBeLessThan(COUNT_OF_AVAILABLE_PARALLELISM);
     expect(
       await screen.findByText(
         "Saved locally. Restart Volvelle for the selected concurrency ceiling to take effect.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getAllByText(`${COUNT_OF_HARD_MEMORY_CAPACITY} trial slots`)).toHaveLength(2);
+    expect(screen.getByText(`${COUNT_OF_AVAILABLE_PARALLELISM} trial slots`)).toBeInTheDocument();
     expect(screen.getByText(`${COUNT_OF_CUSTOM_TRIAL_SLOTS} trial slots`)).toBeInTheDocument();
   });
 });

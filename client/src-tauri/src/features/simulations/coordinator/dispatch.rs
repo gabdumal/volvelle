@@ -3,9 +3,6 @@ use std::time::Duration;
 use crate::integrations::ludii_simulation::ConfigurationOfAgentForTrial;
 
 use super::*;
-use crate::infrastructure::backend_validation_trace::{
-    CoordinatorTraceEvent, record_coordinator_event,
-};
 
 impl CoordinatorOfSimulations {
     pub(super) async fn run(
@@ -27,9 +24,6 @@ impl CoordinatorOfSimulations {
             }
         };
         let configuration = simulation.configuration().clone();
-        // Runtime admission is resource-driven, not gated by benchmark certification.
-        // The exact workload catalogue remains a benchmark fixture and does not decide
-        // how many trials a user's Simulation may execute concurrently.
         let maximum_execution_slot_capacity = self.runtime_supervisor.execution_slot_capacity();
         let mut executions = tokio::task::JoinSet::new();
         let mut receiver_of_memory_safety_admission = self.memory_safety_admission.subscribe();
@@ -85,16 +79,6 @@ impl CoordinatorOfSimulations {
                 };
                 let id_of_runtime_instance = lease.id().to_owned();
                 let slot_index = lease.slot_index();
-                record_coordinator_event(CoordinatorTraceEvent {
-                    event_type: "lease_acquired",
-                    simulation_id: Some(&id.to_string()),
-                    trial_id: None,
-                    trial_index: None,
-                    attempt_id: None,
-                    runtime_instance_id: Some(&id_of_runtime_instance),
-                    slot_index: Some(slot_index),
-                    outcome: None,
-                });
                 let worker = lease.worker();
                 // Worker startup can take time. Recheck the lifecycle after acquiring
                 // the process so a pause request does not claim additional work.
@@ -145,16 +129,6 @@ impl CoordinatorOfSimulations {
                 let id_of_trial = *trial.id();
                 let number_of_trial = trial.number();
                 let id_of_attempt = claim.id_of_attempt;
-                record_coordinator_event(CoordinatorTraceEvent {
-                    event_type: "request_dispatched",
-                    simulation_id: Some(&id.to_string()),
-                    trial_id: Some(&id_of_trial.to_string()),
-                    trial_index: Some(number_of_trial),
-                    attempt_id: Some(&id_of_attempt.to_string()),
-                    runtime_instance_id: Some(&id_of_runtime_instance),
-                    slot_index: Some(slot_index),
-                    outcome: None,
-                });
                 let request = request_of_trial(id, &configuration, &trial);
                 executions.spawn(async move {
                     let (response, execution_duration) =
@@ -226,8 +200,8 @@ impl CoordinatorOfSimulations {
                             number_of_trial,
                             id_of_trial,
                             id_of_attempt,
-                            id_of_runtime_instance,
-                            slot_index,
+                            _id_of_runtime_instance,
+                            _slot_index,
                             response,
                             execution_duration,
                             lease,
@@ -242,26 +216,6 @@ impl CoordinatorOfSimulations {
                             };
                             let response_was_successful =
                                 matches!(response_outcome, "completed" | "truncated");
-                            record_coordinator_event(CoordinatorTraceEvent {
-                                event_type: "response_received",
-                                simulation_id: Some(&id.to_string()),
-                                trial_id: Some(&id_of_trial.to_string()),
-                                trial_index: Some(number_of_trial),
-                                attempt_id: Some(&id_of_attempt.to_string()),
-                                runtime_instance_id: Some(&id_of_runtime_instance),
-                                slot_index: Some(slot_index),
-                                outcome: Some(response_outcome),
-                            });
-                            record_coordinator_event(CoordinatorTraceEvent {
-                                event_type: "persistence_started",
-                                simulation_id: Some(&id.to_string()),
-                                trial_id: Some(&id_of_trial.to_string()),
-                                trial_index: Some(number_of_trial),
-                                attempt_id: Some(&id_of_attempt.to_string()),
-                                runtime_instance_id: Some(&id_of_runtime_instance),
-                                slot_index: Some(slot_index),
-                                outcome: None,
-                            });
                             let mut persistence_succeeded = true;
                             match response {
                                 Ok(response) => match response.outcome {
@@ -346,35 +300,15 @@ impl CoordinatorOfSimulations {
                                     }
                                 }
                             }
-                            record_coordinator_event(CoordinatorTraceEvent {
-                                event_type: "persistence_completed",
-                                simulation_id: Some(&id.to_string()),
-                                trial_id: Some(&id_of_trial.to_string()),
-                                trial_index: Some(number_of_trial),
-                                attempt_id: Some(&id_of_attempt.to_string()),
-                                runtime_instance_id: Some(&id_of_runtime_instance),
-                                slot_index: Some(slot_index),
-                                outcome: Some(if persistence_succeeded { "committed" } else { "failed" }),
-                            });
                             if persistence_succeeded && response_was_successful {
                                 tracing::trace!(
                                     simulation_id = %id,
                                     trial_id = %id_of_trial,
                                     execution_duration_ms = execution_duration.as_secs_f64() * 1_000.0,
-                                    "Recorded trial execution duration for performance diagnostics"
+                                    "Trial execution completed"
                                 );
                             }
                             drop(lease);
-                            record_coordinator_event(CoordinatorTraceEvent {
-                                event_type: "slot_released",
-                                simulation_id: Some(&id.to_string()),
-                                trial_id: Some(&id_of_trial.to_string()),
-                                trial_index: Some(number_of_trial),
-                                attempt_id: Some(&id_of_attempt.to_string()),
-                                runtime_instance_id: Some(&id_of_runtime_instance),
-                                slot_index: Some(slot_index),
-                                outcome: None,
-                            });
                         }
                         Some(Err(error)) => {
                             // A task panic is unexpected. Stop claiming new trials and
@@ -652,122 +586,37 @@ fn execution_concurrency_limit(
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use crate::{
         features::simulations::model::{
-            AssessmentOfRandomSource, AssignmentOfAgentToPlayer, ConfigurationOfAgent,
-            ConfigurationOfSimulation, DefaultsOfAgent, SeedabilityOfRandomSource,
+            AssessmentOfRandomSource, ConfigurationOfSimulation, SeedabilityOfRandomSource,
             SnapshotOfVariant, Trial,
         },
-        features::variants::materialization::SelectionOfOption,
         shared::domain::ids::{IdOfSimulation, IdOfVariant},
     };
 
     use super::{execution_concurrency_limit, request_of_trial};
 
-    const CANONICAL_WORKLOAD_CATALOGUE: &str = include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../scripts/backend-validation/workload-catalogue.json"
-    ));
-
-    fn reviewed_profiles() -> Vec<ConfigurationOfSimulation> {
-        let campaign: serde_json::Value =
-            serde_json::from_str(CANONICAL_WORKLOAD_CATALOGUE).expect("canonical benchmark JSON");
-        let repository_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        campaign["workloads"]
-            .as_array()
-            .expect("canonical workload profiles")
-            .iter()
-            .map(|profile| {
-                let source_path = repository_root.join(
-                    profile["sourcePath"]
-                        .as_str()
-                        .expect("workload source path"),
-                );
-                let content_of_source =
-                    std::fs::read_to_string(source_path).expect("reviewed game fixture");
-                let selections: Vec<SelectionOfOption> =
-                    serde_json::from_value(profile["optionSelections"].clone())
-                        .expect("workload Option selections");
-                let assignments = profile["assignments"]
-                    .as_array()
-                    .expect("workload assignments")
-                    .iter()
-                    .map(|assignment| {
-                        let defaults: DefaultsOfAgent =
-                            serde_json::from_value(assignment["defaults"].clone())
-                                .expect("inspected agent defaults");
-                        let configuration: ConfigurationOfAgent =
-                            serde_json::from_value(assignment["configuration"].clone())
-                                .expect("agent configuration");
-                        AssignmentOfAgentToPlayer {
-                            number_of_player: assignment["numberOfPlayer"]
-                                .as_u64()
-                                .expect("player number")
-                                as u32,
-                            slot_of_agent: assignment["numberOfPlayer"]
-                                .as_u64()
-                                .expect("player slot")
-                                as u32,
-                            registered_agent_name: assignment["registeredAgentName"]
-                                .as_str()
-                                .expect("agent name")
-                                .to_owned(),
-                            configuration,
-                            defaults_of_agent: defaults,
-                            assessment_of_randomness: AssessmentOfRandomSource {
-                                seedability: SeedabilityOfRandomSource::NotGuaranteed,
-                                details: assignment["randomnessDetails"]
-                                    .as_array()
-                                    .expect("agent randomness details")
-                                    .iter()
-                                    .map(|detail| detail.as_str().expect("detail").to_owned())
-                                    .collect(),
-                            },
-                        }
-                    })
-                    .collect();
-                let game_seedability = match profile["gameRandomnessSeedability"].as_str() {
-                    Some("guaranteed") => SeedabilityOfRandomSource::Guaranteed,
-                    Some("notGuaranteed") => SeedabilityOfRandomSource::NotGuaranteed,
-                    _ => SeedabilityOfRandomSource::Unverified,
-                };
-                ConfigurationOfSimulation {
-                    variant: SnapshotOfVariant {
-                        id: IdOfVariant::new_v4(),
-                        content_of_source,
-                        fingerprint_of_source_content: String::new(),
-                        fingerprint: String::new(),
-                        selections,
-                    },
-                    count_of_trials_requested: 2,
-                    max_turns_per_player: profile["maxTurnsPerPlayer"]
-                        .as_i64()
-                        .map(|value| value as i32),
-                    assignments,
-                    assessment_of_game_randomness: AssessmentOfRandomSource {
-                        seedability: game_seedability,
-                        details: profile["gameRandomnessDetails"]
-                            .as_array()
-                            .expect("game randomness details")
-                            .iter()
-                            .map(|detail| detail.as_str().expect("detail").to_owned())
-                            .collect(),
-                    },
-                    version_of_ludii: profile["ludiiVersion"]
-                        .as_str()
-                        .expect("Ludii version")
-                        .to_owned(),
-                    version_of_java: "25".to_owned(),
-                }
-            })
-            .collect()
-    }
-
     #[test]
     fn trial_request_uses_the_exact_persisted_game_seed() {
-        let configuration = reviewed_profiles()[0].clone();
+        let id_of_variant = IdOfVariant::new_v4();
+        let configuration = ConfigurationOfSimulation {
+            variant: SnapshotOfVariant {
+                id: id_of_variant,
+                content_of_source: String::new(),
+                fingerprint_of_source_content: String::new(),
+                fingerprint: String::new(),
+                selections: Vec::new(),
+            },
+            count_of_trials_requested: 1,
+            max_turns_per_player: None,
+            assignments: Vec::new(),
+            assessment_of_game_randomness: AssessmentOfRandomSource {
+                seedability: SeedabilityOfRandomSource::Unverified,
+                details: Vec::new(),
+            },
+            version_of_ludii: "1.3.14".to_owned(),
+            version_of_java: "25".to_owned(),
+        };
         let id_of_simulation = IdOfSimulation::new_v4();
         let persisted_seed = i64::MIN + 17;
         let trial = Trial::build(id_of_simulation, 1, persisted_seed).unwrap();
