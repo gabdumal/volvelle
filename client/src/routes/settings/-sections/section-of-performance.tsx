@@ -2,13 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import type { TrialSlotPreference } from "@/features/machine/data-access/schemas-of-machine-settings";
-import type {
-  SourceOfJvmHeapConfiguration,
-  SourceOfJvmMemoryLimit,
-} from "@/shared/api/types-of-machine-settings";
 
 import { apiOfMachine } from "@/features/machine/data-access/api-of-machine";
 import { keysOfMachine, queriesOfMachine } from "@/features/machine/data-access/queries-of-machine";
+import { SectionOfMachineDiagnostics } from "@/routes/settings/-sections/section-of-machine-diagnostics";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { StateOfPendingContent } from "@/shared/components/feedback/states/state-of-pending-content";
@@ -31,29 +28,10 @@ import {
 } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/shared/components/ui/radio-group";
-import { formatMemoryInGibibytes } from "@/shared/lib/format-memory-in-gibibytes";
 import { mutationFunctionWithDevelopmentState } from "@/shared/mutation/mutation-function-with-development-state";
 
-const NO_MEMORY_SUPPORTED_TRIAL_SLOTS = 0;
 const MINIMUM_COUNT_OF_TRIAL_SLOTS = 1;
-
-const labelOfMemoryLimitSource = (source: SourceOfJvmMemoryLimit): string => {
-  switch (source) {
-    case "cgroup":
-      return "Process cgroup memory";
-    case "conservative_fallback":
-      return "Conservative fallback";
-    case "host_available_memory":
-      return "Host available memory";
-    default:
-      throw new Error("Unsupported JVM memory limit source");
-  }
-};
-
-const LABEL_OF_HEAP_CONFIGURATION_SOURCE: Record<SourceOfJvmHeapConfiguration, string> = {
-  default: "Application default",
-  environment: "Environment override",
-};
+const NO_MEMORY_SUPPORTED_TRIAL_SLOTS = 0;
 
 const formatTrialSlotCount = (count: number): string =>
   `${count} ${count === MINIMUM_COUNT_OF_TRIAL_SLOTS ? "trial slot" : "trial slots"}`;
@@ -297,218 +275,10 @@ const SectionOfPerformance = () => {
         </ContainerOfPills>
       </FieldSet>
 
-      <FieldSet>
-        <FieldLegend>Machine information</FieldLegend>
-
-        <ListOfDescriptionEntries className="flex flex-wrap gap-x-8 gap-y-4">
-          <EntryOfDescriptionList
-            className="min-w-0 flex-1 basis-92"
-            orientation="vertical"
-            term={<span className="text-sm font-normal text-muted-foreground">Processor</span>}
-            valueClassName="font-medium wrap-anywhere"
-          >
-            {capabilities.cpuModel}
-          </EntryOfDescriptionList>
-
-          <EntryOfDescriptionList
-            className="min-w-0 flex-1 basis-92"
-            orientation="vertical"
-            term={<span className="text-sm font-normal text-muted-foreground">Architecture</span>}
-            valueClassName="font-medium wrap-anywhere"
-          >
-            {capabilities.architecture}
-          </EntryOfDescriptionList>
-
-          <EntryOfDescriptionList
-            className="min-w-0 flex-1 basis-92"
-            orientation="vertical"
-            term={<span className="text-sm font-normal text-muted-foreground">Physical cores</span>}
-            valueClassName="font-medium wrap-anywhere"
-          >
-            {capabilities.physicalCoreCount?.toString() ?? "Unavailable"}
-          </EntryOfDescriptionList>
-
-          <EntryOfDescriptionList
-            className="min-w-0 flex-1 basis-92"
-            orientation="vertical"
-            term={
-              <span className="text-sm font-normal text-muted-foreground">Logical processors</span>
-            }
-            valueClassName="font-medium wrap-anywhere"
-          >
-            {capabilities.logicalProcessorCount.toString()}
-          </EntryOfDescriptionList>
-
-          <EntryOfDescriptionList
-            className="min-w-0 flex-1 basis-92"
-            orientation="vertical"
-            term={
-              <span className="text-sm font-normal text-muted-foreground">
-                Available parallelism
-              </span>
-            }
-            valueClassName="font-medium wrap-anywhere"
-          >
-            {capabilities.availableParallelism.toString()}
-          </EntryOfDescriptionList>
-
-          <EntryOfDescriptionList
-            className="min-w-0 flex-1 basis-92"
-            orientation="vertical"
-            term={<span className="text-sm font-normal text-muted-foreground">Total memory</span>}
-            valueClassName="font-medium wrap-anywhere"
-          >
-            {formatMemoryInGibibytes(capabilities.totalMemoryBytes)} GiB
-          </EntryOfDescriptionList>
-
-          <EntryOfDescriptionList
-            className="min-w-0 flex-1 basis-92"
-            orientation="vertical"
-            term={
-              <span className="text-sm font-normal text-muted-foreground">
-                Available memory at startup
-              </span>
-            }
-            valueClassName="font-medium wrap-anywhere"
-          >
-            {formatMemoryInGibibytes(capabilities.availableMemoryBytes)} GiB
-          </EntryOfDescriptionList>
-
-          <EntryOfDescriptionList
-            className="min-w-0 flex-1 basis-92"
-            orientation="vertical"
-            term={
-              <span className="text-sm font-normal text-muted-foreground">Operating system</span>
-            }
-            valueClassName="font-medium wrap-anywhere"
-          >
-            {capabilities.operatingSystem}
-          </EntryOfDescriptionList>
-        </ListOfDescriptionEntries>
-      </FieldSet>
-
-      <FieldSet>
-        <FieldLegend>Runtime memory admission</FieldLegend>
-
-        <ListOfDescriptionEntries className="flex flex-wrap gap-x-8 gap-y-4">
-          <EntryOfDescriptionList
-            className="min-w-0 flex-1 basis-92"
-            orientation="vertical"
-            term={
-              <span className="text-sm font-normal text-muted-foreground">Memory limit source</span>
-            }
-            valueClassName="font-medium wrap-anywhere"
-          >
-            {labelOfMemoryLimitSource(settings.memoryAdmission.sourceOfMemoryLimit)}
-          </EntryOfDescriptionList>
-
-          <EntryOfDescriptionList
-            className="min-w-0 flex-1 basis-92"
-            orientation="vertical"
-            term={
-              <span className="text-sm font-normal text-muted-foreground">Heap configuration</span>
-            }
-            valueClassName="font-medium wrap-anywhere"
-          >
-            {LABEL_OF_HEAP_CONFIGURATION_SOURCE[settings.memoryAdmission.sourceOfHeapConfiguration]}
-          </EntryOfDescriptionList>
-
-          <EntryOfDescriptionList
-            className="min-w-0 flex-1 basis-92"
-            orientation="vertical"
-            term={
-              <span className="text-sm font-normal text-muted-foreground">
-                Configured maximum JVM heap
-              </span>
-            }
-            valueClassName="font-medium wrap-anywhere"
-          >
-            {formatMemoryInGibibytes(settings.memoryAdmission.maximumHeapBytes)} GiB
-          </EntryOfDescriptionList>
-
-          <EntryOfDescriptionList
-            className="min-w-0 flex-1 basis-92"
-            orientation="vertical"
-            term={
-              <span className="text-sm font-normal text-muted-foreground">
-                Estimated native overhead
-              </span>
-            }
-            valueClassName="font-medium wrap-anywhere"
-          >
-            {formatMemoryInGibibytes(settings.memoryAdmission.nativeOverheadBytes)} GiB
-          </EntryOfDescriptionList>
-
-          <EntryOfDescriptionList
-            className="min-w-0 flex-1 basis-92"
-            orientation="vertical"
-            term={
-              <span className="text-sm font-normal text-muted-foreground">
-                Runtime memory envelope
-              </span>
-            }
-            valueClassName="font-medium wrap-anywhere"
-          >
-            {formatMemoryInGibibytes(settings.memoryAdmission.estimatedJvmMemoryBytes)} GiB
-          </EntryOfDescriptionList>
-
-          <EntryOfDescriptionList
-            className="min-w-0 flex-1 basis-92"
-            orientation="vertical"
-            term={
-              <span className="text-sm font-normal text-muted-foreground">
-                Per additional Trial-slot budget
-              </span>
-            }
-            valueClassName="font-medium wrap-anywhere"
-          >
-            {formatMemoryInGibibytes(settings.memoryAdmission.perTrialSlotMemoryBudgetBytes)} GiB
-          </EntryOfDescriptionList>
-
-          <EntryOfDescriptionList
-            className="min-w-0 flex-1 basis-92"
-            orientation="vertical"
-            term={
-              <span className="text-sm font-normal text-muted-foreground">
-                Estimated memory-supported Trial slots
-              </span>
-            }
-            valueClassName="font-medium wrap-anywhere"
-          >
-            {formatTrialSlotCount(settings.memoryAdmission.maximumTrialSlotCapacityByMemory)}
-          </EntryOfDescriptionList>
-
-          <EntryOfDescriptionList
-            className="min-w-0 flex-1 basis-92"
-            orientation="vertical"
-            term={
-              <span className="text-sm font-normal text-muted-foreground">
-                System/application reserve
-              </span>
-            }
-            valueClassName="font-medium wrap-anywhere"
-          >
-            {settings.memoryAdmission.systemApplicationReserveBytes === null
-              ? "Unavailable"
-              : `${formatMemoryInGibibytes(
-                  settings.memoryAdmission.systemApplicationReserveBytes,
-                )} GiB`}
-          </EntryOfDescriptionList>
-
-          <EntryOfDescriptionList
-            className="min-w-0 flex-1 basis-92"
-            orientation="vertical"
-            term={
-              <span className="text-sm font-normal text-muted-foreground">
-                Usable memory budget
-              </span>
-            }
-            valueClassName="font-medium wrap-anywhere"
-          >
-            {formatMemoryInGibibytes(settings.memoryAdmission.usableMemoryBudgetBytes)} GiB
-          </EntryOfDescriptionList>
-        </ListOfDescriptionEntries>
-      </FieldSet>
+      <SectionOfMachineDiagnostics
+        capabilities={capabilities}
+        memoryAdmission={settings.memoryAdmission}
+      />
     </Section>
   );
 };

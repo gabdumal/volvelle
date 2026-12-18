@@ -42,7 +42,7 @@ Keep memory safety separate from CPU scheduling and performance optimization. Th
 
 The Kotlin code is one Gradle application module, `ludii-service/ludii-worker`. It keeps the Ludii adapter, JSON-RPC contract, and process entry point together. Tests and game fixtures live in the module's test source set. The previous `transport`, `service`, `runtime`, `diagnostics`, and `test-fixtures` production Gradle modules were collapsed.
 
-Rust remains a feature-oriented desktop monolith. Domain rules belong with the relevant feature; application operations coordinate behavior; infrastructure contains concrete SQL, filesystem, process, and IPC implementations. Do not add forwarding interfaces or duplicate boundary models when there is only one implementation and no meaningful validation or representation change.
+Rust remains a feature-oriented desktop monolith. Domain rules belong with the relevant feature; application operations coordinate behavior; infrastructure contains concrete SQL, filesystem, process, and IPC implementations. Do not add forwarding interfaces or duplicate boundary models when there is only one implementation and no meaningful validation or representation change. A thin CRUD operation layer is still appropriate when it gives a feature a consistent public entry point, keeps command handlers small, or makes workspace operations read uniformly across Projects and Prototypes. Do not remove such a layer solely because it forwards a call; remove it only when it obscures ownership or duplicates behavior without improving the feature's structure.
 
 ## Persistence target
 

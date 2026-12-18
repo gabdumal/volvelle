@@ -21,6 +21,12 @@ Benchmarks and sustained-load campaigns are separate tooling, not part of the pr
 
 Measurements can inform human decisions about generic defaults. They do not directly configure the engine or alter execution permission. Genuine memory-safety controls remain separate from performance optimization. For progress-query performance, inspect `EXPLAIN QUERY PLAN` for the compact status-count query and verify that `ix_trials_by_simulation_status` can satisfy its Trial-side reads as a covering index. Do not add a counter table or in-memory aggregate cache unless representative production measurements demonstrate that the indexed SQL aggregation is still a bottleneck.
 
+## Stabilization acceptance
+
+Before considering a release candidate stable, run the full frontend, Rust, and Kotlin checks below with the documented toolchain and the pinned Ludii 1.3.14 JAR. Then perform a desktop smoke pass that creates a Prototype and Variant, creates and runs a Simulation with concurrent Trials, inspects a full Trial result, pauses/resumes/cancels execution, restarts with interrupted work, creates a backup, and restores it. Verify that the restored workspace and execution history match the backup and that a second application launch does not create a second database owner.
+
+Do not treat a source-level review or isolated unit tests as a substitute for this packaged application pass. Record platform and toolchain versions with release validation.
+
 ## Local checks
 
 From `client/`:
