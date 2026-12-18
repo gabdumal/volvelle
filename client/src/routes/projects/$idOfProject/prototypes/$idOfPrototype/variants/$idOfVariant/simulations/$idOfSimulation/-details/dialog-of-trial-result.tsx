@@ -13,6 +13,7 @@ import {
 import { useRetryWithFailureTracking } from "@/shared/hooks/use-retry-with-failure-tracking";
 import { formatDurationValueInSeconds } from "@/shared/lib/time";
 import { AT_LEAST_ONE, EMPTY, INDEX_OF_FIRST } from "@/shared/lib/utils";
+import { queryFunctionWithAbort } from "@/shared/query/query-function-with-abort";
 
 const COUNT_OF_MOVES_TO_DISPLAY = 500;
 const INDENT_OF_RESULT_JSON = 2;
@@ -30,12 +31,12 @@ const DialogOfTrialResult = ({
 }: PropsOfDialogOfTrialResult) => {
   const queryOfResult = useQuery({
     enabled: idOfTrial !== null,
-    queryFn: async () => {
+    queryFn: queryFunctionWithAbort(async () => {
       if (idOfTrial === null) {
         return null;
       }
       return parseResultOfTrial(await apiOfSimulation.getTrialResult(idOfTrial));
-    },
+    }),
     queryKey: ["simulations", "trial-result", idOfTrial],
     retry: false,
   });

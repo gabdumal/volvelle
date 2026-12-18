@@ -217,22 +217,26 @@ describe("ProviderForSimulationDataChanges", () => {
     const stopDataListenerFromFailedAttempt = vi.fn<() => void>();
     const stopDataListenerAfterRetry = vi.fn<() => void>();
     const stopProgressListenerAfterRetry = vi.fn<() => void>();
-    let countOfDataListenerRegistrations = 0;
-    let countOfProgressListenerRegistrations = 0;
+    const countOfListenerRegistrations = {
+      data: COUNT_OF_NO_TRIALS,
+      progress: COUNT_OF_NO_TRIALS,
+    };
 
     listenMock.mockImplementation(async (event: string) => {
       if (event === EVENT_OF_SIMULATION_DATA_CHANGED) {
-        countOfDataListenerRegistrations += 1;
-        return countOfDataListenerRegistrations === 1
-          ? stopDataListenerFromFailedAttempt
-          : stopDataListenerAfterRetry;
+        countOfListenerRegistrations.data += COUNT_OF_FIRST_LISTENER_REGISTRATION;
+        const stopListening =
+          countOfListenerRegistrations.data === COUNT_OF_FIRST_LISTENER_REGISTRATION
+            ? stopDataListenerFromFailedAttempt
+            : stopDataListenerAfterRetry;
+        return await Promise.resolve(stopListening);
       }
 
-      countOfProgressListenerRegistrations += 1;
-      if (countOfProgressListenerRegistrations === 1) {
-        throw new Error("The progress listener is not ready yet.");
+      countOfListenerRegistrations.progress += COUNT_OF_FIRST_LISTENER_REGISTRATION;
+      if (countOfListenerRegistrations.progress === COUNT_OF_FIRST_LISTENER_REGISTRATION) {
+        return await Promise.reject(new Error("The progress listener is not ready yet."));
       }
-      return stopProgressListenerAfterRetry;
+      return await Promise.resolve(stopProgressListenerAfterRetry);
     });
 
     const queryClient = new QueryClient();
@@ -256,8 +260,8 @@ describe("ProviderForSimulationDataChanges", () => {
       await vi.advanceTimersByTimeAsync(MILLISECONDS_BEFORE_FIRST_LISTENER_RETRY);
     });
 
-    expect(countOfDataListenerRegistrations).toBe(COUNT_OF_SECOND_LISTENER_REGISTRATION);
-    expect(countOfProgressListenerRegistrations).toBe(COUNT_OF_SECOND_LISTENER_REGISTRATION);
+    expect(countOfListenerRegistrations.data).toBe(COUNT_OF_SECOND_LISTENER_REGISTRATION);
+    expect(countOfListenerRegistrations.progress).toBe(COUNT_OF_SECOND_LISTENER_REGISTRATION);
     expect(listenMock).toHaveBeenCalledTimes(COUNT_OF_EVENT_LISTENER_REGISTRATIONS_AFTER_RETRY);
     await waitFor(() => {
       expect(queryClient.getQueryState(keysOfSimulation.queue())?.isInvalidated).toBe(true);

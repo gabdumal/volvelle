@@ -1,10 +1,10 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import type { DataOfDevelopmentQuery } from "@/shared/development/registry-of-development-queries";
+import type { ResponseOfTrialPage_Serialize } from "@/shared/api/generated/simulations/commands";
 
 import { apiOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
 import { MILLISECONDS_PER_SECOND, SECONDS_PER_MINUTE } from "@/shared/lib/time";
-import { queryFunctionWithDevelopmentState } from "@/shared/query/query-function-with-development-state";
+import { queryFunctionWithAbort } from "@/shared/query/query-function-with-abort";
 
 const MINUTES_OF_SIMULATION_CREATION_DATA_STALE_TIME = 5;
 const MILLISECONDS_OF_SIMULATION_CREATION_DATA_STALE_TIME =
@@ -38,9 +38,8 @@ const keysOfSimulation = {
 const queriesOfSimulation = {
   agentConfigurations: (idOfVariant: string, registeredNames: readonly string[]) => {
     const uniqueRegisteredNames = [...new Set(registeredNames)].sort();
-    return queryOptions<DataOfDevelopmentQuery<"simulations:agent-configurations">>({
-      queryFn: queryFunctionWithDevelopmentState(
-        "simulations:agent-configurations",
+    return queryOptions({
+      queryFn: queryFunctionWithAbort(
         async () => await apiOfSimulation.inspectAgents(idOfVariant, uniqueRegisteredNames),
       ),
       queryKey: keysOfSimulation.agentConfigurations(idOfVariant, uniqueRegisteredNames),
@@ -49,58 +48,42 @@ const queriesOfSimulation = {
     });
   },
   creationRequirements: (idOfVariant: string) =>
-    queryOptions<DataOfDevelopmentQuery<"simulations:creation-requirements">>({
-      queryFn: queryFunctionWithDevelopmentState(
-        "simulations:creation-requirements",
+    queryOptions({
+      queryFn: queryFunctionWithAbort(
         async () => await apiOfSimulation.getCreationRequirements(idOfVariant),
       ),
       queryKey: keysOfSimulation.creationRequirements(idOfVariant),
       staleTime: MILLISECONDS_OF_SIMULATION_CREATION_DATA_STALE_TIME,
     }),
   detail: (idOfSimulation: string) =>
-    queryOptions<DataOfDevelopmentQuery<"simulations:detail">>({
+    queryOptions({
       ...OPTIONS_OF_SIMULATION_QUERY_RECONCILIATION,
-      queryFn: queryFunctionWithDevelopmentState(
-        "simulations:detail",
-        async () => await apiOfSimulation.get(idOfSimulation),
-      ),
+      queryFn: queryFunctionWithAbort(async () => await apiOfSimulation.get(idOfSimulation)),
       queryKey: keysOfSimulation.detail(idOfSimulation),
     }),
   list: (idOfVariant: string) =>
-    queryOptions<DataOfDevelopmentQuery<"simulations:list">>({
+    queryOptions({
       ...OPTIONS_OF_SIMULATION_QUERY_RECONCILIATION,
-      queryFn: queryFunctionWithDevelopmentState(
-        "simulations:list",
-        async () => await apiOfSimulation.list(idOfVariant),
-      ),
+      queryFn: queryFunctionWithAbort(async () => await apiOfSimulation.list(idOfVariant)),
       queryKey: keysOfSimulation.list(idOfVariant),
     }),
   queue: () =>
-    queryOptions<DataOfDevelopmentQuery<"simulations:queue">>({
+    queryOptions({
       ...OPTIONS_OF_SIMULATION_QUERY_RECONCILIATION,
-      queryFn: queryFunctionWithDevelopmentState(
-        "simulations:queue",
-        async () => await apiOfSimulation.listQueued(),
-      ),
+      queryFn: queryFunctionWithAbort(async () => await apiOfSimulation.listQueued()),
       queryKey: keysOfSimulation.queue(),
     }),
   queueStatus: () =>
-    queryOptions<DataOfDevelopmentQuery<"simulations:queue-status">>({
+    queryOptions({
       ...OPTIONS_OF_SIMULATION_QUERY_RECONCILIATION,
-      queryFn: queryFunctionWithDevelopmentState(
-        "simulations:queue-status",
-        async () => await apiOfSimulation.getQueueStatus(),
-      ),
+      queryFn: queryFunctionWithAbort(async () => await apiOfSimulation.getQueueStatus()),
       queryKey: keysOfSimulation.queueStatus(),
       refetchInterval: MILLISECONDS_BETWEEN_WORKER_USAGE_REFRESHES,
     }),
   summary: (idOfSimulation: string) =>
-    queryOptions<DataOfDevelopmentQuery<"simulations:summary">>({
+    queryOptions({
       ...OPTIONS_OF_SIMULATION_QUERY_RECONCILIATION,
-      queryFn: queryFunctionWithDevelopmentState(
-        "simulations:summary",
-        async () => await apiOfSimulation.getSummary(idOfSimulation),
-      ),
+      queryFn: queryFunctionWithAbort(async () => await apiOfSimulation.getSummary(idOfSimulation)),
       queryKey: keysOfSimulation.summary(idOfSimulation),
     }),
   trials: (idOfSimulation: string) =>
@@ -108,8 +91,7 @@ const queriesOfSimulation = {
       ...OPTIONS_OF_SIMULATION_QUERY_RECONCILIATION,
       getNextPageParam: (lastPage) => lastPage.nextOffset,
       initialPageParam: OFFSET_OF_FIRST_TRIAL_PAGE,
-      queryFn: queryFunctionWithDevelopmentState<"simulations:trials", number>(
-        "simulations:trials",
+      queryFn: queryFunctionWithAbort<ResponseOfTrialPage_Serialize, number>(
         async ({ pageParam } = {}) =>
           await apiOfSimulation.listTrials(idOfSimulation, pageParam ?? OFFSET_OF_FIRST_TRIAL_PAGE),
       ),

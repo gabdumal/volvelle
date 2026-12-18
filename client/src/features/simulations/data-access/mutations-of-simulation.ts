@@ -7,7 +7,6 @@ import type {
 
 import { apiOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
 import { keysOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
-import { mutationFunctionWithDevelopmentState } from "@/shared/mutation/mutation-function-with-development-state";
 import {
   removeQueriesFromQueryCache,
   synchronizeQueryInQueryCache,
@@ -27,20 +26,14 @@ const removeSimulationQueriesFromCache = (
 const mutationsOfSimulation = {
   create: () =>
     mutationOptions({
-      mutationFn: mutationFunctionWithDevelopmentState(
-        "simulations:create",
-        async (request: RequestToCreateSimulationDeserialize) =>
-          await apiOfSimulation.create(request),
-      ),
+      mutationFn: async (request: RequestToCreateSimulationDeserialize) =>
+        await apiOfSimulation.create(request),
       mutationKey: ["simulations", "create"],
     }),
   updateAnnotations: () =>
     mutationOptions({
-      mutationFn: mutationFunctionWithDevelopmentState(
-        "simulations:update-annotations",
-        async (request: RequestToUpdateSimulationAnnotations) =>
-          await apiOfSimulation.updateAnnotations(request),
-      ),
+      mutationFn: async (request: RequestToUpdateSimulationAnnotations) =>
+        await apiOfSimulation.updateAnnotations(request),
       mutationKey: ["simulations", "update-annotations"],
     }),
 };

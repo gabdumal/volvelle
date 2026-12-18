@@ -13,7 +13,6 @@ import type {
 import { keysOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { apiOfVariant } from "@/features/variants/data-access/api-of-variant";
 import { keysOfVariant } from "@/features/variants/data-access/queries-of-variant";
-import { mutationFunctionWithDevelopmentState } from "@/shared/mutation/mutation-function-with-development-state";
 import {
   invalidateQueriesInQueryCache,
   removeQueriesFromQueryCache,
@@ -29,10 +28,8 @@ interface RequestOfDeleteVariant {
 const mutationsOfVariant = {
   create: () =>
     mutationOptions({
-      mutationFn: mutationFunctionWithDevelopmentState(
-        "variants:create",
-        async (request: RequestToCreateVariantDeserialize) => await apiOfVariant.create(request),
-      ),
+      mutationFn: async (request: RequestToCreateVariantDeserialize) =>
+        await apiOfVariant.create(request),
       mutationKey: ["variants", "create"],
     }),
   delete: () =>
@@ -49,11 +46,8 @@ const mutationsOfVariant = {
     }),
   updateAnnotations: () =>
     mutationOptions({
-      mutationFn: mutationFunctionWithDevelopmentState(
-        "variants:update-annotations",
-        async (request: RequestToUpdateVariantAnnotationsDeserialize) =>
-          await apiOfVariant.updateAnnotations(request),
-      ),
+      mutationFn: async (request: RequestToUpdateVariantAnnotationsDeserialize) =>
+        await apiOfVariant.updateAnnotations(request),
       mutationKey: ["variants", "update-annotations"],
     }),
 };

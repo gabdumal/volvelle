@@ -10,24 +10,7 @@ const TAURI_HMR_PORT = 1421;
 const CHROMIUM_BUILD_TARGET = "chrome105";
 const SAFARI_BUILD_TARGET = "safari13";
 const COUNT_OF_DEVELOPMENT_MODULES_ALLOWED_IN_PRODUCTION = 0;
-const FRAGMENTS_OF_MODULES_EXCLUDED_FROM_PRODUCTION = [
-  "/src/app/composition/",
-  "/src/shared/development/",
-  "/src/shared/query/development/",
-  "/src/shared/mutation/development/",
-  "/src/shared/router/loading-of-entity-with-development-state.dev.",
-  "/src/shared/router/state-of-development-route.dev.",
-  "/@tanstack/devtools/",
-  "/@tanstack/form-devtools/",
-  "/@tanstack/query-devtools/",
-  "/@tanstack/router-devtools-core/",
-  "/@tanstack/react-devtools/",
-  "/@tanstack/react-form-devtools/",
-  "/@tanstack/react-query-devtools/",
-  "/@tanstack/react-router-devtools/",
-  "tauri-plugin-dev-invoke-api",
-  "tanstack-devtools",
-] as const;
+const FRAGMENTS_OF_MODULES_EXCLUDED_FROM_PRODUCTION = ["tauri-plugin-dev-invoke-api"] as const;
 const host = process.env.TAURI_DEV_HOST ?? null;
 
 const assertDevelopmentModulesAreExcludedFromProduction = (): PluginOption => {
@@ -58,9 +41,10 @@ const assertDevelopmentModulesAreExcludedFromProduction = (): PluginOption => {
 
       if (idsOfDevelopmentModules.length > COUNT_OF_DEVELOPMENT_MODULES_ALLOWED_IN_PRODUCTION) {
         this.error(
-          `Production bundles must not contain development scenarios, fixtures, route states, or devtools.\n${idsOfDevelopmentModules.join(
-            "\n",
-          )}`,
+          [
+            "Production bundles must not contain development-only modules.",
+            ...idsOfDevelopmentModules,
+          ].join("\n"),
         );
       }
     },
@@ -69,13 +53,11 @@ const assertDevelopmentModulesAreExcludedFromProduction = (): PluginOption => {
 };
 
 const loadPlugins = async (): Promise<PluginOption[]> => {
-  const [{ devtools }, { tanstackRouter }, { default: react }, { default: tailwindcss }] =
-    await Promise.all([
-      import("@tanstack/devtools-vite"),
-      import("@tanstack/router-plugin/vite"),
-      import("@vitejs/plugin-react"),
-      import("@tailwindcss/vite"),
-    ]);
+  const [{ tanstackRouter }, { default: react }, { default: tailwindcss }] = await Promise.all([
+    import("@tanstack/router-plugin/vite"),
+    import("@vitejs/plugin-react"),
+    import("@tailwindcss/vite"),
+  ]);
 
   const routerPluginOptions = tanstackRouter({
     autoCodeSplitting: true,
@@ -91,7 +73,6 @@ const loadPlugins = async (): Promise<PluginOption[]> => {
 
   return [
     assertDevelopmentModulesAreExcludedFromProduction(),
-    devtools(),
     routerPluginOptions,
     reactPlugin,
     tailwindPlugin,

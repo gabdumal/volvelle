@@ -6,17 +6,17 @@ import type {
   VariantInPrototypeList_Serialize,
 } from "@/shared/api/generated/variants/commands";
 
-import { IDS_OF_DEVELOPMENT_FIXTURES } from "@/shared/development/ids-of-development-fixtures";
+import { IDS_OF_TEST_FIXTURES } from "@/shared/testing/ids-of-fixtures";
 
-const ID_OF_BOARD_SIZE_OPTION = "development-option-board-size";
-const ID_OF_PLAYERS_OPTION = "development-option-players";
-const ID_OF_BOARD_SIZE_7_BY_7 = "development-option-item-board-size-7x7";
-const ID_OF_BOARD_SIZE_9_BY_9 = "development-option-item-board-size-9x9";
-const ID_OF_PLAYERS_2 = "development-option-item-players-2";
-const ID_OF_PLAYERS_4 = "development-option-item-players-4";
-const ID_OF_DEFAULT_ORIGIN = "development-origin-default-game";
-const ID_OF_BOARD_OPTIONS_ORIGIN = "development-origin-board-options";
-const ID_OF_CLASSIC_RULES_ORIGIN = "development-origin-classic-rules";
+const ID_OF_BOARD_SIZE_OPTION = "test-option-board-size";
+const ID_OF_PLAYERS_OPTION = "test-option-players";
+const ID_OF_BOARD_SIZE_7_BY_7 = "test-option-item-board-size-7x7";
+const ID_OF_BOARD_SIZE_9_BY_9 = "test-option-item-board-size-9x9";
+const ID_OF_PLAYERS_2 = "test-option-item-players-2";
+const ID_OF_PLAYERS_4 = "test-option-item-players-4";
+const ID_OF_DEFAULT_ORIGIN = "test-origin-default-game";
+const ID_OF_BOARD_OPTIONS_ORIGIN = "test-origin-board-options";
+const ID_OF_CLASSIC_RULES_ORIGIN = "test-origin-classic-rules";
 const INDEX_OF_FIRST_DECLARATION = 0;
 const INDEX_OF_SECOND_DECLARATION = 1;
 const INDEX_OF_THIRD_DECLARATION = 2;
@@ -25,7 +25,7 @@ const OPTIONS: OptionOfPrototype_Serialize[] = [
   {
     declarationOrder: INDEX_OF_FIRST_DECLARATION,
     id: ID_OF_BOARD_SIZE_OPTION,
-    idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
+    idOfPrototype: IDS_OF_TEST_FIXTURES.prototype,
     items: [
       {
         declarationOrder: INDEX_OF_FIRST_DECLARATION,
@@ -45,7 +45,7 @@ const OPTIONS: OptionOfPrototype_Serialize[] = [
   {
     declarationOrder: INDEX_OF_SECOND_DECLARATION,
     id: ID_OF_PLAYERS_OPTION,
-    idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
+    idOfPrototype: IDS_OF_TEST_FIXTURES.prototype,
     items: [
       {
         declarationOrder: INDEX_OF_FIRST_DECLARATION,
@@ -68,7 +68,7 @@ const DEFAULT_ORIGIN_DEFINITION = {
   declarationOrder: INDEX_OF_FIRST_DECLARATION,
   displayName: "Default game",
   id: ID_OF_DEFAULT_ORIGIN,
-  idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
+  idOfPrototype: IDS_OF_TEST_FIXTURES.prototype,
   kind: "defaultGame",
   options: [
     {
@@ -90,7 +90,7 @@ const BOARD_OPTIONS_ORIGIN = {
   declarationOrder: INDEX_OF_SECOND_DECLARATION,
   displayName: "Board Options",
   id: ID_OF_BOARD_OPTIONS_ORIGIN,
-  idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
+  idOfPrototype: IDS_OF_TEST_FIXTURES.prototype,
   kind: "ruleset",
   options: [
     {
@@ -112,7 +112,7 @@ const CLASSIC_RULES_ORIGIN = {
   declarationOrder: INDEX_OF_THIRD_DECLARATION,
   displayName: "Classic Rules",
   id: ID_OF_CLASSIC_RULES_ORIGIN,
-  idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
+  idOfPrototype: IDS_OF_TEST_FIXTURES.prototype,
   kind: "ruleset",
   options: [
     {
@@ -132,20 +132,20 @@ const CLASSIC_RULES_ORIGIN = {
 
 const VARIANT_CREATION_REQUIREMENTS = {
   defaultOriginDefinition: DEFAULT_ORIGIN_DEFINITION,
-  idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
+  idOfPrototype: IDS_OF_TEST_FIXTURES.prototype,
   options: OPTIONS,
 } satisfies ResponseOfVariantCreationRequirements_Serialize;
 
 const PROTOTYPE_CONFIGURATION = {
-  idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
+  idOfPrototype: IDS_OF_TEST_FIXTURES.prototype,
   options: OPTIONS,
   originDefinitions: [DEFAULT_ORIGIN_DEFINITION, BOARD_OPTIONS_ORIGIN, CLASSIC_RULES_ORIGIN],
 } satisfies ResponseOfPrototypeConfiguration_Serialize;
 
 const VARIANT = {
   fingerprint: "development:strategy-game-default",
-  id: IDS_OF_DEVELOPMENT_FIXTURES.variant,
-  idOfPrototype: IDS_OF_DEVELOPMENT_FIXTURES.prototype,
+  id: IDS_OF_TEST_FIXTURES.variant,
+  idOfPrototype: IDS_OF_TEST_FIXTURES.prototype,
   isActive: true,
   name: "Standard board",
   notes: "The default configuration, also covered by the Board Options ruleset.",
@@ -175,7 +175,7 @@ const VARIANT = {
 const ALTERNATIVE_VARIANT = {
   ...VARIANT,
   fingerprint: "development:strategy-game-large-board",
-  id: IDS_OF_DEVELOPMENT_FIXTURES.variantAlternative,
+  id: IDS_OF_TEST_FIXTURES.variantAlternative,
   isActive: false,
   name: "Large board",
   notes: "A non-default configuration that matches the Board Options ruleset.",
@@ -195,7 +195,7 @@ const ALTERNATIVE_VARIANT = {
 const VARIANT_WITHOUT_ORIGIN = {
   ...VARIANT,
   fingerprint: "development:strategy-game-four-player",
-  id: "development-variant-without-origin",
+  id: "test-variant-without-origin",
   isActive: false,
   name: "Four-player configuration",
   notes: "A valid configuration not described by any named origin definition.",

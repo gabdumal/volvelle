@@ -2,7 +2,6 @@ import { type UnlistenFn, listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
 
 import type { ResponseOfSimulationQueueStatus_Serialize } from "@/shared/api/generated/simulations/commands";
-import type { OverrideOfDevelopmentMachineResourceUsage } from "@/shared/development/types-of-development-scenarios";
 import type { StateOfQuery } from "@/shared/query/state-of-query";
 
 import {
@@ -39,47 +38,6 @@ const UsageIndicator = ({ label, percentage, value }: PropsOfUsageIndicator) => 
     <ProgressValue>{() => value}</ProgressValue>
   </Progress>
 );
-
-const getOverrideOfMachineResourceUsage =
-  async (): Promise<OverrideOfDevelopmentMachineResourceUsage | null> => {
-    if (!import.meta.env.DEV) {
-      return null;
-    }
-
-    const { getRuntimeOfDevelopmentOverrides } =
-      await import("@/shared/development/runtime-of-development-overrides");
-
-    return getRuntimeOfDevelopmentOverrides().getOverrideOfMachineResourceUsage();
-  };
-
-const stateOfMachineResourceUsageForOverride = (
-  override: OverrideOfDevelopmentMachineResourceUsage,
-): StateOfQuery<EventOfMachineResourceUsage> => {
-  switch (override.state) {
-    case "pending":
-      return { kind: "loading" };
-
-    case "error":
-      return { error: new Error(override.error.message), kind: "error" };
-
-    case "success":
-      return { data: override.data, kind: "data" };
-
-    case "refresh-error":
-      return {
-        data: override.data,
-        kind: "data",
-        refreshError: new Error(override.error.message),
-      };
-
-    default: {
-      const unhandledOverride: never = override;
-      throw new Error("Unsupported machine resource usage scenario.", {
-        cause: unhandledOverride,
-      });
-    }
-  }
-};
 
 const stateOfMachineResourceUsageAfterError = (
   current: StateOfQuery<EventOfMachineResourceUsage>,
@@ -119,13 +77,7 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
     };
 
     const subscribe = async (): Promise<void> => {
-      const override = await getOverrideOfMachineResourceUsage();
       if (!isCurrentSubscription()) {
-        return;
-      }
-
-      if (override !== null) {
-        setStateOfMachineResourceUsage(stateOfMachineResourceUsageForOverride(override));
         return;
       }
 

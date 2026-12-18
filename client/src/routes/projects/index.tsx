@@ -22,7 +22,7 @@ import { Page } from "@/shared/components/layout/page";
 import { Button } from "@/shared/components/ui/button";
 import { capitalizeFirst } from "@/shared/lib/strings";
 import { stateOfQuery } from "@/shared/query/state-of-query";
-import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
+import { startQueryOfRoute } from "@/shared/router/loading-of-resource";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 import {
   DEFAULT_SEARCH_OF_COLLECTION,
@@ -184,12 +184,9 @@ const Route = createFileRoute("/projects/")({
   },
   // Search filtering is client-side, so changing searchTerm must not restart the query.
   loaderDeps: () => ({}),
-  loader: async ({ abortController, context, preload }) => {
-    await startQueryWithDevelopmentState({
-      abortController,
-      idOfRoute: "/projects",
+  loader: ({ context }) => {
+    startQueryOfRoute({
       optionsOfQuery: queriesOfProject.list(),
-      preload,
       queryClient: context.queryClient,
     });
     return null;

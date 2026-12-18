@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import type { ResponseOfSimulationSummary } from "@/shared/api/generated/simulations/commands";
 
-import { SUMMARY_OF_SIMULATION } from "@/features/simulations/development/fixtures-of-simulation";
+import { SUMMARY_OF_SIMULATION } from "@/features/simulations/testing/fixtures-of-simulation";
 import { ProgressOfSimulation } from "@/features/simulations/views/progress-of-simulation";
 
 const COUNT_OF_CANCELLED_TRIALS = 0;

@@ -1,10 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 
-import type { DataOfDevelopmentQuery } from "@/shared/development/registry-of-development-queries";
-
 import { apiOfVariant } from "@/features/variants/data-access/api-of-variant";
-import { isQueryEnabled } from "@/shared/query/query-enablement";
-import { queryFunctionWithDevelopmentState } from "@/shared/query/query-function-with-development-state";
+import { queryFunctionWithAbort } from "@/shared/query/query-function-with-abort";
 
 const keysOfVariant = {
   all: ["variants"] as const,
@@ -17,26 +14,20 @@ const keysOfVariant = {
 
 const queriesOfVariant = {
   creationRequirements: (idOfPrototype: string) =>
-    queryOptions<DataOfDevelopmentQuery<"variants:creation-requirements">>({
-      queryFn: queryFunctionWithDevelopmentState(
-        "variants:creation-requirements",
+    queryOptions({
+      queryFn: queryFunctionWithAbort(
         async () => await apiOfVariant.getCreationRequirements(idOfPrototype),
       ),
       queryKey: keysOfVariant.creationRequirements(idOfPrototype),
     }),
   list: (idOfPrototype: string) =>
-    queryOptions<DataOfDevelopmentQuery<"variants:list">>({
-      queryFn: queryFunctionWithDevelopmentState(
-        "variants:list",
-        async () => await apiOfVariant.list(idOfPrototype),
-      ),
+    queryOptions({
+      queryFn: queryFunctionWithAbort(async () => await apiOfVariant.list(idOfPrototype)),
       queryKey: keysOfVariant.list(idOfPrototype),
     }),
   prototypeConfiguration: (idOfPrototype: string) =>
-    queryOptions<DataOfDevelopmentQuery<"variants:prototype-configuration">>({
-      enabled: isQueryEnabled("variants:prototype-configuration"),
-      queryFn: queryFunctionWithDevelopmentState(
-        "variants:prototype-configuration",
+    queryOptions({
+      queryFn: queryFunctionWithAbort(
         async () => await apiOfVariant.getPrototypeConfiguration(idOfPrototype),
       ),
       queryKey: keysOfVariant.prototypeConfiguration(idOfPrototype),

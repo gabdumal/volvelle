@@ -22,8 +22,20 @@ interface PropsOfProviderForSimulationDataChanges {
 const INDEX_OF_FIRST_PENDING_EVENT = 0;
 const COUNT_OF_NO_PENDING_EVENTS = 0;
 const COUNT_OF_NO_TRIALS = 0;
+const COUNT_OF_ONE = 1;
 const MILLISECONDS_BETWEEN_PROGRESS_REFRESHES = 1_500;
-const RETRY_DELAYS_IN_MILLISECONDS = [250, 500, 1_000, 2_000, 5_000] as const;
+const MILLISECONDS_BEFORE_FIRST_RETRY = 250;
+const MILLISECONDS_BEFORE_SECOND_RETRY = 500;
+const MILLISECONDS_BEFORE_THIRD_RETRY = 1_000;
+const MILLISECONDS_BEFORE_FOURTH_RETRY = 2_000;
+const MILLISECONDS_BEFORE_FIFTH_RETRY = 5_000;
+const RETRY_DELAYS_IN_MILLISECONDS = [
+  MILLISECONDS_BEFORE_FIRST_RETRY,
+  MILLISECONDS_BEFORE_SECOND_RETRY,
+  MILLISECONDS_BEFORE_THIRD_RETRY,
+  MILLISECONDS_BEFORE_FOURTH_RETRY,
+  MILLISECONDS_BEFORE_FIFTH_RETRY,
+] as const;
 const SCOPES_OF_ALL_SIMULATION_DATA: EventOfSimulationDataChanged["scopes"] = [
   "queue",
   "simulation",
@@ -116,13 +128,14 @@ const ProviderForSimulationDataChanges = ({
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    let isUnmounted = false;
+    const lifecycle = { isUnmounted: false };
+    const isLifecycleUnmounted = (): boolean => lifecycle.isUnmounted;
     let isFlushScheduled = false;
     let isInvalidationInProgress = false;
     let isRegisteringEventListeners = false;
     let areEventListenersRegistered = false;
     let hasReportedSubscriptionFailure = false;
-    let countOfRegistrationFailures = 0;
+    const stateOfRegistration = { countOfFailures: COUNT_OF_NO_PENDING_EVENTS };
     let registrationRetryTimer: ReturnType<typeof setTimeout> | null = null;
     const unlistenFunctions: UnlistenFn[] = [];
     const pendingRegistrationListeners: UnlistenFn[] = [];
@@ -139,8 +152,10 @@ const ProviderForSimulationDataChanges = ({
     };
 
     const pendingProgress = new Map<string, PendingProgressRefresh>();
-    let latestProgress: EventOfSimulationProgress | null = null;
-    let progressRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const stateOfProgress = {
+      latestProgress: null as EventOfSimulationProgress | null,
+      refreshTimer: null as ReturnType<typeof setTimeout> | null,
+    };
 
     const reportProgressRefreshError = (error: unknown): void => {
       reportError(error, {
@@ -153,8 +168,8 @@ const ProviderForSimulationDataChanges = ({
     };
 
     const flushProgressRefreshes = (): void => {
-      progressRefreshTimer = null;
-      if (isUnmounted || pendingProgress.size === COUNT_OF_NO_PENDING_EVENTS) {
+      stateOfProgress.refreshTimer = null;
+      if (isLifecycleUnmounted() || pendingProgress.size === COUNT_OF_NO_PENDING_EVENTS) {
         return;
       }
 
@@ -189,12 +204,14 @@ const ProviderForSimulationDataChanges = ({
     const handleSimulationProgress = (event: { payload: EventOfSimulationProgress }): void => {
       const progress = event.payload;
       const previousProgress =
-        latestProgress?.idOfSimulation === progress.idOfSimulation ? latestProgress : null;
+        stateOfProgress.latestProgress?.idOfSimulation === progress.idOfSimulation
+          ? stateOfProgress.latestProgress
+          : null;
       const shouldRefreshAllTrialPages = isTerminalSimulationStatus(progress.status);
       const shouldRefreshTrialPages =
         shouldRefreshAllTrialPages || hasChangedTrialCounts(previousProgress, progress);
       const shouldRefreshSummary = hasChangedAggregateCounts(previousProgress, progress);
-      latestProgress = progress;
+      stateOfProgress.latestProgress = progress;
 
       if (shouldRefreshTrialPages || shouldRefreshSummary) {
         const pendingRefresh = pendingProgress.get(progress.idOfSimulation);
@@ -204,7 +221,7 @@ const ProviderForSimulationDataChanges = ({
           refreshSummary: shouldRefreshSummary || pendingRefresh?.refreshSummary === true,
           refreshTrialPages: shouldRefreshTrialPages || pendingRefresh?.refreshTrialPages === true,
         });
-        progressRefreshTimer ??= setTimeout(
+        stateOfProgress.refreshTimer ??= setTimeout(
           flushProgressRefreshes,
           MILLISECONDS_BETWEEN_PROGRESS_REFRESHES,
         );
@@ -218,14 +235,14 @@ const ProviderForSimulationDataChanges = ({
       }
 
       if (isTerminalSimulationStatus(progress.status)) {
-        latestProgress = null;
+        stateOfProgress.latestProgress = null;
       }
     };
 
     const flushPendingEvents = (): void => {
       isFlushScheduled = false;
       if (
-        isUnmounted ||
+        isLifecycleUnmounted() ||
         isInvalidationInProgress ||
         pendingEvents.length === COUNT_OF_NO_PENDING_EVENTS
       ) {
@@ -238,7 +255,7 @@ const ProviderForSimulationDataChanges = ({
         .finally(() => {
           isInvalidationInProgress = false;
           if (
-            !isUnmounted &&
+            !isLifecycleUnmounted() &&
             pendingEvents.length > COUNT_OF_NO_PENDING_EVENTS &&
             !isFlushScheduled
           ) {
@@ -250,7 +267,7 @@ const ProviderForSimulationDataChanges = ({
     };
 
     const scheduleFlush = (): void => {
-      if (isUnmounted || isFlushScheduled) {
+      if (isLifecycleUnmounted() || isFlushScheduled) {
         return;
       }
 
@@ -265,27 +282,25 @@ const ProviderForSimulationDataChanges = ({
       scheduleFlush();
     };
 
-    const listenToDataChanges = async (): Promise<UnlistenFn | null> =>
-      await Promise.resolve().then(() => {
-        if (isUnmounted) {
-          return null;
-        }
-        return listen<EventOfSimulationDataChanged>(
-          EVENT_OF_SIMULATION_DATA_CHANGED,
-          handleSimulationDataChanged,
-        );
-      });
+    const listenToDataChanges = async (): Promise<UnlistenFn | null> => {
+      if (isLifecycleUnmounted()) {
+        return null;
+      }
+      return await listen<EventOfSimulationDataChanged>(
+        EVENT_OF_SIMULATION_DATA_CHANGED,
+        handleSimulationDataChanged,
+      );
+    };
 
-    const listenToProgress = async (): Promise<UnlistenFn | null> =>
-      await Promise.resolve().then(() => {
-        if (isUnmounted) {
-          return null;
-        }
-        return listen<EventOfSimulationProgress>(
-          EVENT_OF_SIMULATION_PROGRESS,
-          handleSimulationProgress,
-        );
-      });
+    const listenToProgress = async (): Promise<UnlistenFn | null> => {
+      if (isLifecycleUnmounted()) {
+        return null;
+      }
+      return await listen<EventOfSimulationProgress>(
+        EVENT_OF_SIMULATION_PROGRESS,
+        handleSimulationProgress,
+      );
+    };
 
     const stopListeners = (listeners: readonly UnlistenFn[]): void => {
       for (const stopListening of listeners) {
@@ -303,28 +318,12 @@ const ProviderForSimulationDataChanges = ({
       }
     };
 
-    let registerEventListeners: () => Promise<void>;
-    let startEventListenerRegistration: () => void;
-
-    const scheduleRegistrationRetry = (): void => {
-      if (isUnmounted || registrationRetryTimer !== null) {
-        return;
+    const registerEventListeners = async (): Promise<boolean> => {
+      if (isLifecycleUnmounted() || isRegisteringEventListeners) {
+        return false;
       }
-
-      const retryDelay =
-        RETRY_DELAYS_IN_MILLISECONDS[
-          Math.min(countOfRegistrationFailures, RETRY_DELAYS_IN_MILLISECONDS.length - 1)
-        ];
-      countOfRegistrationFailures += 1;
-      registrationRetryTimer = setTimeout(() => {
-        registrationRetryTimer = null;
-        startEventListenerRegistration();
-      }, retryDelay);
-    };
-
-    registerEventListeners = async (): Promise<void> => {
-      if (isUnmounted || isRegisteringEventListeners || areEventListenersRegistered) {
-        return;
+      if (areEventListenersRegistered) {
+        return true;
       }
 
       isRegisteringEventListeners = true;
@@ -337,7 +336,7 @@ const ProviderForSimulationDataChanges = ({
           if (stopListening === null) {
             return;
           }
-          if (isUnmounted || didRegistrationFail) {
+          if (isLifecycleUnmounted() || didRegistrationFail) {
             stopListeners([stopListening]);
             return;
           }
@@ -354,9 +353,9 @@ const ProviderForSimulationDataChanges = ({
       ]);
       isRegisteringEventListeners = false;
 
-      if (isUnmounted) {
+      if (isLifecycleUnmounted()) {
         stopListeners(pendingRegistrationListeners.splice(INDEX_OF_FIRST_PENDING_EVENT));
-        return;
+        return false;
       }
 
       const failedRegistration = registrations.find(
@@ -374,41 +373,59 @@ const ProviderForSimulationDataChanges = ({
           });
           hasReportedSubscriptionFailure = true;
         }
-        scheduleRegistrationRetry();
-        return;
+        return false;
       }
 
       unlistenFunctions.push(...pendingRegistrationListeners.splice(INDEX_OF_FIRST_PENDING_EVENT));
       areEventListenersRegistered = true;
       hasReportedSubscriptionFailure = false;
-      countOfRegistrationFailures = 0;
+      stateOfRegistration.countOfFailures = COUNT_OF_NO_PENDING_EVENTS;
 
       // Reconcile committed changes that occurred before both listeners became live.
       pendingEvents.push({ scopes: SCOPES_OF_ALL_SIMULATION_DATA });
       scheduleFlush();
+      return true;
     };
 
-    startEventListenerRegistration = () => {
-      registerEventListeners().catch((error: unknown) => {
-        reportError(error, {
-          boundary: "tauri-event",
-          component: "ProviderForSimulationDataChanges",
-          feature: "simulations",
-          operation: "registerListeners",
-          resource: "simulation-global-events",
+    const startEventListenerRegistration = (): void => {
+      registerEventListeners()
+        .then((areListenersRegistered) => {
+          if (areListenersRegistered || isLifecycleUnmounted() || registrationRetryTimer !== null) {
+            return;
+          }
+
+          const indexOfRetryDelay = Math.min(
+            stateOfRegistration.countOfFailures,
+            RETRY_DELAYS_IN_MILLISECONDS.length - COUNT_OF_ONE,
+          );
+          const retryDelay = RETRY_DELAYS_IN_MILLISECONDS[indexOfRetryDelay];
+          stateOfRegistration.countOfFailures += COUNT_OF_ONE;
+          registrationRetryTimer = setTimeout(() => {
+            registrationRetryTimer = null;
+            startEventListenerRegistration();
+          }, retryDelay);
+        })
+        .catch((error: unknown) => {
+          reportError(error, {
+            boundary: "tauri-event",
+            component: "ProviderForSimulationDataChanges",
+            feature: "simulations",
+            operation: "registerListeners",
+            resource: "simulation-global-events",
+          });
         });
-      });
     };
+
     startEventListenerRegistration();
 
     return () => {
-      isUnmounted = true;
+      lifecycle.isUnmounted = true;
       pendingEvents.length = COUNT_OF_NO_PENDING_EVENTS;
       pendingProgress.clear();
-      latestProgress = null;
-      if (progressRefreshTimer !== null) {
-        clearTimeout(progressRefreshTimer);
-        progressRefreshTimer = null;
+      stateOfProgress.latestProgress = null;
+      if (stateOfProgress.refreshTimer !== null) {
+        clearTimeout(stateOfProgress.refreshTimer);
+        stateOfProgress.refreshTimer = null;
       }
       if (registrationRetryTimer !== null) {
         clearTimeout(registrationRetryTimer);

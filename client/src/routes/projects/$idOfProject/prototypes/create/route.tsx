@@ -20,7 +20,6 @@ import {
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
-import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
 interface PropsOfPageToCreatePrototype {
   ancestors: readonly AncestorOfResource[];
@@ -103,7 +102,6 @@ const ViewToCreatePrototype = () => {
 
 const Route = createFileRoute("/projects/$idOfProject/prototypes/create")({
   component: ViewToCreatePrototype,
-  loader: loaderForStateOfDevelopmentRoute("/projects/$idOfProject/prototypes/create"),
 });
 
 export { Route };

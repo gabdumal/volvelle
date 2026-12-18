@@ -7,7 +7,6 @@ import {
   keysOfProject,
   queriesOfProject,
 } from "@/features/projects/data-access/queries-of-project";
-import { mutationFunctionWithDevelopmentState } from "@/shared/mutation/mutation-function-with-development-state";
 import {
   removeEntityFromQueryCache,
   synchronizeEntityInQueryCache,
@@ -16,7 +15,7 @@ import {
 const mutationsOfProject = {
   create: () =>
     mutationOptions({
-      mutationFn: mutationFunctionWithDevelopmentState("projects:create", apiOfProject.create),
+      mutationFn: apiOfProject.create,
       mutationKey: ["projects", "create"],
     }),
   delete: () =>
@@ -26,7 +25,7 @@ const mutationsOfProject = {
     }),
   update: () =>
     mutationOptions({
-      mutationFn: mutationFunctionWithDevelopmentState("projects:update", apiOfProject.update),
+      mutationFn: apiOfProject.update,
       mutationKey: ["projects", "update"],
     }),
 };

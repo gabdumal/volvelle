@@ -11,7 +11,6 @@ import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
-import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
 interface PropsOfPageToCreateProject {
   ancestors: readonly AncestorOfResource[];
@@ -54,7 +53,6 @@ const ViewToCreateProject = () => <PageToCreateProject ancestors={createAncestor
 
 const Route = createFileRoute("/projects/create")({
   component: ViewToCreateProject,
-  loader: loaderForStateOfDevelopmentRoute("/projects/create"),
 });
 
 export { Route };

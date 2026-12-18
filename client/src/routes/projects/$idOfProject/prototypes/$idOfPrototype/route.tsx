@@ -12,7 +12,7 @@ import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of
 import { ProviderOfVariantWorkspaceState } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/state-of-variant-workspace";
 import { StateOfMissingEntity } from "@/shared/components/feedback/states/state-of-missing-entity";
 import { Page } from "@/shared/components/layout/page";
-import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
+import { loadEntityOfRoute } from "@/shared/router/loading-of-resource";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 
 const SEARCH_SCHEMA_OF_PROTOTYPE_DETAIL = z.object({
@@ -72,13 +72,11 @@ const OutletOfPrototypeRoute = () => {
 const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype")({
   component: OutletOfPrototypeRoute,
   errorComponent: ErrorStateForRouteToViewPrototypeDetails,
-  loader: async ({ abortController, context, params, preload }) => {
-    await loadEntityWithDevelopmentState({
-      abortController,
+  loader: async ({ context, params }) => {
+    await loadEntityOfRoute({
       definitionOfEntity: DEFINITION_OF_PROTOTYPE,
       idOfRoute: "/projects/$idOfProject/prototypes/$idOfPrototype",
       optionsOfQuery: queriesOfPrototype.detail(params.idOfProject, params.idOfPrototype),
-      preload,
       queryClient: context.queryClient,
     });
 

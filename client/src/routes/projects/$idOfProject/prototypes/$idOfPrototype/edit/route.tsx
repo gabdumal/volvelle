@@ -28,7 +28,6 @@ import {
 } from "@/shared/components/resources/breadcrumbs-of-resource";
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
-import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
 interface PropsOfPageToEditPrototype {
   ancestors: readonly AncestorOfResource[];
@@ -157,7 +156,6 @@ const ErrorStateForRouteToEditPrototype = ({ error }: ErrorComponentProps) => {
 const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype/edit")({
   component: ViewToEditPrototype,
   errorComponent: ErrorStateForRouteToEditPrototype,
-  loader: loaderForStateOfDevelopmentRoute("/projects/$idOfProject/prototypes/$idOfPrototype/edit"),
 });
 
 export { Route };

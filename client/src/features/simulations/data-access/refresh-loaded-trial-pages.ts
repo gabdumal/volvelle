@@ -4,7 +4,6 @@ import type { ResponseOfTrialPage_Serialize } from "@/shared/api/generated/simul
 
 import { apiOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
-import { queryFunctionWithDevelopmentState } from "@/shared/query/query-function-with-development-state";
 
 const COUNT_OF_NO_TRIAL_PAGES = 0;
 
@@ -39,31 +38,15 @@ const getOffsetsOfTrialPagesToRefresh = (
 };
 
 const fetchTrialPages = async (
-  queryClient: QueryClient,
   idOfSimulation: string,
   offsets: number[],
-): Promise<RefreshedTrialPage[]> => {
-  const queryOptions = queriesOfSimulation.trials(idOfSimulation);
-  const { meta, queryKey } = queryOptions;
-  const { signal } = new AbortController();
-  return await Promise.all(
-    offsets.map(async (offset) => {
-      const queryFunction = queryFunctionWithDevelopmentState<"simulations:trials">(
-        "simulations:trials",
-        async () => await apiOfSimulation.listTrials(idOfSimulation, offset),
-      );
-      return {
-        offset,
-        page: await queryFunction({
-          client: queryClient,
-          meta,
-          queryKey,
-          signal,
-        }),
-      };
-    }),
+): Promise<RefreshedTrialPage[]> =>
+  await Promise.all(
+    offsets.map(async (offset) => ({
+      offset,
+      page: await apiOfSimulation.listTrials(idOfSimulation, offset),
+    })),
   );
-};
 
 interface RefreshedTrialPagesReplacement {
   originalData: InfiniteData<ResponseOfTrialPage_Serialize, number>;
@@ -143,7 +126,7 @@ const refreshLoadedTrialPages = async (
     return;
   }
 
-  const refreshedPages = await fetchTrialPages(queryClient, idOfSimulation, offsets).catch(
+  const refreshedPages = await fetchTrialPages(idOfSimulation, offsets).catch(
     async (error: unknown) => {
       await invalidateTrialHistory(queryClient, queryKey, options.refreshAllPages === true);
       throw error;

@@ -29,7 +29,6 @@ import {
 } from "@/shared/components/resources/breadcrumbs-of-resource";
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
-import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
 interface PropsOfPageToEditSimulation {
   ancestors: readonly AncestorOfResource[];
@@ -182,7 +181,6 @@ const Route = createFileRoute(
 )({
   component: ViewToEditSimulation,
   errorComponent: ErrorStateForRouteToEditSimulation,
-  loader: loaderForStateOfDevelopmentRoute(ID_OF_ROUTE_FOR_SIMULATION_EDIT),
   notFoundComponent: StateOfMissingSimulationRoute,
 });
 

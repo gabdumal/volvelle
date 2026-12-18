@@ -10,7 +10,7 @@ import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definitio
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
 import { StateOfMissingEntity } from "@/shared/components/feedback/states/state-of-missing-entity";
 import { Page } from "@/shared/components/layout/page";
-import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
+import { loadEntityOfRoute } from "@/shared/router/loading-of-resource";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 
 const StateOfMissingProjectRoute = () => (
@@ -40,13 +40,11 @@ const ErrorStateForRouteToViewProjectDetails = ({ error }: ErrorComponentProps) 
 const Route = createFileRoute("/projects/$idOfProject")({
   component: Outlet,
   errorComponent: ErrorStateForRouteToViewProjectDetails,
-  loader: async ({ abortController, context, params, preload }) => {
-    await loadEntityWithDevelopmentState({
-      abortController,
+  loader: async ({ context, params }) => {
+    await loadEntityOfRoute({
       definitionOfEntity: DEFINITION_OF_PROJECT,
       idOfRoute: "/projects/$idOfProject",
       optionsOfQuery: queriesOfProject.detail(params.idOfProject),
-      preload,
       queryClient: context.queryClient,
     });
 

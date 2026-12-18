@@ -28,7 +28,6 @@ import {
 } from "@/shared/components/resources/breadcrumbs-of-resource";
 import { EMPTY } from "@/shared/lib/utils";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
-import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
 interface PropsOfPageToEditVariant {
   ancestors: readonly AncestorOfResource[];
@@ -178,7 +177,6 @@ const Route = createFileRoute(
 )({
   component: ViewToEditVariant,
   errorComponent: ErrorStateForRouteToEditVariant,
-  loader: loaderForStateOfDevelopmentRoute(ID_OF_ROUTE_FOR_VARIANT_EDIT),
   notFoundComponent: StateOfMissingVariantRoute,
 });
 

@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  ALTERNATIVE_VARIANT,
-  VARIANT_CREATION_REQUIREMENTS,
-} from "@/features/variants/development/fixtures-of-variant";
-import {
   SCHEMA_OF_FORM_OF_VARIANT,
   type ValidatedValuesOfFormOfVariant,
   createDefaultValuesOfFormOfVariantCreation,
@@ -13,6 +9,10 @@ import {
   getValuesOfFormOfVariant,
   replaceSelectionOfOption,
 } from "@/features/variants/forms/schemas/schema-of-form-of-variant";
+import {
+  ALTERNATIVE_VARIANT,
+  VARIANT_CREATION_REQUIREMENTS,
+} from "@/features/variants/testing/fixtures-of-variant";
 import { RULES_OF_VARIANT } from "@/shared/api/generated/variants/rules";
 import { AT_LEAST_ONE, EMPTY } from "@/shared/lib/utils";
 

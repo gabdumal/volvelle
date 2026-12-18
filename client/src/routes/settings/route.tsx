@@ -13,7 +13,6 @@ import {
 } from "@/shared/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/shared/components/ui/radio-group";
 import { type Theme, isTheme, useTheme } from "@/shared/providers/provider-for-theme";
-import { loaderForStateOfDevelopmentRoute } from "@/shared/router/state-of-development-route";
 
 import { SectionOfDataSafety } from "./-sections/section-of-data-safety";
 import { SectionOfPerformance } from "./-sections/section-of-performance";
@@ -89,7 +88,6 @@ const ViewOfSettings = () => (
 
 const Route = createFileRoute("/settings")({
   component: ViewOfSettings,
-  loader: loaderForStateOfDevelopmentRoute("/settings"),
 });
 
 export { Route };

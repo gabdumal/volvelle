@@ -18,7 +18,7 @@ import {
   PROTOTYPE_CONFIGURATION,
   VARIANT,
   VARIANT_CREATION_REQUIREMENTS,
-} from "@/features/variants/development/fixtures-of-variant";
+} from "@/features/variants/testing/fixtures-of-variant";
 import { RULES_OF_VARIANT } from "@/shared/api/generated/variants/rules";
 
 const CREATE_REQUEST: RequestToCreateVariant_Deserialize = {

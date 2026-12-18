@@ -11,7 +11,7 @@ import { DEFINITION_OF_SIMULATION } from "@/features/simulations/data-access/def
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { StateOfMissingSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-shared/state-of-missing-simulation";
 import { Page } from "@/shared/components/layout/page";
-import { loadEntityWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
+import { loadEntityOfRoute } from "@/shared/router/loading-of-resource";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 
 const ID_OF_ROUTE_FOR_SIMULATION =
@@ -64,19 +64,13 @@ const Route = createFileRoute(
 )({
   component: Outlet,
   errorComponent: ErrorStateForRouteToViewSimulationDetails,
-  loader: async ({ abortController, context, params, preload }) => {
-    const simulation = await loadEntityWithDevelopmentState({
-      abortController,
+  loader: async ({ context, params }) => {
+    const simulation = await loadEntityOfRoute({
       definitionOfEntity: DEFINITION_OF_SIMULATION,
       idOfRoute: ID_OF_ROUTE_FOR_SIMULATION,
       optionsOfQuery: queriesOfSimulation.detail(params.idOfSimulation),
-      preload,
       queryClient: context.queryClient,
     });
-
-    if (simulation === null) {
-      return null;
-    }
     if (simulation.idOfVariant !== params.idOfVariant) {
       throw notFound({ routeId: ID_OF_ROUTE_FOR_SIMULATION });
     }

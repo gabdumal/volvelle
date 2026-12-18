@@ -41,11 +41,6 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
-    "@tanstack/devtools-vite": "^0.8.7",
-    "@tanstack/react-devtools": "^0.10.15",
-    "@tanstack/react-form-devtools": "^0.2.35",
-    "@tanstack/react-query-devtools": "^5.108.7",
-    "@tanstack/react-router-devtools": "^1.167.5",
     "@tanstack/router-plugin": "^1.170.1",
     "@tauri-apps/cli": "^2.13.0",
     "@testing-library/dom": "^10.4.2",

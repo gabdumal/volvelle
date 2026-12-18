@@ -28,10 +28,7 @@ import {
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
-import { loadQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
-
-const ID_OF_ROUTE_FOR_VARIANT_CREATION =
-  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/create" as const;
+import { loadQueryOfRoute } from "@/shared/router/loading-of-resource";
 
 interface PropsOfPageToCreateVariant {
   ancestors: readonly AncestorOfResource[];
@@ -117,10 +114,6 @@ const ViewToCreateVariant = () => {
     DEFINITION_OF_PROTOTYPE.isNotFoundError,
   );
 
-  if (requirements === null) {
-    return null;
-  }
-
   const { data: project } = queryOfProject;
   const { data: prototype } = queryOfPrototype;
   const retryContext = async (): Promise<void> => {
@@ -173,12 +166,9 @@ const ErrorStateForRouteToCreateVariant = ({ error }: ErrorComponentProps) => {
 const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype/variants/create")({
   component: ViewToCreateVariant,
   errorComponent: ErrorStateForRouteToCreateVariant,
-  loader: async ({ abortController, context, params, preload }) =>
-    await loadQueryWithDevelopmentState({
-      abortController,
-      idOfRoute: ID_OF_ROUTE_FOR_VARIANT_CREATION,
+  loader: async ({ context, params }) =>
+    await loadQueryOfRoute({
       optionsOfQuery: queriesOfVariant.creationRequirements(params.idOfPrototype),
-      preload,
       queryClient: context.queryClient,
     }),
 });

@@ -36,7 +36,7 @@ import { Alert } from "@/shared/components/ui/alert";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { EMPTY } from "@/shared/lib/utils";
 import { stateOfQuery } from "@/shared/query/state-of-query";
-import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
+import { startQueryOfRoute } from "@/shared/router/loading-of-resource";
 
 interface PropsOfPageToViewVariantDetails {
   ancestors: readonly AncestorOfResource[];
@@ -255,12 +255,9 @@ const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/",
 )({
   component: ViewOfVariantDetails,
-  loader: async ({ abortController, context, params, preload }) => {
-    await startQueryWithDevelopmentState({
-      abortController,
-      idOfRoute: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant",
+  loader: ({ context, params }) => {
+    startQueryOfRoute({
       optionsOfQuery: queriesOfSimulation.list(params.idOfVariant),
-      preload,
       queryClient: context.queryClient,
     });
     return null;

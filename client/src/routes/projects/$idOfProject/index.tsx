@@ -34,7 +34,7 @@ import { SectionOfDetailsOfResource } from "@/shared/components/resources/sectio
 import { Button } from "@/shared/components/ui/button";
 import { stateOfQuery } from "@/shared/query/state-of-query";
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
-import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
+import { startQueryOfRoute } from "@/shared/router/loading-of-resource";
 import {
   DEFAULT_SEARCH_OF_COLLECTION,
   SCHEMA_OF_SEARCH_OF_COLLECTION,
@@ -274,12 +274,9 @@ const Route = createFileRoute("/projects/$idOfProject/")({
   },
   // Search filtering is client-side; the prototype collection does not depend on it.
   loaderDeps: () => ({}),
-  loader: async ({ abortController, context, params, preload }) => {
-    await startQueryWithDevelopmentState({
-      abortController,
-      idOfRoute: "/projects/$idOfProject",
+  loader: ({ context, params }) => {
+    startQueryOfRoute({
       optionsOfQuery: queriesOfPrototype.list(params.idOfProject),
-      preload,
       queryClient: context.queryClient,
     });
     return null;

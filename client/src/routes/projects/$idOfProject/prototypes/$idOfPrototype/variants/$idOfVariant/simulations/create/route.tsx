@@ -36,7 +36,7 @@ import {
 } from "@/shared/components/resources/breadcrumbs-of-resource";
 import { Button } from "@/shared/components/ui/button";
 import { EMPTY } from "@/shared/lib/utils";
-import { loadQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
+import { loadQueryOfRoute } from "@/shared/router/loading-of-resource";
 
 const StateOfUnavailableAgents = () => (
   <div>
@@ -213,10 +213,6 @@ const ViewToCreateSimulation = () => {
     );
   }
 
-  if (creationRequirements === null) {
-    return null;
-  }
-
   const ancestors = createAncestorsOfVariant(project, prototype, {
     id: variant.id,
     label: labelOfVariant(variant),
@@ -242,12 +238,9 @@ const Route = createFileRoute(
 )({
   component: ViewToCreateSimulation,
   errorComponent: ErrorStateForRouteToCreateSimulation,
-  loader: async ({ abortController, context, params, preload }) =>
-    await loadQueryWithDevelopmentState({
-      abortController,
-      idOfRoute: ID_OF_ROUTE_FOR_SIMULATION_CREATION,
+  loader: async ({ context, params }) =>
+    await loadQueryOfRoute({
       optionsOfQuery: queriesOfSimulation.creationRequirements(params.idOfVariant),
-      preload,
       queryClient: context.queryClient,
     }),
 });

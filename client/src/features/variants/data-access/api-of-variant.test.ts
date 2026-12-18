@@ -9,7 +9,7 @@ import {
   PROTOTYPE_CONFIGURATION,
   VARIANT,
   VARIANT_CREATION_REQUIREMENTS,
-} from "@/features/variants/development/fixtures-of-variant";
+} from "@/features/variants/testing/fixtures-of-variant";
 import { ERROR_CODES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/errors";
 import {
   type RequestToCreateVariant_Deserialize,

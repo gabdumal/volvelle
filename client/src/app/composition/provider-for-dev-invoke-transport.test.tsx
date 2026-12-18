@@ -23,6 +23,7 @@ const URL_OF_READINESS_METADATA = `${URL_OF_DEV_INVOKE}/metadata`;
 const STATUS_OF_SUCCESSFUL_RESPONSE = 200;
 const COUNT_OF_PROMISES_TO_FLUSH = 5;
 const COUNT_OF_ONE_INITIALIZATION = 1;
+const COUNT_OF_NO_PENDING_LISTENERS = 0;
 const COUNT_OF_TWO_REQUESTS = 2;
 const COUNT_OF_THREE_REQUESTS = 3;
 const COUNT_OF_TWO_EVENT_LISTENERS = 2;
@@ -43,7 +44,7 @@ type FetchOfReadinessMetadata = (
 ) => Promise<ResponseOfReadinessMetadata>;
 
 const createResponse = (hasWebview: boolean): ResponseOfReadinessMetadata => ({
-  json: async () => ({ webviews: hasWebview ? ["main"] : [], window: "main" }),
+  json: async () => await Promise.resolve({ webviews: hasWebview ? ["main"] : [], window: "main" }),
   ok: true,
   status: STATUS_OF_SUCCESSFUL_RESPONSE,
 });
@@ -62,9 +63,12 @@ const flushPromises = async (): Promise<void> => {
   });
 };
 
-const renderProvider = (
-  initializeDevInvoke = vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
-) =>
+const createInitializeDevInvokeMock = () =>
+  vi.fn<() => Promise<void>>().mockImplementation(async () => {
+    await Promise.resolve();
+  });
+
+const renderProvider = (initializeDevInvoke = createInitializeDevInvokeMock()) =>
   render(
     <ProviderForDevInvokeTransport
       enabled
@@ -84,15 +88,17 @@ afterEach(() => {
 
 describe("ProviderForDevInvokeTransport", () => {
   it("gates application content until the metadata handshake succeeds", async () => {
-    let resolveReadiness: ((response: ResponseOfReadinessMetadata) => void) | null = null;
+    const readinessRequest = {
+      resolve: null as ((response: ResponseOfReadinessMetadata) => void) | null,
+    };
     const fetchMock = vi.fn<FetchOfReadinessMetadata>(
       async () =>
         await new Promise<ResponseOfReadinessMetadata>((resolve) => {
-          resolveReadiness = resolve;
+          readinessRequest.resolve = resolve;
         }),
     );
     vi.stubGlobal("fetch", fetchMock);
-    const initializeDevInvoke = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const initializeDevInvoke = createInitializeDevInvokeMock();
 
     const { unmount } = renderProvider(initializeDevInvoke);
 
@@ -100,17 +106,26 @@ describe("ProviderForDevInvokeTransport", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Waiting for the local application bridge",
     );
-    expect(fetchMock).toHaveBeenCalledWith(URL_OF_READINESS_METADATA, {
-      cache: "no-store",
-      headers: { Accept: "application/json" },
-      method: "GET",
-      signal: expect.objectContaining({ aborted: false }),
-    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      URL_OF_READINESS_METADATA,
+      expect.objectContaining({
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+        method: "GET",
+      }),
+    );
+    const optionsOfReadinessRequest = fetchMock.mock.calls[0]?.[1];
+    const signalOfReadinessRequest = optionsOfReadinessRequest?.signal;
+    expect(signalOfReadinessRequest).toBeInstanceOf(AbortSignal);
+    if (signalOfReadinessRequest instanceof AbortSignal) {
+      expect(signalOfReadinessRequest.aborted).toBe(false);
+    }
     expect(initializeDevInvoke).not.toHaveBeenCalled();
 
-    await act(async () => {
-      resolveReadiness?.(createSuccessfulResponse());
+    act(() => {
+      readinessRequest.resolve?.(createSuccessfulResponse());
     });
+    await flushPromises();
 
     expect(initializeDevInvoke).toHaveBeenCalledTimes(COUNT_OF_ONE_INITIALIZATION);
     expect(screen.getByText("Application content")).toBeInTheDocument();
@@ -118,27 +133,30 @@ describe("ProviderForDevInvokeTransport", () => {
   });
 
   it("aborts an outstanding readiness request when the transport provider unmounts", async () => {
-    let resolveReadiness: ((response: ResponseOfReadinessMetadata) => void) | null = null;
-    let signalOfReadinessRequest: AbortSignal | null = null;
+    const readinessRequest = {
+      resolve: null as ((response: ResponseOfReadinessMetadata) => void) | null,
+      signal: null as AbortSignal | null,
+    };
     const fetchMock = vi.fn<FetchOfReadinessMetadata>(
       async (_input, init) =>
         await new Promise<ResponseOfReadinessMetadata>((resolve) => {
-          resolveReadiness = resolve;
-          signalOfReadinessRequest = init?.signal ?? null;
+          readinessRequest.resolve = resolve;
+          readinessRequest.signal = init?.signal ?? null;
         }),
     );
     vi.stubGlobal("fetch", fetchMock);
-    const initializeDevInvoke = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const initializeDevInvoke = createInitializeDevInvokeMock();
 
     const { unmount } = renderProvider(initializeDevInvoke);
-    expect(signalOfReadinessRequest?.aborted).toBe(false);
+    expect(readinessRequest.signal?.aborted).toBe(false);
 
     unmount();
 
-    expect(signalOfReadinessRequest?.aborted).toBe(true);
-    await act(async () => {
-      resolveReadiness?.(createSuccessfulResponse());
+    expect(readinessRequest.signal?.aborted).toBe(true);
+    act(() => {
+      readinessRequest.resolve?.(createSuccessfulResponse());
     });
+    await flushPromises();
     expect(initializeDevInvoke).not.toHaveBeenCalled();
   });
 
@@ -149,7 +167,7 @@ describe("ProviderForDevInvokeTransport", () => {
       .mockResolvedValueOnce(createResponseWithoutAvailableWebview())
       .mockResolvedValueOnce(createSuccessfulResponse());
     vi.stubGlobal("fetch", fetchMock);
-    const initializeDevInvoke = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const initializeDevInvoke = createInitializeDevInvokeMock();
     const { unmount } = renderProvider(initializeDevInvoke);
 
     await flushPromises();
@@ -181,7 +199,7 @@ describe("ProviderForDevInvokeTransport", () => {
       )
       .mockResolvedValueOnce(createSuccessfulResponse());
     vi.stubGlobal("fetch", fetchMock);
-    const initializeDevInvoke = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const initializeDevInvoke = createInitializeDevInvokeMock();
 
     const { unmount } = renderProvider(initializeDevInvoke);
     await flushPromises();
@@ -207,7 +225,7 @@ describe("ProviderForDevInvokeTransport", () => {
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValueOnce(createSuccessfulResponse());
     vi.stubGlobal("fetch", fetchMock);
-    const initializeDevInvoke = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const initializeDevInvoke = createInitializeDevInvokeMock();
 
     const { unmount } = renderProvider(initializeDevInvoke);
     await flushPromises();
@@ -231,7 +249,7 @@ describe("ProviderForDevInvokeTransport", () => {
       .fn<FetchOfReadinessMetadata>()
       .mockResolvedValue(createSuccessfulResponse());
     vi.stubGlobal("fetch", fetchMock);
-    const initializeDevInvoke = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const initializeDevInvoke = createInitializeDevInvokeMock();
     const { unmount } = renderProvider(initializeDevInvoke);
 
     await flushPromises();
@@ -255,7 +273,7 @@ describe("ProviderForDevInvokeTransport", () => {
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValueOnce(createSuccessfulResponse());
     vi.stubGlobal("fetch", fetchMock);
-    const initializeDevInvoke = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const initializeDevInvoke = createInitializeDevInvokeMock();
     const { unmount } = renderProvider(initializeDevInvoke);
 
     await flushPromises();
@@ -290,14 +308,17 @@ describe("ProviderForDevInvokeTransport", () => {
       .mockResolvedValueOnce(createSuccessfulResponse());
     vi.stubGlobal("fetch", fetchMock);
 
-    let countOfStoppedEventListeners = 0;
-    listenMock.mockImplementation(async () => () => {
-      countOfStoppedEventListeners += 1;
-    });
+    const countOfStoppedEventListeners = { value: COUNT_OF_NO_PENDING_LISTENERS };
+    listenMock.mockImplementation(
+      async () =>
+        await Promise.resolve(() => {
+          countOfStoppedEventListeners.value += COUNT_OF_ONE_INITIALIZATION;
+        }),
+    );
 
     const queryClient = new QueryClient();
     queryClient.setQueryData(keysOfSimulation.queue(), []);
-    const initializeDevInvoke = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const initializeDevInvoke = createInitializeDevInvokeMock();
     const { unmount } = render(
       <QueryClientProvider client={queryClient}>
         <ProviderForDevInvokeTransport
@@ -322,7 +343,7 @@ describe("ProviderForDevInvokeTransport", () => {
       await vi.advanceTimersByTimeAsync(MILLISECONDS_BETWEEN_READINESS_CHECKS);
     });
 
-    expect(countOfStoppedEventListeners).toBe(COUNT_OF_TWO_EVENT_LISTENERS);
+    expect(countOfStoppedEventListeners.value).toBe(COUNT_OF_TWO_EVENT_LISTENERS);
     expect(screen.queryByText("Application content")).not.toBeInTheDocument();
 
     await act(async () => {
@@ -335,7 +356,7 @@ describe("ProviderForDevInvokeTransport", () => {
     expect(screen.getByText("Application content")).toBeInTheDocument();
 
     unmount();
-    expect(countOfStoppedEventListeners).toBe(COUNT_OF_FOUR_EVENT_LISTENERS);
+    expect(countOfStoppedEventListeners.value).toBe(COUNT_OF_FOUR_EVENT_LISTENERS);
     queryClient.clear();
   });
 

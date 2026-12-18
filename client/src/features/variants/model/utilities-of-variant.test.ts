@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  ALTERNATIVE_VARIANT,
-  PROTOTYPE_CONFIGURATION,
-  VARIANT,
-  VARIANT_WITHOUT_ORIGIN,
-} from "@/features/variants/development/fixtures-of-variant";
-import {
   hasOptionSelection,
   hasOriginOfType,
   hasStatusOfVariant,
   searchableTextOfVariant,
 } from "@/features/variants/model/utilities-of-variant";
+import {
+  ALTERNATIVE_VARIANT,
+  PROTOTYPE_CONFIGURATION,
+  VARIANT,
+  VARIANT_WITHOUT_ORIGIN,
+} from "@/features/variants/testing/fixtures-of-variant";
 import { EMPTY } from "@/shared/lib/utils";
 
 const ID_OF_BOARD_SIZE_7_BY_7 = VARIANT.optionSelections[EMPTY].idOfOptionItem;

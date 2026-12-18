@@ -28,7 +28,6 @@ import {
 } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/shared/components/ui/radio-group";
-import { mutationFunctionWithDevelopmentState } from "@/shared/mutation/mutation-function-with-development-state";
 
 const MINIMUM_COUNT_OF_TRIAL_SLOTS = 1;
 
@@ -44,10 +43,7 @@ const SectionOfPerformance = () => {
   const queryClient = useQueryClient();
   const queryOfMachineSettings = useQuery(queriesOfMachine.settings());
   const mutationOfTrialSlotPreference = useMutation({
-    mutationFn: mutationFunctionWithDevelopmentState(
-      "machine:update-trial-slot-preference",
-      apiOfMachine.updateTrialSlotPreference,
-    ),
+    mutationFn: apiOfMachine.updateTrialSlotPreference,
     onSuccess: (settings) => {
       queryClient.setQueryData(keysOfMachine.settings(), settings);
     },

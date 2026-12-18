@@ -32,8 +32,7 @@ import { EntryOfDescriptionList } from "@/shared/components/resources/list-of-de
 import { SectionOfDetailsOfResource } from "@/shared/components/resources/section-of-details-of-resource";
 import { EMPTY } from "@/shared/lib/utils";
 import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
-import { startQueryWithDevelopmentState } from "@/shared/router/loading-of-entity-with-development-state";
-import { startInfiniteQueryOfRoute } from "@/shared/router/loading-of-resource";
+import { startInfiniteQueryOfRoute, startQueryOfRoute } from "@/shared/router/loading-of-resource";
 
 interface PropsOfPageToViewSimulationDetails {
   ancestors: readonly AncestorOfResource[];
@@ -225,15 +224,11 @@ const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/",
 )({
   component: ViewOfSimulationDetails,
-  loader: async ({ abortController, context, params, preload }) => {
+  loader: ({ abortController, context, params }) => {
     // Simulation metadata is required to render the page; summary and trial history are not.
     // Start those section queries without delaying the page shell.
-    await startQueryWithDevelopmentState({
-      abortController,
-      idOfRoute:
-        "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation",
+    startQueryOfRoute({
       optionsOfQuery: queriesOfSimulation.summary(params.idOfSimulation),
-      preload,
       queryClient: context.queryClient,
     });
 
