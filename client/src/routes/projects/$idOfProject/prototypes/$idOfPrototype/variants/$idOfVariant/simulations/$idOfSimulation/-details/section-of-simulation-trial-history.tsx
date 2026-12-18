@@ -344,8 +344,14 @@ const SectionOfSimulationTrialHistory = ({
                 )}
                 responsiveMode="horizontal-scroll"
                 sizeOfPage={20}
-                sortingOfInitialState={[{ desc: true, id: "number" }]}
+                sortingOfInitialState={[{ desc: false, id: "number" }]}
               />
+            )}
+            {stateOfTrials.data.length === EMPTY || !hasMoreTrials ? null : (
+              <p className="text-xs text-muted-foreground">
+                Search and status filters apply to loaded trials only. Load more trials to include
+                additional records.
+              </p>
             )}
             {errorOfLoadingMore === null ? null : (
               <DataRefreshWarning

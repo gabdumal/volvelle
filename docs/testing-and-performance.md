@@ -10,7 +10,7 @@ Tests should protect user-visible behavior, data integrity, and real process bou
 - **Desktop smoke check:** launch Volvelle twice and verify that the second launch focuses the existing window without opening another database owner. The Tauri single-instance plugin supplies the process-level lock; this is not an automated in-process unit test.
 - **Worker:** inspection, option configuration, agent discovery, Trial execution, cancellation, and error reporting against the pinned Ludii distribution.
 - **Execution:** concurrency limits, durable per-Trial completion, pause, cancellation, worker failure, shutdown, and restart recovery.
-- **Frontend:** important route interactions and user-visible workflows.
+- **Frontend:** important route interactions and user-visible workflows, including ascending Trial-history order, loaded-page filter messaging, unchanged progress heartbeats producing no query updates, and progress refreshing only the loaded pages that can change, all loaded pages after a terminal Simulation state, and inactive cached history becoming stale without background fetching.
 - **End to end:** a small number of tests from a UI request through Ludii execution to a persisted result.
 
 Test the external behavior of pause, cancellation, failure, and shutdown. Avoid tests for removed admission gates, duplicate schedulers, benchmark certification, old compatibility layers, or pass-through service/repository types.
@@ -19,7 +19,7 @@ Test the external behavior of pause, cancellation, failure, and shutdown. Avoid 
 
 Benchmarks and sustained-load campaigns are separate tooling, not part of the production application or ordinary test suite. Do not package benchmark catalogues, workload profiles, approval metadata, calibration resources, or benchmark-only diagnostics with the application. The runtime must not read performance campaign output or use game/agent identity, throughput, CPU utilization, or latency to decide whether a Trial may execute.
 
-Measurements can inform human decisions about generic defaults. They do not directly configure the engine or alter execution permission. Genuine memory-safety controls remain separate from performance optimization.
+Measurements can inform human decisions about generic defaults. They do not directly configure the engine or alter execution permission. Genuine memory-safety controls remain separate from performance optimization. For progress-query performance, inspect `EXPLAIN QUERY PLAN` for the compact status-count query and verify that `ix_trials_by_simulation_status` can satisfy its Trial-side reads as a covering index. Do not add a counter table or in-memory aggregate cache unless representative production measurements demonstrate that the indexed SQL aggregation is still a bottleneck.
 
 ## Local checks
 

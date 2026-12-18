@@ -31,28 +31,45 @@ use crate::{
 
 type BuilderOfSpecta = Builder<tauri::Wry>;
 
-fn builder_with_project_commands() -> BuilderOfSpecta {
-    Builder::<tauri::Wry>::new().commands(collect_commands![
+macro_rules! define_command_builders {
+    (
+        $(
+            $builder_name:ident => [$($command:path),+ $(,)?]
+        ),+ $(,)?
+    ) => {
+        $(
+            fn $builder_name() -> BuilderOfSpecta {
+                Builder::<tauri::Wry>::new().commands(collect_commands![$($command),+])
+            }
+        )+
+
+        fn commands_builder() -> BuilderOfSpecta {
+            // Keep one source of truth for each feature's command list. Tauri Specta's
+            // Builder::commands replaces its collection, so the runtime builder must
+            // collect the flattened feature lists in one call.
+            Builder::<tauri::Wry>::new()
+                .commands(collect_commands![$($($command),+),+])
+                .error_handling(ErrorHandlingMode::Result)
+        }
+    };
+}
+
+define_command_builders! {
+    builder_with_project_commands => [
         projects::commands::create_project,
         projects::commands::get_project,
         projects::commands::list_projects,
         projects::commands::update_project,
         projects::commands::delete_project,
-    ])
-}
-
-fn builder_with_prototype_commands() -> BuilderOfSpecta {
-    Builder::<tauri::Wry>::new().commands(collect_commands![
+    ],
+    builder_with_prototype_commands => [
         prototypes::commands::create_prototype_in_project,
         prototypes::commands::get_prototype_in_project,
         prototypes::commands::list_prototypes_in_project,
         prototypes::commands::update_prototype_in_project,
         prototypes::commands::delete_prototype_in_project,
-    ])
-}
-
-fn builder_with_variant_commands() -> BuilderOfSpecta {
-    Builder::<tauri::Wry>::new().commands(collect_commands![
+    ],
+    builder_with_variant_commands => [
         variants::commands::create_variant_in_prototype,
         variants::commands::get_configuration_of_prototype,
         variants::commands::list_variants_in_prototype,
@@ -60,20 +77,8 @@ fn builder_with_variant_commands() -> BuilderOfSpecta {
         variants::commands::get_requirements_for_variant_creation,
         variants::commands::update_activation_of_variants,
         variants::commands::update_annotations_of_variant,
-    ])
-}
-
-fn builder_with_machine_commands() -> BuilderOfSpecta {
-    Builder::<tauri::Wry>::new().commands(collect_commands![
-        machine::commands::get_machine_settings,
-        machine::commands::update_trial_slot_preference,
-        machine::commands::create_backup,
-        machine::commands::restore_backup,
-    ])
-}
-
-fn builder_with_simulation_commands() -> BuilderOfSpecta {
-    Builder::<tauri::Wry>::new().commands(collect_commands![
+    ],
+    builder_with_simulation_commands => [
         simulations::commands::list_ludii_agents_for_variant,
         simulations::commands::inspect_ludii_agents_for_variant,
         simulations::commands::create_simulation,
@@ -89,69 +94,13 @@ fn builder_with_simulation_commands() -> BuilderOfSpecta {
         simulations::commands::pause_simulation,
         simulations::commands::resume_simulation,
         simulations::commands::cancel_simulation,
-    ])
-}
-
-fn commands_builder() -> BuilderOfSpecta {
-    // Builder::commands replaces the previous command set. Register every feature in
-    // this single call; chaining feature builders would leave only the final feature
-    // available to the runtime invoke handler.
-    Builder::<tauri::Wry>::new()
-        .commands(collect_commands![
-            projects::commands::create_project,
-            projects::commands::get_project,
-            projects::commands::list_projects,
-            projects::commands::update_project,
-            projects::commands::delete_project,
-            prototypes::commands::create_prototype_in_project,
-            prototypes::commands::get_prototype_in_project,
-            prototypes::commands::list_prototypes_in_project,
-            prototypes::commands::update_prototype_in_project,
-            prototypes::commands::delete_prototype_in_project,
-            variants::commands::create_variant_in_prototype,
-            variants::commands::get_configuration_of_prototype,
-            variants::commands::list_variants_in_prototype,
-            variants::commands::delete_variant_in_prototype,
-            variants::commands::get_requirements_for_variant_creation,
-            variants::commands::update_activation_of_variants,
-            variants::commands::update_annotations_of_variant,
-            simulations::commands::list_ludii_agents_for_variant,
-            simulations::commands::inspect_ludii_agents_for_variant,
-            simulations::commands::create_simulation,
-            simulations::commands::update_annotations_of_simulation,
-            simulations::commands::delete_simulation,
-            simulations::commands::get_simulation,
-            simulations::commands::list_simulations_of_variant,
-            simulations::commands::list_queued_simulations,
-            simulations::commands::get_simulation_queue_status,
-            simulations::commands::list_trials_of_simulation,
-            simulations::commands::get_trial_result,
-            simulations::commands::get_simulation_summary,
-            simulations::commands::pause_simulation,
-            simulations::commands::resume_simulation,
-            simulations::commands::cancel_simulation,
-            machine::commands::get_machine_settings,
-            machine::commands::update_trial_slot_preference,
-            machine::commands::create_backup,
-            machine::commands::restore_backup,
-        ])
-        .error_handling(ErrorHandlingMode::Result)
-}
-
-fn projects_commands_builder() -> BuilderOfSpecta {
-    builder_with_project_commands().error_handling(ErrorHandlingMode::Result)
-}
-
-fn prototypes_commands_builder() -> BuilderOfSpecta {
-    builder_with_prototype_commands().error_handling(ErrorHandlingMode::Result)
-}
-
-fn variants_commands_builder() -> BuilderOfSpecta {
-    builder_with_variant_commands().error_handling(ErrorHandlingMode::Result)
-}
-
-fn simulations_commands_builder() -> BuilderOfSpecta {
-    builder_with_simulation_commands().error_handling(ErrorHandlingMode::Result)
+    ],
+    builder_with_machine_commands => [
+        machine::commands::get_machine_settings,
+        machine::commands::update_trial_slot_preference,
+        machine::commands::create_backup,
+        machine::commands::restore_backup,
+    ],
 }
 
 fn export_builder_file(builder: BuilderOfSpecta, path_of_generated_file: &Path) {
@@ -182,7 +131,7 @@ pub(crate) fn export_feature_bindings(directory_of_generated_bindings: &Path) {
     let directory_of_machine_bindings = directory_of_generated_bindings.join("machine");
 
     export_builder_file(
-        projects_commands_builder(),
+        builder_with_project_commands().error_handling(ErrorHandlingMode::Result),
         &directory_of_project_bindings.join("commands.ts"),
     );
     export_builder_file(
@@ -204,7 +153,7 @@ pub(crate) fn export_feature_bindings(directory_of_generated_bindings: &Path) {
     );
 
     export_builder_file(
-        prototypes_commands_builder(),
+        builder_with_prototype_commands().error_handling(ErrorHandlingMode::Result),
         &directory_of_prototype_bindings.join("commands.ts"),
     );
     export_builder_file(
@@ -226,7 +175,7 @@ pub(crate) fn export_feature_bindings(directory_of_generated_bindings: &Path) {
     );
 
     export_builder_file(
-        variants_commands_builder(),
+        builder_with_variant_commands().error_handling(ErrorHandlingMode::Result),
         &directory_of_variant_bindings.join("commands.ts"),
     );
     export_builder_file(
@@ -247,7 +196,7 @@ pub(crate) fn export_feature_bindings(directory_of_generated_bindings: &Path) {
         &directory_of_variant_bindings.join("errors.ts"),
     );
     export_builder_file(
-        simulations_commands_builder(),
+        builder_with_simulation_commands().error_handling(ErrorHandlingMode::Result),
         &directory_of_simulation_bindings.join("commands.ts"),
     );
     export_builder_file(
@@ -518,10 +467,13 @@ mod tests {
             "listQueuedSimulations:",
             "getSimulationQueueStatus:",
             "listTrialsOfSimulation:",
+            "getTrialResult:",
             "getSimulationSummary:",
             "pauseSimulation:",
             "resumeSimulation:",
             "cancelSimulation:",
+            "getMachineSettings:",
+            "updateTrialSlotPreference:",
             "createBackup:",
             "restoreBackup:",
         ] {

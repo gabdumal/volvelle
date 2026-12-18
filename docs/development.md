@@ -58,7 +58,7 @@ The preparation script builds and stages the single Kotlin worker distribution a
 
 ## Tauri API contracts and generated bindings
 
-Rust command declarations are authoritative. Tauri Specta generates the TypeScript transport bindings. Feature API adapters should call those generated functions rather than invoking Tauri commands by string name. Change the Rust command/DTO source first, then regenerate bindings from `client/`:
+Rust command declarations are authoritative. Tauri Specta generates the TypeScript transport bindings. Feature API adapters should call those generated functions rather than invoking Tauri commands by string name. Runtime registration and per-feature binding exports share the same feature-group command declarations in `app/setup.rs`; keep each command listed once. Change the Rust command/DTO source first, then regenerate bindings from `client/`:
 
 ```sh
 cargo run --manifest-path src-tauri/Cargo.toml --bin export_bindings

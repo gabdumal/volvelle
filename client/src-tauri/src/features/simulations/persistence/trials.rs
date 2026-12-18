@@ -182,21 +182,22 @@ struct RowOfTrialProgressCounts {
     skipped: i64,
 }
 
-/// Reads only compact Simulation and Trial columns for coalesced live progress events.
-/// It deliberately does not deserialize the frozen Simulation configuration or result payloads.
+/// Reads compact columns for coalesced live progress events.
+/// COUNT(*) lets SQLite use the existing status index as a covering index. The query does not
+/// deserialize the frozen Simulation configuration or result payloads.
 pub async fn get_trial_progress_counts(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
 ) -> Result<CountsOfTrialProgress, ErrorOfSimulationPersistence> {
     let row = sqlx::query_as::<_, RowOfTrialProgressCounts>(
         "SELECT simulation.status, simulation.count_of_trials_requested, \
-           COUNT(trial.id) FILTER (WHERE trial.status = 'pending') AS pending, \
-           COUNT(trial.id) FILTER (WHERE trial.status = 'running') AS running, \
-           COUNT(trial.id) FILTER (WHERE trial.status = 'completed') AS completed, \
-           COUNT(trial.id) FILTER (WHERE trial.status = 'truncated') AS truncated, \
-           COUNT(trial.id) FILTER (WHERE trial.status = 'cancelled') AS cancelled, \
-           COUNT(trial.id) FILTER (WHERE trial.status = 'failed') AS failed, \
-           COUNT(trial.id) FILTER (WHERE trial.status = 'skipped') AS skipped \
+           COUNT(*) FILTER (WHERE trial.status = 'pending') AS pending, \
+           COUNT(*) FILTER (WHERE trial.status = 'running') AS running, \
+           COUNT(*) FILTER (WHERE trial.status = 'completed') AS completed, \
+           COUNT(*) FILTER (WHERE trial.status = 'truncated') AS truncated, \
+           COUNT(*) FILTER (WHERE trial.status = 'cancelled') AS cancelled, \
+           COUNT(*) FILTER (WHERE trial.status = 'failed') AS failed, \
+           COUNT(*) FILTER (WHERE trial.status = 'skipped') AS skipped \
          FROM simulations AS simulation \
          LEFT JOIN trials_of_simulation AS trial \
            ON trial.id_of_simulation = simulation.id \

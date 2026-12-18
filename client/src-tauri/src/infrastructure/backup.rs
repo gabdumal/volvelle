@@ -500,15 +500,16 @@ pub async fn apply_pending_restore(application_data_parent: &Path) -> Result<boo
         File::create(&path_of_marker)?.sync_all()?;
     }
     if path_of_pending_restore.exists()
-        && let Err(error) = validate_backup_directory(&path_of_pending_restore).await {
-            if path_of_rollback.exists() && !path_of_live_data.exists() {
-                fs::rename(&path_of_rollback, &path_of_live_data)?;
-            }
-            let _ = fs::remove_dir_all(&path_of_pending_restore);
-            let _ = fs::remove_file(&path_of_marker);
-            tracing::error!(%error, "The staged Volvelle backup failed validation; the current data was left unchanged");
-            return Ok(false);
+        && let Err(error) = validate_backup_directory(&path_of_pending_restore).await
+    {
+        if path_of_rollback.exists() && !path_of_live_data.exists() {
+            fs::rename(&path_of_rollback, &path_of_live_data)?;
         }
+        let _ = fs::remove_dir_all(&path_of_pending_restore);
+        let _ = fs::remove_file(&path_of_marker);
+        tracing::error!(%error, "The staged Volvelle backup failed validation; the current data was left unchanged");
+        return Ok(false);
+    }
 
     if path_of_pending_restore.exists() {
         // If this rename completed before a crash, the rollback directory exists and the
