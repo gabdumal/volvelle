@@ -1,6 +1,6 @@
 use crate::shared::domain::ids::IdOfTrialAttempt;
 
-use super::mapping::{parse_termination_reason, parse_trial_status};
+use super::mapping::{parse_simulation_status, parse_termination_reason, parse_trial_status};
 
 use super::*;
 
@@ -154,6 +154,81 @@ pub async fn get_trial_result_payload(
     .await?
     .ok_or(ErrorOfSimulationPersistence::TrialNotFound)?;
     Ok(result.0)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CountsOfTrialProgress {
+    pub status: StatusOfSimulation,
+    pub count_of_trials_requested: u32,
+    pub pending: u32,
+    pub running: u32,
+    pub completed: u32,
+    pub truncated: u32,
+    pub cancelled: u32,
+    pub failed: u32,
+    pub skipped: u32,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+struct RowOfTrialProgressCounts {
+    status: String,
+    count_of_trials_requested: i64,
+    pending: i64,
+    running: i64,
+    completed: i64,
+    truncated: i64,
+    cancelled: i64,
+    failed: i64,
+    skipped: i64,
+}
+
+/// Reads only compact Simulation and Trial columns for coalesced live progress events.
+/// It deliberately does not deserialize the frozen Simulation configuration or result payloads.
+pub async fn get_trial_progress_counts(
+    database: &SqlitePool,
+    id_of_simulation: IdOfSimulation,
+) -> Result<CountsOfTrialProgress, ErrorOfSimulationPersistence> {
+    let row = sqlx::query_as::<_, RowOfTrialProgressCounts>(
+        "SELECT simulation.status, simulation.count_of_trials_requested, \
+           COUNT(trial.id) FILTER (WHERE trial.status = 'pending') AS pending, \
+           COUNT(trial.id) FILTER (WHERE trial.status = 'running') AS running, \
+           COUNT(trial.id) FILTER (WHERE trial.status = 'completed') AS completed, \
+           COUNT(trial.id) FILTER (WHERE trial.status = 'truncated') AS truncated, \
+           COUNT(trial.id) FILTER (WHERE trial.status = 'cancelled') AS cancelled, \
+           COUNT(trial.id) FILTER (WHERE trial.status = 'failed') AS failed, \
+           COUNT(trial.id) FILTER (WHERE trial.status = 'skipped') AS skipped \
+         FROM simulations AS simulation \
+         LEFT JOIN trials_of_simulation AS trial \
+           ON trial.id_of_simulation = simulation.id \
+         WHERE simulation.id = ? GROUP BY simulation.id",
+    )
+    .bind(id_of_simulation.to_string())
+    .fetch_optional(database)
+    .await?
+    .ok_or(ErrorOfSimulationPersistence::SimulationNotFound)?;
+
+    let to_count = |value: i64, label: &str| {
+        u32::try_from(value).map_err(|_| {
+            ErrorOfSimulationPersistence::InvalidStoredData(format!(
+                "{label} exceeds the supported range",
+            ))
+        })
+    };
+
+    Ok(CountsOfTrialProgress {
+        status: parse_simulation_status(&row.status)?,
+        count_of_trials_requested: to_count(
+            row.count_of_trials_requested,
+            "Requested Trial count",
+        )?,
+        pending: to_count(row.pending, "Pending Trial count")?,
+        running: to_count(row.running, "Running Trial count")?,
+        completed: to_count(row.completed, "Completed Trial count")?,
+        truncated: to_count(row.truncated, "Truncated Trial count")?,
+        cancelled: to_count(row.cancelled, "Cancelled Trial count")?,
+        failed: to_count(row.failed, "Failed Trial count")?,
+        skipped: to_count(row.skipped, "Skipped Trial count")?,
+    })
 }
 
 #[derive(Debug, sqlx::FromRow)]

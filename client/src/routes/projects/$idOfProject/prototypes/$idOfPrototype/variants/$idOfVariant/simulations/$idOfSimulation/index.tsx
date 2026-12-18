@@ -60,6 +60,7 @@ const PageToViewSimulationDetails = ({
     handleCancel,
     handlePause,
     handleResume,
+    hasMoreTrials,
     isLoadingMoreTrials,
     isPendingMutation,
     loadMoreTrials,
@@ -166,6 +167,7 @@ const PageToViewSimulationDetails = ({
 
       <SectionOfSimulationTrialHistory
         errorOfLoadingMore={errorOfLoadingMoreTrials}
+        hasMoreTrials={hasMoreTrials}
         isLoadingMore={isLoadingMoreTrials}
         onLoadMore={loadMoreTrials}
         onRetry={retryTrials}

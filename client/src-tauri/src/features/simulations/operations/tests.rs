@@ -26,7 +26,21 @@ mod persistence_tests {
     use crate::features::simulations::model::{
         RankOfPlayer, SeedabilityOfRandomSource, TerminationReasonOfTrial,
     };
-    use crate::features::simulations::test_support::database_with_variant;
+    use crate::features::simulations::test_support::{DatabaseFixture, database_with_variant};
+
+    async fn create_simulation_for_test(
+        databases: &DatabaseFixture,
+        request: RequestToCreateSimulation,
+        assessment: AssessmentOfExecutionEnvironment,
+    ) -> Result<crate::features::simulations::model::Simulation, ErrorOfSimulationOperation> {
+        create_simulation_in_workspace(
+            &databases.workspace_database,
+            &databases.execution_database,
+            request,
+            assessment,
+        )
+        .await
+    }
 
     fn request(id_of_variant: IdOfVariant, agent_name: &str) -> RequestToCreateSimulation {
         RequestToCreateSimulation {
@@ -187,14 +201,14 @@ mod persistence_tests {
     #[tokio::test]
     async fn creates_configuration_and_all_pending_trials_in_one_transaction() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
-        let simulation = create_simulation(
+        let simulation = create_simulation_for_test(
             &database,
             request(id_of_variant, "ControlledAgent"),
             assessment(SeedabilityOfRandomSource::Guaranteed),
         )
         .await
         .unwrap();
-        let trials = list_trials_of_simulation(&database, *simulation.id())
+        let trials = list_trials_of_simulation(&database.execution_database, *simulation.id())
             .await
             .unwrap();
 
@@ -240,43 +254,50 @@ mod persistence_tests {
 
     #[tokio::test]
     async fn creates_the_execution_snapshot_in_a_separate_database() {
-        let (workspace_directory, workspace_database, id_of_variant) =
-            database_with_variant().await;
-        let execution_database = crate::infrastructure::database::connect_execution_database(
-            workspace_directory.path().join("simulation-runs.sqlite3"),
-        )
-        .await
-        .unwrap();
+        let (_directory, databases, id_of_variant) = database_with_variant().await;
 
         let simulation = create_simulation_in_workspace(
-            &workspace_database,
-            &execution_database,
+            &databases.workspace_database,
+            &databases.execution_database,
             request(id_of_variant, "ControlledAgent"),
             assessment(SeedabilityOfRandomSource::Guaranteed),
         )
         .await
         .unwrap();
-        let trial_page = get_trial_summaries(&execution_database, *simulation.id(), 50, 0)
-            .await
-            .unwrap();
+        let trial_page =
+            get_trial_summaries(&databases.execution_database, *simulation.id(), 50, 0)
+                .await
+                .unwrap();
 
         assert_eq!(trial_page.items.len(), 3);
         assert_eq!(trial_page.next_offset, None);
-        assert_eq!(
+        let simulation_count_in_execution_database =
             sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM simulations")
-                .fetch_one(&workspace_database)
+                .fetch_one(&databases.execution_database)
                 .await
-                .unwrap(),
-            0,
-            "Simulation rows must be written only to the execution database",
+                .unwrap();
+        assert_eq!(
+            simulation_count_in_execution_database, 1,
+            "the Simulation snapshot must be written to the execution database",
+        );
+
+        let simulation_table_count_in_workspace_database = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'simulations'",
+        )
+        .fetch_one(&databases.workspace_database)
+        .await
+        .unwrap();
+        assert_eq!(
+            simulation_table_count_in_workspace_database, 0,
+            "the workspace database must not own Simulation tables",
         );
 
         sqlx::query("DELETE FROM variants_of_prototype WHERE id = ?")
             .bind(id_of_variant.to_string())
-            .execute(&workspace_database)
+            .execute(&databases.workspace_database)
             .await
             .unwrap();
-        let reloaded = get_simulation(&execution_database, *simulation.id())
+        let reloaded = get_simulation(&databases.execution_database, *simulation.id())
             .await
             .unwrap();
         assert_eq!(
@@ -292,14 +313,16 @@ mod persistence_tests {
         let mut request = request(id_of_variant, "ControlledAgent");
         request.assignments[0].configuration.max_seconds_per_move = Some(1.25);
 
-        let created = create_simulation(
+        let created = create_simulation_for_test(
             &database,
             request,
             assessment(SeedabilityOfRandomSource::Guaranteed),
         )
         .await
         .unwrap();
-        let reloaded = get_simulation(&database, *created.id()).await.unwrap();
+        let reloaded = get_simulation(&database.execution_database, *created.id())
+            .await
+            .unwrap();
         let assignment = &reloaded.configuration().assignments[0];
 
         assert_eq!(assignment.configuration.max_seconds_per_move, Some(1.25));
@@ -309,7 +332,7 @@ mod persistence_tests {
     #[tokio::test]
     async fn configuration_fingerprint_includes_the_captured_agent_defaults() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
-        let first = create_simulation(
+        let first = create_simulation_for_test(
             &database,
             request(id_of_variant, "ControlledAgent"),
             assessment(SeedabilityOfRandomSource::Guaranteed),
@@ -322,7 +345,7 @@ mod persistence_tests {
             .get_mut("ControlledAgent")
             .unwrap()
             .max_seconds_per_move = Some(4.0);
-        let second = create_simulation(
+        let second = create_simulation_for_test(
             &database,
             request(id_of_variant, "ControlledAgent"),
             changed_assessment,
@@ -340,14 +363,14 @@ mod persistence_tests {
     #[tokio::test]
     async fn identical_configurations_create_independent_simulations_with_unique_trial_seeds() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
-        let first = create_simulation(
+        let first = create_simulation_for_test(
             &database,
             request(id_of_variant, "ControlledAgent"),
             assessment(SeedabilityOfRandomSource::NotGuaranteed),
         )
         .await
         .unwrap();
-        let second = create_simulation(
+        let second = create_simulation_for_test(
             &database,
             request(id_of_variant, "ControlledAgent"),
             assessment(SeedabilityOfRandomSource::NotGuaranteed),
@@ -356,10 +379,10 @@ mod persistence_tests {
         .unwrap();
 
         assert_ne!(first.id(), second.id());
-        let first_trials = list_trials_of_simulation(&database, *first.id())
+        let first_trials = list_trials_of_simulation(&database.execution_database, *first.id())
             .await
             .unwrap();
-        let second_trials = list_trials_of_simulation(&database, *second.id())
+        let second_trials = list_trials_of_simulation(&database.execution_database, *second.id())
             .await
             .unwrap();
         assert_eq!(first_trials.len(), 3);
@@ -382,16 +405,16 @@ mod persistence_tests {
     }
 
     #[tokio::test]
-    async fn scheduler_activation_claims_only_the_fifo_head_and_releases_for_successor() {
+    async fn scheduler_allows_one_active_simulation_and_releases_the_fifo_successor() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
-        let first = create_simulation(
+        let first = create_simulation_for_test(
             &database,
             request(id_of_variant, "ControlledAgent"),
             assessment(SeedabilityOfRandomSource::NotGuaranteed),
         )
         .await
         .unwrap();
-        let second = create_simulation(
+        let second = create_simulation_for_test(
             &database,
             request(id_of_variant, "ControlledAgent"),
             assessment(SeedabilityOfRandomSource::NotGuaranteed),
@@ -400,20 +423,26 @@ mod persistence_tests {
         .unwrap();
 
         assert_eq!(
-            activate_next_queued_simulation(&database).await.unwrap(),
+            activate_next_queued_simulation(&database.execution_database)
+                .await
+                .unwrap(),
             Some(*first.id())
         );
         assert_eq!(
-            activate_next_queued_simulation(&database).await.unwrap(),
+            activate_next_queued_simulation(&database.execution_database)
+                .await
+                .unwrap(),
             None,
-            "the active simulation lease prevents a second activation",
+            "the single-active Simulation constraint prevents a second activation",
         );
-        let queue_status = get_simulation_queue_status(&database).await.unwrap();
+        let queue_status = get_simulation_queue_status(&database.execution_database)
+            .await
+            .unwrap();
         assert_eq!(queue_status.id_of_active_simulation, Some(*first.id()));
         assert_eq!(queue_status.count_of_queued_simulations, 1);
 
         transition_simulation(
-            &database,
+            &database.execution_database,
             *first.id(),
             EventOfSimulationLifecycle::Fail,
             Some("fixture failure".to_owned()),
@@ -421,10 +450,14 @@ mod persistence_tests {
         .await
         .unwrap();
         assert_eq!(
-            activate_next_queued_simulation(&database).await.unwrap(),
+            activate_next_queued_simulation(&database.execution_database)
+                .await
+                .unwrap(),
             Some(*second.id())
         );
-        let second_after_activation = get_simulation(&database, *second.id()).await.unwrap();
+        let second_after_activation = get_simulation(&database.execution_database, *second.id())
+            .await
+            .unwrap();
         assert_eq!(
             second_after_activation.status(),
             crate::features::simulations::model::StatusOfSimulation::Running
@@ -434,7 +467,7 @@ mod persistence_tests {
     #[tokio::test]
     async fn pending_trials_are_claimed_once_in_order_until_exhausted() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
-        let simulation = create_simulation(
+        let simulation = create_simulation_for_test(
             &database,
             request(id_of_variant, "ControlledAgent"),
             assessment(SeedabilityOfRandomSource::NotGuaranteed),
@@ -442,7 +475,7 @@ mod persistence_tests {
         .await
         .unwrap();
         transition_simulation(
-            &database,
+            &database.execution_database,
             *simulation.id(),
             EventOfSimulationLifecycle::Start,
             None,
@@ -450,14 +483,24 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        claim_trial_for_test(&database, *simulation.id(), 1, "runtime-1")
-            .await
-            .unwrap();
-        claim_trial_for_test(&database, *simulation.id(), 2, "runtime-2")
-            .await
-            .unwrap();
+        claim_trial_for_test(
+            &database.execution_database,
+            *simulation.id(),
+            1,
+            "runtime-1",
+        )
+        .await
+        .unwrap();
+        claim_trial_for_test(
+            &database.execution_database,
+            *simulation.id(),
+            2,
+            "runtime-2",
+        )
+        .await
+        .unwrap();
 
-        let trials = list_trials_of_simulation(&database, *simulation.id())
+        let trials = list_trials_of_simulation(&database.execution_database, *simulation.id())
             .await
             .unwrap();
         assert_eq!(trials.len(), 3);
@@ -465,7 +508,7 @@ mod persistence_tests {
         let trial_1 = trials.iter().find(|trial| trial.number() == 1).unwrap();
         assert_eq!(trial_1.status(), StatusOfTrial::Running);
         assert_eq!(
-            runtime_instance_id_for_trial(&database, *simulation.id(), 1)
+            runtime_instance_id_for_trial(&database.execution_database, *simulation.id(), 1)
                 .await
                 .as_deref(),
             Some("runtime-1"),
@@ -474,35 +517,43 @@ mod persistence_tests {
         let trial_2 = trials.iter().find(|trial| trial.number() == 2).unwrap();
         assert_eq!(trial_2.status(), StatusOfTrial::Running);
         assert_eq!(
-            runtime_instance_id_for_trial(&database, *simulation.id(), 2)
+            runtime_instance_id_for_trial(&database.execution_database, *simulation.id(), 2)
                 .await
                 .as_deref(),
             Some("runtime-2"),
         );
 
         // The third claim receives the only remaining trial; a fourth claim is exhausted.
-        let third_attempt = claim_trial_for_test(&database, *simulation.id(), 3, "runtime-3")
-            .await
-            .unwrap();
+        let third_attempt = claim_trial_for_test(
+            &database.execution_database,
+            *simulation.id(),
+            3,
+            "runtime-3",
+        )
+        .await
+        .unwrap();
         let exhausted_claim =
-            claim_next_pending_trial(&database, *simulation.id(), "runtime-4").await;
+            claim_next_pending_trial(&database.execution_database, *simulation.id(), "runtime-4")
+                .await;
         assert!(matches!(exhausted_claim, Ok(None)));
 
-        let trials_after_all_claims = list_trials_of_simulation(&database, *simulation.id())
-            .await
-            .unwrap();
+        let trials_after_all_claims =
+            list_trials_of_simulation(&database.execution_database, *simulation.id())
+                .await
+                .unwrap();
         let third_trial = trials_after_all_claims
             .iter()
             .find(|trial| trial.number() == 3)
             .unwrap();
         assert_eq!(third_trial.status(), StatusOfTrial::Running);
         assert_eq!(
-            runtime_instance_id_for_trial(&database, *simulation.id(), 3)
+            runtime_instance_id_for_trial(&database.execution_database, *simulation.id(), 3)
                 .await
                 .as_deref(),
             Some("runtime-3"),
         );
-        let persisted_third_attempt = attempt_id_for_trial(&database, *simulation.id(), 3).await;
+        let persisted_third_attempt =
+            attempt_id_for_trial(&database.execution_database, *simulation.id(), 3).await;
         assert_eq!(persisted_third_attempt, Some(third_attempt.to_string()));
 
         // Later claims never alter the physical attribution of earlier Attempts.
@@ -512,7 +563,7 @@ mod persistence_tests {
             .unwrap();
         assert_eq!(trial_1_after_later_claims.status(), StatusOfTrial::Running);
         assert_eq!(
-            runtime_instance_id_for_trial(&database, *simulation.id(), 1)
+            runtime_instance_id_for_trial(&database.execution_database, *simulation.id(), 1)
                 .await
                 .as_deref(),
             Some("runtime-1"),
@@ -522,7 +573,7 @@ mod persistence_tests {
     #[tokio::test]
     async fn finishing_a_trial_requires_the_exact_attempt_created_by_its_claim() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
-        let simulation = create_simulation(
+        let simulation = create_simulation_for_test(
             &database,
             request(id_of_variant, "ControlledAgent"),
             assessment(SeedabilityOfRandomSource::Guaranteed),
@@ -531,7 +582,7 @@ mod persistence_tests {
         .unwrap();
         let id_of_simulation = *simulation.id();
         transition_simulation(
-            &database,
+            &database.execution_database,
             id_of_simulation,
             EventOfSimulationLifecycle::Start,
             None,
@@ -539,15 +590,25 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        let first_attempt = claim_trial_for_test(&database, id_of_simulation, 1, "runtime-1")
-            .await
-            .unwrap();
-        let second_attempt = claim_trial_for_test(&database, id_of_simulation, 2, "runtime-2")
-            .await
-            .unwrap();
+        let first_attempt = claim_trial_for_test(
+            &database.execution_database,
+            id_of_simulation,
+            1,
+            "runtime-1",
+        )
+        .await
+        .unwrap();
+        let second_attempt = claim_trial_for_test(
+            &database.execution_database,
+            id_of_simulation,
+            2,
+            "runtime-2",
+        )
+        .await
+        .unwrap();
 
         let result = finish_trial(
-            &database,
+            &database.execution_database,
             id_of_simulation,
             second_attempt,
             1,
@@ -563,7 +624,7 @@ mod persistence_tests {
             ))
         ));
 
-        let trials = list_trials_of_simulation(&database, id_of_simulation)
+        let trials = list_trials_of_simulation(&database.execution_database, id_of_simulation)
             .await
             .unwrap();
         assert_eq!(trials[0].status(), StatusOfTrial::Running);
@@ -571,13 +632,13 @@ mod persistence_tests {
         let running_attempts = sqlx::query_scalar::<_, i64>(
             "SELECT COUNT(*) FROM trial_attempts WHERE status = 'running'",
         )
-        .fetch_one(&database)
+        .fetch_one(&database.execution_database)
         .await
         .unwrap();
         assert_eq!(running_attempts, 2);
 
         finish_trial(
-            &database,
+            &database.execution_database,
             id_of_simulation,
             first_attempt,
             1,
@@ -592,7 +653,7 @@ mod persistence_tests {
     #[tokio::test]
     async fn atomically_claims_pending_trials_in_number_order_until_exhausted() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
-        let simulation = create_simulation(
+        let simulation = create_simulation_for_test(
             &database,
             request(id_of_variant, "ControlledAgent"),
             assessment(SeedabilityOfRandomSource::NotGuaranteed),
@@ -600,7 +661,7 @@ mod persistence_tests {
         .await
         .unwrap();
         transition_simulation(
-            &database,
+            &database.execution_database,
             *simulation.id(),
             EventOfSimulationLifecycle::Start,
             None,
@@ -608,24 +669,37 @@ mod persistence_tests {
         .await
         .unwrap();
         assert!(
-            has_pending_trial(&database, *simulation.id())
+            has_pending_trial(&database.execution_database, *simulation.id())
                 .await
                 .unwrap()
         );
 
         let (first, second) = tokio::join!(
-            claim_next_pending_trial(&database, *simulation.id(), "runtime-generation-1"),
-            claim_next_pending_trial(&database, *simulation.id(), "runtime-generation-1"),
+            claim_next_pending_trial(
+                &database.execution_database,
+                *simulation.id(),
+                "runtime-generation-1"
+            ),
+            claim_next_pending_trial(
+                &database.execution_database,
+                *simulation.id(),
+                "runtime-generation-1"
+            ),
         );
         let first = first.unwrap().unwrap();
         let second = second.unwrap().unwrap();
-        let third = claim_next_pending_trial(&database, *simulation.id(), "runtime-generation-1")
-            .await
-            .unwrap()
-            .unwrap();
-        let exhausted = claim_next_pending_trial(&database, *simulation.id(), "runtime-4")
-            .await
-            .unwrap();
+        let third = claim_next_pending_trial(
+            &database.execution_database,
+            *simulation.id(),
+            "runtime-generation-1",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let exhausted =
+            claim_next_pending_trial(&database.execution_database, *simulation.id(), "runtime-4")
+                .await
+                .unwrap();
 
         let numbers_of_first_claims = [first.trial.number(), second.trial.number()]
             .into_iter()
@@ -635,12 +709,24 @@ mod persistence_tests {
             std::collections::BTreeSet::from([1_u32, 2_u32])
         );
         assert_eq!(third.trial.number(), 3);
-        let runtime_instance_id_of_first_trial =
-            runtime_instance_id_for_trial(&database, *simulation.id(), first.trial.number()).await;
-        let runtime_instance_id_of_second_trial =
-            runtime_instance_id_for_trial(&database, *simulation.id(), second.trial.number()).await;
-        let runtime_instance_id_of_third_trial =
-            runtime_instance_id_for_trial(&database, *simulation.id(), third.trial.number()).await;
+        let runtime_instance_id_of_first_trial = runtime_instance_id_for_trial(
+            &database.execution_database,
+            *simulation.id(),
+            first.trial.number(),
+        )
+        .await;
+        let runtime_instance_id_of_second_trial = runtime_instance_id_for_trial(
+            &database.execution_database,
+            *simulation.id(),
+            second.trial.number(),
+        )
+        .await;
+        let runtime_instance_id_of_third_trial = runtime_instance_id_for_trial(
+            &database.execution_database,
+            *simulation.id(),
+            third.trial.number(),
+        )
+        .await;
         assert_eq!(
             runtime_instance_id_of_first_trial,
             Some("runtime-generation-1".to_owned())
@@ -655,11 +741,11 @@ mod persistence_tests {
         );
         assert!(exhausted.is_none());
         assert!(
-            !has_pending_trial(&database, *simulation.id())
+            !has_pending_trial(&database.execution_database, *simulation.id())
                 .await
                 .unwrap()
         );
-        let trials = list_trials_of_simulation(&database, *simulation.id())
+        let trials = list_trials_of_simulation(&database.execution_database, *simulation.id())
             .await
             .unwrap();
         assert!(
@@ -672,7 +758,7 @@ mod persistence_tests {
              WHERE id_of_trial IN (SELECT id FROM trials_of_simulation WHERE id_of_simulation = ?)",
         )
         .bind(simulation.id().to_string())
-        .fetch_one(&database)
+        .fetch_one(&database.execution_database)
         .await
         .unwrap();
         assert_eq!(
@@ -684,7 +770,7 @@ mod persistence_tests {
     #[tokio::test]
     async fn persists_completed_and_truncated_trials_as_different_outcomes() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
-        let simulation = create_simulation(
+        let simulation = create_simulation_for_test(
             &database,
             request(id_of_variant, "ControlledAgent"),
             assessment(SeedabilityOfRandomSource::NotGuaranteed),
@@ -692,7 +778,7 @@ mod persistence_tests {
         .await
         .unwrap();
         transition_simulation(
-            &database,
+            &database.execution_database,
             *simulation.id(),
             EventOfSimulationLifecycle::Start,
             None,
@@ -700,11 +786,16 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        let id_of_attempt = claim_trial_for_test(&database, *simulation.id(), 1, "test-worker")
-            .await
-            .unwrap();
+        let id_of_attempt = claim_trial_for_test(
+            &database.execution_database,
+            *simulation.id(),
+            1,
+            "test-worker",
+        )
+        .await
+        .unwrap();
         finish_trial_for_test(
-            &database,
+            &database.execution_database,
             *simulation.id(),
             id_of_attempt,
             1,
@@ -764,11 +855,16 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        let id_of_attempt = claim_trial_for_test(&database, *simulation.id(), 2, "test-worker")
-            .await
-            .unwrap();
+        let id_of_attempt = claim_trial_for_test(
+            &database.execution_database,
+            *simulation.id(),
+            2,
+            "test-worker",
+        )
+        .await
+        .unwrap();
         finish_trial_for_test(
-            &database,
+            &database.execution_database,
             *simulation.id(),
             id_of_attempt,
             2,
@@ -819,7 +915,7 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        let trials = list_trials_of_simulation(&database, *simulation.id())
+        let trials = list_trials_of_simulation(&database.execution_database, *simulation.id())
             .await
             .unwrap();
         assert_eq!(trials[0].status(), StatusOfTrial::Completed);
@@ -831,7 +927,7 @@ mod persistence_tests {
     #[tokio::test]
     async fn pause_persists_in_flight_results_and_cancel_skips_only_pending_trials() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
-        let simulation = create_simulation(
+        let simulation = create_simulation_for_test(
             &database,
             request(id_of_variant, "ControlledAgent"),
             assessment(SeedabilityOfRandomSource::NotGuaranteed),
@@ -840,7 +936,7 @@ mod persistence_tests {
         .unwrap();
         let id_of_simulation = *simulation.id();
         transition_simulation(
-            &database,
+            &database.execution_database,
             id_of_simulation,
             EventOfSimulationLifecycle::Start,
             None,
@@ -848,11 +944,16 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        let id_of_attempt = claim_trial_for_test(&database, id_of_simulation, 1, "test-worker")
-            .await
-            .unwrap();
+        let id_of_attempt = claim_trial_for_test(
+            &database.execution_database,
+            id_of_simulation,
+            1,
+            "test-worker",
+        )
+        .await
+        .unwrap();
         finish_trial_for_test(
-            &database,
+            &database.execution_database,
             id_of_simulation,
             id_of_attempt,
             1,
@@ -862,11 +963,16 @@ mod persistence_tests {
         )
         .await
         .unwrap();
-        let id_of_attempt = claim_trial_for_test(&database, id_of_simulation, 2, "test-worker")
-            .await
-            .unwrap();
+        let id_of_attempt = claim_trial_for_test(
+            &database.execution_database,
+            id_of_simulation,
+            2,
+            "test-worker",
+        )
+        .await
+        .unwrap();
         transition_simulation(
-            &database,
+            &database.execution_database,
             id_of_simulation,
             EventOfSimulationLifecycle::RequestPause,
             None,
@@ -874,7 +980,7 @@ mod persistence_tests {
         .await
         .unwrap();
         finish_trial_for_test(
-            &database,
+            &database.execution_database,
             id_of_simulation,
             id_of_attempt,
             2,
@@ -885,7 +991,7 @@ mod persistence_tests {
         .await
         .unwrap();
         let paused = transition_simulation(
-            &database,
+            &database.execution_database,
             id_of_simulation,
             EventOfSimulationLifecycle::AcknowledgePause,
             None,
@@ -897,7 +1003,7 @@ mod persistence_tests {
             paused.status(),
             crate::features::simulations::model::StatusOfSimulation::Paused
         );
-        let trials = list_trials_of_simulation(&database, id_of_simulation)
+        let trials = list_trials_of_simulation(&database.execution_database, id_of_simulation)
             .await
             .unwrap();
         assert_eq!(trials[0].status(), StatusOfTrial::Completed);
@@ -909,7 +1015,7 @@ mod persistence_tests {
         );
 
         let cancelled = transition_simulation(
-            &database,
+            &database.execution_database,
             id_of_simulation,
             EventOfSimulationLifecycle::Cancel,
             None,
@@ -920,7 +1026,7 @@ mod persistence_tests {
             cancelled.status(),
             crate::features::simulations::model::StatusOfSimulation::Cancelled
         );
-        let trials = list_trials_of_simulation(&database, id_of_simulation)
+        let trials = list_trials_of_simulation(&database.execution_database, id_of_simulation)
             .await
             .unwrap();
         assert_eq!(trials[0].status(), StatusOfTrial::Completed);
@@ -934,7 +1040,7 @@ mod persistence_tests {
     #[tokio::test]
     async fn cancellation_is_rejected_while_simulation_is_queued_or_running() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
-        let simulation = create_simulation(
+        let simulation = create_simulation_for_test(
             &database,
             request(id_of_variant, "ControlledAgent"),
             assessment(SeedabilityOfRandomSource::NotGuaranteed),
@@ -945,7 +1051,7 @@ mod persistence_tests {
 
         assert!(
             transition_simulation(
-                &database,
+                &database.execution_database,
                 id_of_simulation,
                 EventOfSimulationLifecycle::Cancel,
                 None,
@@ -955,7 +1061,7 @@ mod persistence_tests {
         );
 
         transition_simulation(
-            &database,
+            &database.execution_database,
             id_of_simulation,
             EventOfSimulationLifecycle::Start,
             None,
@@ -964,7 +1070,7 @@ mod persistence_tests {
         .unwrap();
         assert!(
             transition_simulation(
-                &database,
+                &database.execution_database,
                 id_of_simulation,
                 EventOfSimulationLifecycle::Cancel,
                 None,
@@ -977,7 +1083,7 @@ mod persistence_tests {
     #[tokio::test]
     async fn summary_counts_trial_states_and_aggregates_only_completed_outcomes() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
-        let simulation = create_simulation(
+        let simulation = create_simulation_for_test(
             &database,
             request(id_of_variant, "ControlledAgent"),
             assessment(SeedabilityOfRandomSource::NotGuaranteed),
@@ -986,7 +1092,7 @@ mod persistence_tests {
         .unwrap();
         let id_of_simulation = *simulation.id();
         transition_simulation(
-            &database,
+            &database.execution_database,
             id_of_simulation,
             EventOfSimulationLifecycle::Start,
             None,
@@ -994,11 +1100,16 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        let id_of_attempt = claim_trial_for_test(&database, id_of_simulation, 1, "test-worker")
-            .await
-            .unwrap();
+        let id_of_attempt = claim_trial_for_test(
+            &database.execution_database,
+            id_of_simulation,
+            1,
+            "test-worker",
+        )
+        .await
+        .unwrap();
         finish_trial_for_test(
-            &database,
+            &database.execution_database,
             id_of_simulation,
             id_of_attempt,
             1,
@@ -1025,11 +1136,16 @@ mod persistence_tests {
                 count_of_turns: 100,
             },
         ];
-        let id_of_attempt = claim_trial_for_test(&database, id_of_simulation, 2, "test-worker")
-            .await
-            .unwrap();
+        let id_of_attempt = claim_trial_for_test(
+            &database.execution_database,
+            id_of_simulation,
+            2,
+            "test-worker",
+        )
+        .await
+        .unwrap();
         finish_trial_for_test(
-            &database,
+            &database.execution_database,
             id_of_simulation,
             id_of_attempt,
             2,
@@ -1040,7 +1156,7 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        let summary = get_simulation_summary(&database, id_of_simulation)
+        let summary = get_simulation_summary(&database.execution_database, id_of_simulation)
             .await
             .unwrap();
         assert_eq!(summary.count_of_trials_requested, 3);
@@ -1059,14 +1175,14 @@ mod persistence_tests {
     #[tokio::test]
     async fn lists_queued_simulations_in_persistent_fifo_order() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
-        let first = create_simulation(
+        let first = create_simulation_for_test(
             &database,
             request(id_of_variant, "ControlledAgent"),
             assessment(SeedabilityOfRandomSource::NotGuaranteed),
         )
         .await
         .unwrap();
-        let second = create_simulation(
+        let second = create_simulation_for_test(
             &database,
             request(id_of_variant, "ControlledAgent"),
             assessment(SeedabilityOfRandomSource::NotGuaranteed),
@@ -1074,7 +1190,12 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        let queue = list_queued_simulations(&database).await.unwrap();
+        let queue = list_queued_simulations_in_workspace(
+            &database.execution_database,
+            &database.workspace_database,
+        )
+        .await
+        .unwrap();
         assert_eq!(queue.len(), 2);
         assert_eq!(queue[0].queue_position, 1);
         assert_eq!(*queue[0].simulation.simulation.id(), *first.id());
@@ -1088,7 +1209,7 @@ mod persistence_tests {
              WHERE variants.id = ?",
         )
         .bind(id_of_variant.to_string())
-        .fetch_one(&database)
+        .fetch_one(&database.workspace_database)
         .await
         .unwrap();
         for queued in &queue {
@@ -1107,7 +1228,7 @@ mod persistence_tests {
     #[tokio::test]
     async fn loads_simulation_details_with_owning_project_and_prototype_ids() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
-        let simulation = create_simulation(
+        let simulation = create_simulation_for_test(
             &database,
             request(id_of_variant, "ControlledAgent"),
             assessment(SeedabilityOfRandomSource::NotGuaranteed),
@@ -1115,9 +1236,13 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        let details = get_simulation_details(&database, *simulation.id())
-            .await
-            .unwrap();
+        let details = get_simulation_details_in_workspace(
+            &database.execution_database,
+            &database.workspace_database,
+            *simulation.id(),
+        )
+        .await
+        .unwrap();
         let (id_of_project, id_of_prototype) = sqlx::query_as::<_, (String, String)>(
             "SELECT prototypes.id_of_project, prototypes.id \
              FROM variants_of_prototype AS variants \
@@ -1125,7 +1250,7 @@ mod persistence_tests {
              WHERE variants.id = ?",
         )
         .bind(id_of_variant.to_string())
-        .fetch_one(&database)
+        .fetch_one(&database.workspace_database)
         .await
         .unwrap();
 
@@ -1138,7 +1263,7 @@ mod persistence_tests {
     #[tokio::test]
     async fn failed_simulation_does_not_accept_more_trial_claims() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
-        let simulation = create_simulation(
+        let simulation = create_simulation_for_test(
             &database,
             request(id_of_variant, "ControlledAgent"),
             assessment(SeedabilityOfRandomSource::NotGuaranteed),
@@ -1147,18 +1272,23 @@ mod persistence_tests {
         .unwrap();
         let id_of_simulation = *simulation.id();
         transition_simulation(
-            &database,
+            &database.execution_database,
             id_of_simulation,
             EventOfSimulationLifecycle::Start,
             None,
         )
         .await
         .unwrap();
-        let id_of_attempt = claim_trial_for_test(&database, id_of_simulation, 1, "test-worker")
-            .await
-            .unwrap();
+        let id_of_attempt = claim_trial_for_test(
+            &database.execution_database,
+            id_of_simulation,
+            1,
+            "test-worker",
+        )
+        .await
+        .unwrap();
         finish_trial_for_test(
-            &database,
+            &database.execution_database,
             id_of_simulation,
             id_of_attempt,
             1,
@@ -1169,7 +1299,7 @@ mod persistence_tests {
         .await
         .unwrap();
         transition_simulation(
-            &database,
+            &database.execution_database,
             id_of_simulation,
             EventOfSimulationLifecycle::Fail,
             Some("A trial failed.".to_owned()),
@@ -1177,7 +1307,13 @@ mod persistence_tests {
         .await
         .unwrap();
 
-        let next_trial = claim_trial_for_test(&database, id_of_simulation, 2, "test-worker").await;
+        let next_trial = claim_trial_for_test(
+            &database.execution_database,
+            id_of_simulation,
+            2,
+            "test-worker",
+        )
+        .await;
         assert!(matches!(
             next_trial,
             Err(ErrorOfSimulationOperation::Persistence(

@@ -6,7 +6,9 @@ import { ProviderForSimulationDataChanges } from "@/app/composition/provider-for
 import { keysOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import {
   EVENT_OF_SIMULATION_DATA_CHANGED,
+  EVENT_OF_SIMULATION_PROGRESS,
   type EventOfSimulationDataChanged,
+  type EventOfSimulationProgress,
 } from "@/shared/api/events";
 
 const { listenMock } = vi.hoisted(() => ({
@@ -19,7 +21,11 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 type HandlerOfSimulationDataChanged = (event: { payload: EventOfSimulationDataChanged }) => void;
 
-const COUNT_OF_GLOBAL_EVENT_LISTENERS = 1;
+const COUNT_OF_GLOBAL_EVENT_LISTENERS = 2;
+const OFFSET_OF_FIRST_TRIAL_PAGE = 0;
+const COUNT_OF_COMPLETED_TRIALS_AFTER_PROGRESS = 2;
+const MILLISECONDS_BETWEEN_PROGRESS_REFRESHES = 1_500;
+const COUNT_OF_EXPECTED_PROGRESS_INVALIDATIONS = 2;
 
 const queryClients: QueryClient[] = [];
 
@@ -46,7 +52,7 @@ afterEach(() => {
 });
 
 describe("ProviderForSimulationDataChanges", () => {
-  it("registers one global listener and releases it when the provider unmounts", async () => {
+  it("registers both global listeners and releases them when the provider unmounts", async () => {
     const unlisten = vi.fn<() => void>();
     listenMock.mockResolvedValue(unlisten);
 
@@ -56,11 +62,12 @@ describe("ProviderForSimulationDataChanges", () => {
       expect(listenMock).toHaveBeenCalledTimes(COUNT_OF_GLOBAL_EVENT_LISTENERS);
     });
     expect(listenMock).toHaveBeenCalledWith(EVENT_OF_SIMULATION_DATA_CHANGED, expect.any(Function));
+    expect(listenMock).toHaveBeenCalledWith(EVENT_OF_SIMULATION_PROGRESS, expect.any(Function));
 
     unmount();
 
     await waitFor(() => {
-      expect(unlisten).toHaveBeenCalledOnce();
+      expect(unlisten).toHaveBeenCalledTimes(COUNT_OF_GLOBAL_EVENT_LISTENERS);
     });
   });
 
@@ -140,15 +147,116 @@ describe("ProviderForSimulationDataChanges", () => {
     unmount();
   });
 
+  it("updates cached counters immediately and coalesces durable refreshes", async () => {
+    const handleProgress = {
+      current: null as ((event: { payload: EventOfSimulationProgress }) => void) | null,
+    };
+    const unlisten = vi.fn<() => void>();
+    listenMock.mockImplementation(
+      async (event: string, handler: (event: { payload: EventOfSimulationProgress }) => void) => {
+        if (event === EVENT_OF_SIMULATION_PROGRESS) {
+          handleProgress.current = handler;
+        }
+        return await Promise.resolve(unlisten);
+      },
+    );
+
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(keysOfSimulation.summary("simulation-progress"), {
+      countOfCancelledTrials: 0,
+      countOfCompletedTrials: 0,
+      countOfFailedTrials: 0,
+      countOfPendingTrials: 3,
+      countOfRunningTrials: 0,
+      countOfSkippedTrials: 0,
+      countOfTrialsRequested: 3,
+      countOfTrialsWithoutUniqueWinner: 0,
+      countOfTruncatedTrials: 0,
+      players: [],
+    });
+    const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");
+    queryClient.setQueryData(keysOfSimulation.trials("simulation-progress"), {
+      pageParams: [OFFSET_OF_FIRST_TRIAL_PAGE],
+      pages: [{ items: [], nextOffset: null }],
+    });
+    const { unmount } = renderProvider(queryClient);
+
+    await waitFor(() => {
+      expect(handleProgress.current).not.toBeNull();
+    });
+
+    queryClient.setQueryData(keysOfSimulation.summary("simulation-progress"), {
+      countOfCancelledTrials: 0,
+      countOfCompletedTrials: 0,
+      countOfFailedTrials: 0,
+      countOfPendingTrials: 3,
+      countOfRunningTrials: 0,
+      countOfSkippedTrials: 0,
+      countOfTrialsRequested: 3,
+      countOfTrialsWithoutUniqueWinner: 0,
+      countOfTruncatedTrials: 0,
+      players: [],
+    });
+    vi.useFakeTimers();
+    invalidateQueries.mockClear();
+    act(() => {
+      handleProgress.current?.({
+        payload: {
+          countOfCancelledTrials: 0,
+          countOfCompletedTrials: 1,
+          countOfFailedTrials: 0,
+          countOfPendingTrials: 2,
+          countOfRunningTrials: 0,
+          countOfSkippedTrials: 0,
+          countOfTrialsRequested: 3,
+          countOfTruncatedTrials: 0,
+          idOfSimulation: "simulation-progress",
+          status: "running",
+        },
+      });
+      handleProgress.current?.({
+        payload: {
+          countOfCancelledTrials: 0,
+          countOfCompletedTrials: 2,
+          countOfFailedTrials: 0,
+          countOfPendingTrials: 0,
+          countOfRunningTrials: 1,
+          countOfSkippedTrials: 0,
+          countOfTrialsRequested: 3,
+          countOfTruncatedTrials: 0,
+          idOfSimulation: "simulation-progress",
+          status: "running",
+        },
+      });
+    });
+
+    expect(
+      queryClient.getQueryData<{ countOfCompletedTrials: number }>(
+        keysOfSimulation.summary("simulation-progress"),
+      )?.countOfCompletedTrials,
+    ).toBe(COUNT_OF_COMPLETED_TRIALS_AFTER_PROGRESS);
+    expect(
+      queryClient.getQueryState(keysOfSimulation.trials("simulation-progress"))?.isInvalidated,
+    ).toBe(false);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(MILLISECONDS_BETWEEN_PROGRESS_REFRESHES);
+    });
+    expect(
+      queryClient.getQueryState(keysOfSimulation.trials("simulation-progress"))?.isInvalidated,
+    ).toBe(true);
+    expect(invalidateQueries).toHaveBeenCalledTimes(COUNT_OF_EXPECTED_PROGRESS_INVALIDATIONS);
+    vi.useRealTimers();
+    unmount();
+  });
+
   it("releases the listener when registration resolves after unmount", async () => {
     const unlisten = vi.fn<() => void>();
-    const registration = {
-      resolve: null as ((unlisten: () => void) => void) | null,
-    };
+    const registrations: ((unlisten: () => void) => void)[] = [];
     listenMock.mockImplementation(
       async () =>
         await new Promise<() => void>((resolve) => {
-          registration.resolve = resolve;
+          registrations.push(resolve);
         }),
     );
 
@@ -161,13 +269,12 @@ describe("ProviderForSimulationDataChanges", () => {
     unmount();
 
     await act(async () => {
-      const resolveRegistration = registration.resolve;
-      if (resolveRegistration !== null) {
+      for (const resolveRegistration of registrations) {
         resolveRegistration(unlisten);
       }
       await Promise.resolve();
     });
 
-    expect(unlisten).toHaveBeenCalledOnce();
+    expect(unlisten).toHaveBeenCalledTimes(COUNT_OF_GLOBAL_EVENT_LISTENERS);
   });
 });

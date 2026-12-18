@@ -1,8 +1,5 @@
 use sqlx::FromRow;
 
-#[cfg(test)]
-use crate::shared::domain::ids::{IdOfProject, IdOfPrototype, IdOfVariant};
-
 use super::*;
 
 #[derive(Debug, FromRow)]
@@ -20,16 +17,6 @@ pub(super) struct RowOfSimulation {
     finished_at: Option<String>,
 }
 
-#[cfg(test)]
-#[derive(Debug, FromRow)]
-pub(super) struct RowOfSimulationWithAncestry {
-    #[sqlx(flatten)]
-    simulation: RowOfSimulation,
-    id_of_variant: String,
-    id_of_prototype: String,
-    id_of_project: String,
-}
-
 #[derive(Debug, FromRow)]
 pub(super) struct RowOfTrial {
     id: String,
@@ -43,43 +30,6 @@ pub(super) struct RowOfTrial {
     created_at: String,
     started_at: Option<String>,
     finished_at: Option<String>,
-}
-
-#[cfg(test)]
-pub(super) fn build_simulation_with_ancestry_from_row(
-    row: RowOfSimulationWithAncestry,
-) -> Result<SimulationWithAncestry, ErrorOfSimulationPersistence> {
-    let id_of_variant = row.id_of_variant.parse::<IdOfVariant>().map_err(|error| {
-        ErrorOfSimulationPersistence::InvalidStoredData(format!(
-            "invalid variant identifier for simulation: {error}"
-        ))
-    })?;
-    let id_of_prototype = row
-        .id_of_prototype
-        .parse::<IdOfPrototype>()
-        .map_err(|error| {
-            ErrorOfSimulationPersistence::InvalidStoredData(format!(
-                "invalid owning prototype identifier for simulation: {error}"
-            ))
-        })?;
-    let id_of_project = row.id_of_project.parse::<IdOfProject>().map_err(|error| {
-        ErrorOfSimulationPersistence::InvalidStoredData(format!(
-            "invalid owning project identifier for simulation: {error}"
-        ))
-    })?;
-    let simulation = build_simulation_from_row(row.simulation)?;
-
-    if simulation.configuration().variant.id != id_of_variant {
-        return Err(ErrorOfSimulationPersistence::InvalidStoredData(
-            "The stored simulation variant does not match its owning variant row".to_owned(),
-        ));
-    }
-
-    Ok(SimulationWithAncestry {
-        simulation,
-        id_of_project,
-        id_of_prototype,
-    })
 }
 
 pub(super) fn build_simulation_from_row(

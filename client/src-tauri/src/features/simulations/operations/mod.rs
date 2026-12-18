@@ -2,7 +2,10 @@ use std::collections::BTreeMap;
 
 use thiserror::Error;
 
-use crate::shared::domain::ids::{IdOfSimulation, IdOfVariant};
+use crate::{
+    features::simulations::model::StatusOfSimulation,
+    shared::domain::ids::{IdOfSimulation, IdOfVariant},
+};
 
 pub use super::persistence::{ClaimOfTrial, RunningTrialAttempt, SimulationWithAncestry};
 
@@ -41,6 +44,19 @@ pub struct StatisticsOfPlayerInSimulation {
 pub struct StatusOfSimulationQueue {
     pub id_of_active_simulation: Option<IdOfSimulation>,
     pub count_of_queued_simulations: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProgressOfSimulation {
+    pub status: StatusOfSimulation,
+    pub count_of_trials_requested: u32,
+    pub count_of_pending_trials: u32,
+    pub count_of_running_trials: u32,
+    pub count_of_completed_trials: u32,
+    pub count_of_truncated_trials: u32,
+    pub count_of_cancelled_trials: u32,
+    pub count_of_failed_trials: u32,
+    pub count_of_skipped_trials: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -94,8 +110,7 @@ mod reads;
 mod tests;
 
 pub use creation::{
-    create_simulation, create_simulation_in_workspace, delete_simulation,
-    update_annotations_of_simulation,
+    create_simulation_in_workspace, delete_simulation, update_annotations_of_simulation,
 };
 #[cfg(test)]
 pub use lifecycle::claim_trial_for_test;
@@ -105,12 +120,13 @@ pub use lifecycle::{
 };
 pub use queue::{
     QueuedSimulation, activate_next_queued_simulation, get_simulation_queue_status,
-    list_queued_simulations, list_queued_simulations_in_workspace,
-};
-pub use reads::{
-    get_simulation, get_simulation_details_in_workspace, get_simulation_summary,
-    get_trial_result_payload, get_trial_summaries, list_ids_of_simulations_of_project_in_workspace,
-    list_ids_of_simulations_of_variant, list_running_trial_attempts, list_simulations_of_variant,
+    list_queued_simulations_in_workspace,
 };
 #[cfg(test)]
-pub(crate) use reads::{get_simulation_details, list_trials_of_simulation};
+pub(crate) use reads::list_trials_of_simulation;
+pub use reads::{
+    get_simulation, get_simulation_details_in_workspace, get_simulation_progress,
+    get_simulation_summary, get_trial_result_payload, get_trial_summaries,
+    list_ids_of_simulations_of_project_in_workspace, list_ids_of_simulations_of_variant,
+    list_running_trial_attempts, list_simulations_of_variant,
+};

@@ -133,8 +133,6 @@ pub use queue::{
 #[cfg(test)]
 pub(crate) use simulations::insert_simulation_with_trial_ids_and_seeds;
 
-#[cfg(test)]
-pub(crate) use simulations::get_simulation_with_ancestry;
 pub use simulations::{
     delete_simulation, delete_simulations_of_project_in_workspace, delete_simulations_of_variant,
     delete_simulations_of_variants, get_simulation, get_simulation_with_workspace,
@@ -145,9 +143,9 @@ pub use simulations::{
 #[cfg(test)]
 pub(crate) use trials::list_trials_of_simulation;
 pub use trials::{
-    claim_next_pending_trial, finish_trial, get_trial_aggregates, get_trial_result_payload,
-    get_trial_summaries, has_pending_trial, interrupt_trial, list_running_trial_attempts,
-    skip_pending_trials,
+    claim_next_pending_trial, finish_trial, get_trial_aggregates, get_trial_progress_counts,
+    get_trial_result_payload, get_trial_summaries, has_pending_trial, interrupt_trial,
+    list_running_trial_attempts, skip_pending_trials,
 };
 
 #[cfg(test)]

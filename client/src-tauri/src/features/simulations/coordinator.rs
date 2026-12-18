@@ -90,7 +90,6 @@ fn message_of_operation(error: ErrorOfSimulationOperation) -> String {
 
 struct UpdateOfTrialExecution {
     id_of_simulation: IdOfSimulation,
-    id_of_variant: Option<IdOfVariant>,
     id_of_attempt: IdOfTrialAttempt,
     number_of_trial: u32,
     status: StatusOfTrial,
@@ -269,35 +268,19 @@ impl CoordinatorOfSimulations {
         result
     }
 
-    pub(super) async fn claim_next_pending_trial_and_publish(
+    pub(super) async fn claim_next_pending_trial(
         &self,
         id: IdOfSimulation,
-        id_of_variant: IdOfVariant,
         runtime_instance_id: &str,
     ) -> Result<Option<operations::ClaimOfTrial>, ErrorOfSimulationOperation> {
-        let result =
-            operations::claim_next_pending_trial(&self.database, id, runtime_instance_id).await;
-        if result.as_ref().is_ok_and(Option::is_some) {
-            self.database_changes.publish_simulation_data_after_commit(
-                EventOfSimulationDataChanged::new(
-                    Some(id.to_string()),
-                    Some(id_of_variant.to_string()),
-                    [
-                        ScopeOfSimulationDataChange::Simulation,
-                        ScopeOfSimulationDataChange::Trials,
-                        ScopeOfSimulationDataChange::Summary,
-                    ],
-                ),
-            );
-        }
-        result
+        operations::claim_next_pending_trial(&self.database, id, runtime_instance_id).await
     }
 
-    async fn finish_trial_and_publish(
+    async fn finish_trial(
         &self,
         update: UpdateOfTrialExecution,
     ) -> Result<(), ErrorOfSimulationOperation> {
-        let result = operations::finish_trial(
+        operations::finish_trial(
             &self.database,
             update.id_of_simulation,
             update.id_of_attempt,
@@ -306,53 +289,48 @@ impl CoordinatorOfSimulations {
             update.result,
             update.message_of_failure,
         )
-        .await;
-        if result.is_ok() {
-            self.database_changes.publish_simulation_data_after_commit(
-                EventOfSimulationDataChanged::new(
-                    Some(update.id_of_simulation.to_string()),
-                    update.id_of_variant.map(|id| id.to_string()),
-                    [
-                        ScopeOfSimulationDataChange::Simulation,
-                        ScopeOfSimulationDataChange::Trials,
-                        ScopeOfSimulationDataChange::Summary,
-                    ],
-                ),
-            );
-        }
-        result
+        .await
     }
 
-    pub(super) async fn interrupt_trial_and_publish(
+    pub(super) async fn interrupt_trial(
         &self,
         id: IdOfSimulation,
-        id_of_variant: Option<IdOfVariant>,
         id_of_attempt: IdOfTrialAttempt,
         number_of_trial: u32,
         message_of_failure: &str,
     ) -> Result<(), ErrorOfSimulationOperation> {
-        let result = operations::interrupt_trial(
+        operations::interrupt_trial(
             &self.database,
             id,
             id_of_attempt,
             number_of_trial,
             message_of_failure,
         )
-        .await;
-        if result.is_ok() {
-            self.database_changes.publish_simulation_data_after_commit(
-                EventOfSimulationDataChanged::new(
-                    Some(id.to_string()),
-                    id_of_variant.map(|id| id.to_string()),
-                    [
-                        ScopeOfSimulationDataChange::Simulation,
-                        ScopeOfSimulationDataChange::Trials,
-                        ScopeOfSimulationDataChange::Summary,
-                    ],
-                ),
-            );
-        }
-        result
+        .await
+    }
+
+    pub(super) async fn publish_progress(&self, id: IdOfSimulation) {
+        let progress = match operations::get_simulation_progress(&self.database, id).await {
+            Ok(progress) => progress,
+            Err(error) => {
+                tracing::warn!(simulation_id = %id, %error, "Could not read Simulation progress");
+                return;
+            }
+        };
+        self.database_changes.publish_simulation_progress(
+            crate::infrastructure::database_changes::EventOfSimulationProgress {
+                id_of_simulation: id.to_string(),
+                status: progress.status,
+                count_of_trials_requested: progress.count_of_trials_requested,
+                count_of_pending_trials: progress.count_of_pending_trials,
+                count_of_running_trials: progress.count_of_running_trials,
+                count_of_completed_trials: progress.count_of_completed_trials,
+                count_of_truncated_trials: progress.count_of_truncated_trials,
+                count_of_cancelled_trials: progress.count_of_cancelled_trials,
+                count_of_failed_trials: progress.count_of_failed_trials,
+                count_of_skipped_trials: progress.count_of_skipped_trials,
+            },
+        );
     }
 
     pub(super) async fn activate_next_queued_simulation_and_publish(

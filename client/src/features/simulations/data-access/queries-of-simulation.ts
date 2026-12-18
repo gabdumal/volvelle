@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import type { DataOfDevelopmentQuery } from "@/shared/development/registry-of-development-queries";
 
@@ -10,6 +10,7 @@ const MINUTES_OF_SIMULATION_CREATION_DATA_STALE_TIME = 5;
 const MILLISECONDS_OF_SIMULATION_CREATION_DATA_STALE_TIME =
   MINUTES_OF_SIMULATION_CREATION_DATA_STALE_TIME * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND;
 const MILLISECONDS_BETWEEN_WORKER_USAGE_REFRESHES = 2_000;
+const OFFSET_OF_FIRST_TRIAL_PAGE = 0;
 
 const OPTIONS_OF_SIMULATION_QUERY_RECONCILIATION = {
   refetchOnReconnect: "always",
@@ -103,11 +104,14 @@ const queriesOfSimulation = {
       queryKey: keysOfSimulation.summary(idOfSimulation),
     }),
   trials: (idOfSimulation: string) =>
-    queryOptions<DataOfDevelopmentQuery<"simulations:trials">>({
+    infiniteQueryOptions({
       ...OPTIONS_OF_SIMULATION_QUERY_RECONCILIATION,
-      queryFn: queryFunctionWithDevelopmentState(
+      getNextPageParam: (lastPage) => lastPage.nextOffset,
+      initialPageParam: OFFSET_OF_FIRST_TRIAL_PAGE,
+      queryFn: queryFunctionWithDevelopmentState<"simulations:trials", number>(
         "simulations:trials",
-        async () => await apiOfSimulation.listTrials(idOfSimulation),
+        async ({ pageParam } = {}) =>
+          await apiOfSimulation.listTrials(idOfSimulation, pageParam ?? OFFSET_OF_FIRST_TRIAL_PAGE),
       ),
       queryKey: keysOfSimulation.trials(idOfSimulation),
     }),

@@ -207,27 +207,38 @@ impl CoordinatorOfSimulations {
         Ok(())
     }
 
+    /// Gracefully tears down simulations belonging to a set of variants while holding
+    /// the activation lock once, preventing queued siblings from starting between batches.
+    pub async fn teardown_simulations_of_variants(
+        &self,
+        id_of_variants: &[IdOfVariant],
+    ) -> Result<(), String> {
+        let activation_guard = self.scheduler.activation_lock.lock().await;
+        for id_of_variant in id_of_variants {
+            let ids =
+                operations::list_ids_of_simulations_of_variant(&self.database, *id_of_variant)
+                    .await
+                    .map_err(message_of_operation)?;
+
+            for id_of_simulation in ids {
+                self.teardown_and_wait_for_completion(id_of_simulation)
+                    .await?;
+            }
+        }
+
+        drop(activation_guard);
+        self.notify_queue_changed();
+        Ok(())
+    }
+
     /// Gracefully tears down every simulation belonging to a variant before its
     /// parent rows are removed.
     pub async fn teardown_simulations_of_variant(
         &self,
         id_of_variant: IdOfVariant,
     ) -> Result<(), String> {
-        // Serialize activation with the full teardown so a queued sibling cannot
-        // start after an earlier sibling leaves the queue.
-        let activation_guard = self.scheduler.activation_lock.lock().await;
-        let ids = operations::list_ids_of_simulations_of_variant(&self.database, id_of_variant)
+        self.teardown_simulations_of_variants(&[id_of_variant])
             .await
-            .map_err(message_of_operation)?;
-
-        for id_of_simulation in ids {
-            self.teardown_and_wait_for_completion(id_of_simulation)
-                .await?;
-        }
-
-        drop(activation_guard);
-        self.notify_queue_changed();
-        Ok(())
     }
 
     /// A JVM worker cannot survive application restart. Recover interrupted active
@@ -244,17 +255,12 @@ impl CoordinatorOfSimulations {
             let id = id_text
                 .parse::<IdOfSimulation>()
                 .map_err(|error| error.to_string())?;
-            let simulation = operations::get_simulation(&self.database, id)
-                .await
-                .map_err(message_of_operation)?;
-            let id_of_variant = simulation.configuration().variant.id;
             let attempts = operations::list_running_trial_attempts(&self.database, id)
                 .await
                 .map_err(message_of_operation)?;
             for attempt in attempts {
-                self.interrupt_trial_and_publish(
+                self.interrupt_trial(
                     id,
-                    Some(id_of_variant),
                     attempt.id_of_attempt,
                     attempt.number_of_trial,
                     "Volvelle closed before the active trial finished.",

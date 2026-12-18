@@ -6,7 +6,7 @@ use crate::{
         errors::ErrorOfProject,
         model::{AttributesOfProject, Project},
     },
-    infrastructure::database::connect_database,
+    infrastructure::database::connect_workspace_database,
     shared::domain::ids::IdOfProject,
 };
 
@@ -14,7 +14,7 @@ use super::{delete_project, get_project, insert_project, list_projects, update_p
 
 async fn fresh_database() -> (TempDir, SqlitePool) {
     let directory = tempfile::tempdir().expect("temporary database directory should be created");
-    let database = connect_database(directory.path().join("volvelle.sqlite3"))
+    let database = connect_workspace_database(directory.path().join("volvelle.sqlite3"))
         .await
         .expect("canonical database migrations should be applied");
     (directory, database)
@@ -146,7 +146,7 @@ async fn returns_not_found_when_updating_a_missing_project() {
 async fn workspace_project_deletion_does_not_depend_on_execution_database_rows() {
     use crate::features::simulations::test_support::database_with_variant;
 
-    let (_directory, database, id_of_variant) = database_with_variant().await;
+    let (_directory, databases, id_of_variant) = database_with_variant().await;
     let id_of_project = sqlx::query_scalar::<_, String>(
         "SELECT prototypes.id_of_project \
          FROM variants_of_prototype \
@@ -154,16 +154,18 @@ async fn workspace_project_deletion_does_not_depend_on_execution_database_rows()
          WHERE variants_of_prototype.id = ?",
     )
     .bind(id_of_variant.to_string())
-    .fetch_one(&database)
+    .fetch_one(&databases.workspace_database)
     .await
     .unwrap()
     .parse::<IdOfProject>()
     .unwrap();
 
-    delete_project(&database, id_of_project).await.unwrap();
+    delete_project(&databases.workspace_database, id_of_project)
+        .await
+        .unwrap();
     let project_count = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM projects WHERE id = ?")
         .bind(id_of_project.to_string())
-        .fetch_one(&database)
+        .fetch_one(&databases.workspace_database)
         .await
         .unwrap();
     assert_eq!(project_count, 0);

@@ -1,11 +1,10 @@
 use tauri::State;
 
 use crate::{
-    app::state::StateOfApp,
+    app::{state::StateOfApp, workspace_execution_cleanup},
     features::simulations::coordinator::CoordinatorOfSimulations,
-    infrastructure::database_changes::{EventOfSimulationDataChanged, ScopeOfSimulationDataChange},
     integrations::ludii::RuntimeOfLudii,
-    shared::domain::ids::{IdOfProject, IdOfPrototype, IdOfVariant, parse_typed_id},
+    shared::domain::ids::{IdOfProject, IdOfPrototype, parse_typed_id},
 };
 
 use super::{
@@ -13,7 +12,7 @@ use super::{
         PrototypeInProjectList, RequestToCreatePrototype, RequestToUpdatePrototype,
         ResponseOfPrototypeCreation, ResponseOfPrototypeDetails,
     },
-    errors::{CommandErrorOfPrototype, ErrorOfPrototype},
+    errors::CommandErrorOfPrototype,
     operations,
 };
 
@@ -98,63 +97,21 @@ pub async fn delete_prototype_in_project(
 ) -> Result<(), CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&id_of_project)?;
     let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
-    let _workspace_execution_guard = state.workspace_execution_lock.lock().await;
-
-    // Validate the complete parent relationship before removing any execution history.
-    operations::get_prototype(&state.workspace_database, id_of_project, id_of_prototype)
-        .await
-        .map_err(CommandErrorOfPrototype::from)?;
-
-    let variant_ids = sqlx::query_scalar::<_, String>(
-        "SELECT id FROM variants_of_prototype WHERE id_of_prototype = ? ORDER BY id",
-    )
-    .bind(id_of_prototype.to_string())
-    .fetch_all(&state.workspace_database)
-    .await
-    .map_err(|error| CommandErrorOfPrototype::from(ErrorOfPrototype::StorageFailure(error)))?;
-
-    let variants = variant_ids
-        .into_iter()
-        .map(|id| {
-            id.parse::<IdOfVariant>().map_err(|error| {
-                CommandErrorOfPrototype::from(ErrorOfPrototype::InvalidStoredData(format!(
-                    "invalid Variant identifier while deleting Prototype: {error}"
-                )))
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-
-    // Each variant teardown is explicit. The coordinator serializes each teardown
-    // with queue activation; the application lock prevents a concurrent Simulation
-    // creation from adding new execution rows during the cleanup boundary.
-    for id_of_variant in &variants {
-        coordinator
-            .teardown_simulations_of_variant(*id_of_variant)
-            .await
-            .map_err(CommandErrorOfPrototype::simulation_coordinator_failure)?;
-    }
-    crate::features::simulations::persistence::delete_simulations_of_variants(
-        &state.execution_database,
-        &variants,
+    workspace_execution_cleanup::delete_prototype(
+        state.inner(),
+        coordinator.inner(),
+        id_of_project,
+        id_of_prototype,
     )
     .await
-    .map_err(CommandErrorOfPrototype::simulation_coordinator_failure)?;
-
-    operations::delete_prototype(&state.workspace_database, id_of_project, id_of_prototype)
-        .await
-        .map_err(CommandErrorOfPrototype::from)?;
-    state
-        .database_changes
-        .publish_simulation_data_after_commit(EventOfSimulationDataChanged::new(
-            None,
-            None,
-            [
-                ScopeOfSimulationDataChange::Queue,
-                ScopeOfSimulationDataChange::Simulation,
-                ScopeOfSimulationDataChange::Trials,
-                ScopeOfSimulationDataChange::Summary,
-            ],
-        ));
+    .map_err(|error| match error {
+        workspace_execution_cleanup::ErrorOfWorkspaceExecutionCleanup::Workspace(error) => {
+            CommandErrorOfPrototype::from(error)
+        }
+        workspace_execution_cleanup::ErrorOfWorkspaceExecutionCleanup::Execution(reason) => {
+            CommandErrorOfPrototype::simulation_coordinator_failure(reason)
+        }
+    })?;
     Ok(())
 }
 

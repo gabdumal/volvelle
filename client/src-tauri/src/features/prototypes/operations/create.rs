@@ -82,7 +82,7 @@ mod tests {
             },
             operations as operations_of_variant, persistence as persistence_of_variant,
         },
-        infrastructure::database::connect_database,
+        infrastructure::database::connect_workspace_database,
         shared::domain::{
             canonical_name::key_of_canonical_name,
             ids::{IdOfProject, IdOfPrototype},
@@ -134,7 +134,7 @@ mod tests {
 
     async fn database_with_project() -> (TempDir, SqlitePool, IdOfProject) {
         let directory = tempfile::tempdir().expect("temporary directory should be created");
-        let database = connect_database(directory.path().join("volvelle.sqlite3"))
+        let database = connect_workspace_database(directory.path().join("volvelle.sqlite3"))
             .await
             .expect("fresh database schema should be applied");
         let id_of_project = IdOfProject::new_v4();

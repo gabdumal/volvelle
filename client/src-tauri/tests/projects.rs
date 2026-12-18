@@ -13,7 +13,7 @@ use volvelle_lib::{
     },
 };
 
-async fn temporary_databases() -> (TempDir, SqlitePool, SqlitePool) {
+async fn temporary_workspace_and_execution_databases() -> (TempDir, SqlitePool, SqlitePool) {
     let directory = tempfile::tempdir().expect("temporary database directory should be created");
     let workspace = connect_workspace_database(directory.path().join("workspace.sqlite3"))
         .await
@@ -26,7 +26,7 @@ async fn temporary_databases() -> (TempDir, SqlitePool, SqlitePool) {
 
 #[tokio::test]
 async fn creates_lists_updates_and_deletes_projects() {
-    let (_directory, database) = support::temporary_database().await;
+    let (_directory, database) = support::temporary_workspace_database().await;
 
     let created = create_project(&database, "Chess Research", "Opening notes")
         .await
@@ -55,7 +55,7 @@ async fn creates_lists_updates_and_deletes_projects() {
 
 #[tokio::test]
 async fn enforces_unicode_aware_project_name_uniqueness() {
-    let (_directory, database) = support::temporary_database().await;
+    let (_directory, database) = support::temporary_workspace_database().await;
     create_project(&database, "Straße", "").await.unwrap();
 
     let result = create_project(&database, "STRASSE", "").await;
@@ -64,7 +64,7 @@ async fn enforces_unicode_aware_project_name_uniqueness() {
 
 #[tokio::test]
 async fn rejects_duplicate_project_names_on_update() {
-    let (_directory, database) = support::temporary_database().await;
+    let (_directory, database) = support::temporary_workspace_database().await;
     let first = create_project(&database, "Chess", "").await.unwrap();
     let second = create_project(&database, "Go", "").await.unwrap();
 
@@ -90,7 +90,7 @@ async fn rejects_duplicate_project_names_on_update() {
 
 #[tokio::test]
 async fn persists_projects_across_database_reopen() {
-    let (directory, database) = support::temporary_database().await;
+    let (directory, database) = support::temporary_workspace_database().await;
     let project = create_project(&database, "Persistence", "Notes")
         .await
         .unwrap();
@@ -107,7 +107,7 @@ async fn persists_projects_across_database_reopen() {
 
 #[tokio::test]
 async fn deleting_a_workspace_project_does_not_mutate_the_separate_execution_database() {
-    let (_directory, workspace, execution) = temporary_databases().await;
+    let (_directory, workspace, execution) = temporary_workspace_and_execution_databases().await;
     let project = create_project(&workspace, "Nested resources", "")
         .await
         .unwrap();

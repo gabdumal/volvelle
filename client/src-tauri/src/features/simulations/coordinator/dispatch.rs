@@ -27,6 +27,10 @@ impl CoordinatorOfSimulations {
         let maximum_execution_slot_capacity = self.runtime_supervisor.execution_slot_capacity();
         let mut executions = tokio::task::JoinSet::new();
         let mut receiver_of_memory_safety_admission = self.memory_safety_admission.subscribe();
+        let mut progress_interval = tokio::time::interval(Duration::from_millis(750));
+        progress_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        // interval() ticks immediately; wait for the first full coalescing window.
+        progress_interval.tick().await;
         let failure_message = (self.runtime_supervisor.execution_slot_capacity() == 0).then(|| {
             self.memory_admission.as_ref().map_or_else(
                 || "No simulation execution slots are configured.".to_owned(),
@@ -100,11 +104,7 @@ impl CoordinatorOfSimulations {
                 }
 
                 let claim = match self
-                    .claim_next_pending_trial_and_publish(
-                        id,
-                        configuration.variant.id,
-                        &id_of_runtime_instance,
-                    )
+                    .claim_next_pending_trial(id, &id_of_runtime_instance)
                     .await
                 {
                     Ok(Some(claim)) => claim,
@@ -163,6 +163,7 @@ impl CoordinatorOfSimulations {
                                 // Keep the Simulation lease but hold no trial/process slot while
                                 // waiting for memory recovery or a lifecycle directive.
                                 tokio::select! {
+                                    _ = progress_interval.tick() => self.publish_progress(id).await,
                                     changed = receiver_of_memory_safety_admission.changed() => {
                                         if changed.is_err() {
                                             dispatch_enabled = false;
@@ -191,6 +192,7 @@ impl CoordinatorOfSimulations {
             }
 
             tokio::select! {
+                _ = progress_interval.tick() => self.publish_progress(id).await,
                 joined = executions.join_next() => {
                     match joined {
                         Some(Ok((
@@ -217,9 +219,8 @@ impl CoordinatorOfSimulations {
                                 Ok(response) => match response.outcome {
                                     OutcomeOfLudiiTrialExecution::Completed { result } => {
                                         if let Err(error) = self
-                                            .finish_trial_and_publish(UpdateOfTrialExecution {
+                                            .finish_trial(UpdateOfTrialExecution {
                                                 id_of_simulation: id,
-                                                id_of_variant: Some(configuration.variant.id),
                                                 id_of_attempt,
                                                 number_of_trial,
                                                 status: StatusOfTrial::Completed,
@@ -235,9 +236,8 @@ impl CoordinatorOfSimulations {
                                     }
                                     OutcomeOfLudiiTrialExecution::Truncated { result } => {
                                         if let Err(error) = self
-                                            .finish_trial_and_publish(UpdateOfTrialExecution {
+                                            .finish_trial(UpdateOfTrialExecution {
                                                 id_of_simulation: id,
-                                                id_of_variant: Some(configuration.variant.id),
                                                 id_of_attempt,
                                                 number_of_trial,
                                                 status: StatusOfTrial::Truncated,
@@ -253,9 +253,8 @@ impl CoordinatorOfSimulations {
                                     }
                                     OutcomeOfLudiiTrialExecution::Failed { message_of_failure } => {
                                         if let Err(error) = self
-                                            .finish_trial_and_publish(UpdateOfTrialExecution {
+                                            .finish_trial(UpdateOfTrialExecution {
                                                 id_of_simulation: id,
-                                                id_of_variant: Some(configuration.variant.id),
                                                 id_of_attempt,
                                                 number_of_trial,
                                                 status: StatusOfTrial::Failed,
@@ -276,9 +275,8 @@ impl CoordinatorOfSimulations {
                                     lease.retire();
                                     let message = error.to_string();
                                     if let Err(persistence_error) = self
-                                        .finish_trial_and_publish(UpdateOfTrialExecution {
+                                        .finish_trial(UpdateOfTrialExecution {
                                             id_of_simulation: id,
-                                            id_of_variant: Some(configuration.variant.id),
                                             id_of_attempt,
                                             number_of_trial,
                                             status: StatusOfTrial::Failed,
@@ -343,13 +341,8 @@ impl CoordinatorOfSimulations {
         // A task panic or persistence failure can leave a running row without a
         // returned result. Resolve such rows before finalizing the parent.
         if let Some(message) = failure_message {
-            self.finish_running_trials(
-                id,
-                configuration.variant.id,
-                StatusOfTrial::Failed,
-                &message,
-            )
-            .await;
+            self.finish_running_trials(id, StatusOfTrial::Failed, &message)
+                .await;
             self.fail_simulation(id, message).await;
         } else {
             // Completion wins a race with Pause once every trial has been resolved.
@@ -451,7 +444,6 @@ impl CoordinatorOfSimulations {
     pub(super) async fn finish_running_trials(
         &self,
         id: IdOfSimulation,
-        id_of_variant: IdOfVariant,
         status: StatusOfTrial,
         message: &str,
     ) {
@@ -459,9 +451,8 @@ impl CoordinatorOfSimulations {
             Ok(attempts) => {
                 for attempt in attempts {
                     if let Err(error) = self
-                        .finish_trial_and_publish(UpdateOfTrialExecution {
+                        .finish_trial(UpdateOfTrialExecution {
                             id_of_simulation: id,
-                            id_of_variant: Some(id_of_variant),
                             id_of_attempt: attempt.id_of_attempt,
                             number_of_trial: attempt.number_of_trial,
                             status,

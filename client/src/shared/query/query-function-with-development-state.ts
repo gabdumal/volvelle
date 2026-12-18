@@ -1,4 +1,4 @@
-import type { QueryFunction } from "@tanstack/react-query";
+import type { QueryFunction, QueryKey } from "@tanstack/react-query";
 
 import type {
   DataOfDevelopmentQuery,
@@ -20,24 +20,32 @@ const createErrorOfAbortedQuery = (signal: AbortSignal): Error => {
  * absent from production bundles.
  */
 const queryFunctionWithDevelopmentState =
-  <TIdOfQuery extends IdOfDevelopmentQuery>(
+  <TIdOfQuery extends IdOfDevelopmentQuery, TPageParam extends number = never>(
     idOfQuery: TIdOfQuery,
-    executeQuery: () => Promise<NoInfer<DataOfDevelopmentQuery<TIdOfQuery>>>,
-  ): QueryFunction<DataOfDevelopmentQuery<TIdOfQuery>> =>
-  async ({ client, queryKey, signal }) => {
+    executeQuery: (context?: {
+      pageParam?: TPageParam;
+    }) => Promise<NoInfer<DataOfDevelopmentQuery<TIdOfQuery>>>,
+  ): QueryFunction<DataOfDevelopmentQuery<TIdOfQuery>, QueryKey, TPageParam> =>
+  async ({ client, pageParam, queryKey, signal }) => {
     if (signal.aborted) {
       throw createErrorOfAbortedQuery(signal);
     }
 
+    const context: { pageParam?: TPageParam } = {};
+    if (typeof pageParam === "number") {
+      context.pageParam = pageParam;
+    }
+    const execute = async () => await executeQuery(context);
+
     if (!import.meta.env.DEV) {
-      return await executeQuery();
+      return await execute();
     }
 
     const { executeQueryWithDevelopmentState } =
       await import("@/shared/query/development/query-function-with-development-state.dev");
 
     return await executeQueryWithDevelopmentState({
-      executeQuery,
+      executeQuery: execute,
       idOfQuery,
       queryClient: client,
       queryKey,

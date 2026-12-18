@@ -1,9 +1,8 @@
 use tauri::State;
 
 use crate::{
-    app::state::StateOfApp,
+    app::{state::StateOfApp, workspace_execution_cleanup},
     features::simulations::coordinator::CoordinatorOfSimulations,
-    infrastructure::database_changes::{EventOfSimulationDataChanged, ScopeOfSimulationDataChange},
     shared::domain::ids::{IdOfProject, parse_typed_id},
 };
 
@@ -74,35 +73,16 @@ pub async fn delete_project(
     id: String,
 ) -> Result<(), CommandErrorOfProject> {
     let id_of_project = parse_id_of_project(&id)?;
-    let _workspace_execution_guard = state.workspace_execution_lock.lock().await;
-
-    coordinator
-        .teardown_simulations_of_project(&state.workspace_database, id_of_project)
+    workspace_execution_cleanup::delete_project(state.inner(), coordinator.inner(), id_of_project)
         .await
-        .map_err(CommandErrorOfProject::simulation_coordinator_failure)?;
-
-    crate::features::simulations::persistence::delete_simulations_of_project_in_workspace(
-        &state.execution_database,
-        &state.workspace_database,
-        id_of_project,
-    )
-    .await
-    .map_err(CommandErrorOfProject::simulation_coordinator_failure)?;
-
-    operations::delete_project(&state.workspace_database, id_of_project).await?;
-    state
-        .database_changes
-        .publish_simulation_data_after_commit(EventOfSimulationDataChanged::new(
-            None,
-            None,
-            [
-                ScopeOfSimulationDataChange::Queue,
-                ScopeOfSimulationDataChange::Simulation,
-                ScopeOfSimulationDataChange::Trials,
-                ScopeOfSimulationDataChange::Summary,
-            ],
-        ));
-    Ok(())
+        .map_err(|error| match error {
+            workspace_execution_cleanup::ErrorOfWorkspaceExecutionCleanup::Workspace(error) => {
+                CommandErrorOfProject::from(error)
+            }
+            workspace_execution_cleanup::ErrorOfWorkspaceExecutionCleanup::Execution(reason) => {
+                CommandErrorOfProject::simulation_coordinator_failure(reason)
+            }
+        })
 }
 
 fn parse_id_of_project(id: &str) -> Result<IdOfProject, CommandErrorOfProject> {

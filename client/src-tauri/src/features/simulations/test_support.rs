@@ -5,34 +5,43 @@ use tempfile::{TempDir, tempdir};
 
 use crate::{
     features::variants::{fingerprint::FingerprintOfConfiguration, inspection::OptionSelection},
-    infrastructure::database::connect_database,
+    infrastructure::database::{connect_execution_database, connect_workspace_database},
     shared::domain::ids::{
         IdOfOption, IdOfOptionItem, IdOfOriginDefinition, IdOfPrototype, IdOfVariant,
     },
 };
 
+/// A test fixture with genuinely independent workspace and execution databases.
+/// Test call sites must name the owning pool explicitly to catch boundary mistakes.
+pub(crate) struct DatabaseFixture {
+    pub workspace_database: SqlitePool,
+    pub execution_database: SqlitePool,
+}
+
 /// Creates the minimal project/prototype/default-origin-definition/variant graph
-/// required by simulation tests.
-pub(crate) async fn database_with_variant() -> (TempDir, SqlitePool, IdOfVariant) {
+/// required by simulation tests, keeping workspace and execution data in separate files.
+pub(crate) async fn database_with_variant() -> (TempDir, DatabaseFixture, IdOfVariant) {
     database_with_variant_using_source("(game \"test\")").await
 }
 
-/// Creates the minimal simulation fixture with the supplied immutable Prototype source.
 pub(crate) async fn database_with_variant_using_source(
     content_of_source: &str,
-) -> (TempDir, SqlitePool, IdOfVariant) {
+) -> (TempDir, DatabaseFixture, IdOfVariant) {
     database_with_variant_using_source_and_selections(content_of_source, &[]).await
 }
 
-/// Creates a minimal Variant fixture with the supplied complete Option–Item selections.
 pub(crate) async fn database_with_variant_using_source_and_selections(
     content_of_source: &str,
     selections: &[(&str, &str)],
-) -> (TempDir, SqlitePool, IdOfVariant) {
+) -> (TempDir, DatabaseFixture, IdOfVariant) {
     let directory = tempdir().unwrap();
-    let database = connect_database(directory.path().join("volvelle.sqlite3"))
+    let workspace_database = connect_workspace_database(directory.path().join("workspace.sqlite3"))
         .await
         .unwrap();
+    let execution_database =
+        connect_execution_database(directory.path().join("simulation-runs.sqlite3"))
+            .await
+            .unwrap();
     let id_of_project = "00000000-0000-4000-8000-000000000001";
     let id_of_prototype = IdOfPrototype::new_v4();
     let id_of_variant = IdOfVariant::new_v4();
@@ -42,14 +51,14 @@ pub(crate) async fn database_with_variant_using_source_and_selections(
         "INSERT INTO projects (id, name, key_of_name, notes) VALUES (?, 'Project', 'project', '')",
     )
     .bind(id_of_project)
-    .execute(&database)
+    .execute(&workspace_database)
     .await
     .unwrap();
     sqlx::query("INSERT INTO prototypes (id, id_of_project, name, key_of_name, notes, name_of_source_file, content) VALUES (?, ?, 'Prototype', 'prototype', '', 'game.lud', ?)")
         .bind(id_of_prototype.to_string())
         .bind(id_of_project)
         .bind(content_of_source)
-        .execute(&database)
+        .execute(&workspace_database)
         .await
         .unwrap();
 
@@ -65,7 +74,7 @@ pub(crate) async fn database_with_variant_using_source_and_selections(
         .bind(id_of_prototype.to_string())
         .bind(name_of_option)
         .bind(i64::try_from(index).unwrap())
-        .execute(&database)
+        .execute(&workspace_database)
         .await
         .unwrap();
         sqlx::query(
@@ -77,14 +86,14 @@ pub(crate) async fn database_with_variant_using_source_and_selections(
         .bind(id_of_option.to_string())
         .bind(id_of_prototype.to_string())
         .bind(name_of_item)
-        .execute(&database)
+        .execute(&workspace_database)
         .await
         .unwrap();
         persisted_selections.push((id_of_option, id_of_option_item));
     }
 
     sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order) VALUES (?, ?, 'defaultGame', 'Default game', 0)")
-        .bind(id_of_origin_definition.to_string()).bind(id_of_prototype.to_string()).execute(&database).await.unwrap();
+        .bind(id_of_origin_definition.to_string()).bind(id_of_prototype.to_string()).execute(&workspace_database).await.unwrap();
 
     for (id_of_option, id_of_option_item) in &persisted_selections {
         sqlx::query(
@@ -94,7 +103,7 @@ pub(crate) async fn database_with_variant_using_source_and_selections(
         .bind(id_of_option.to_string())
         .bind(id_of_prototype.to_string())
         .bind(id_of_option_item.to_string())
-        .execute(&database)
+        .execute(&workspace_database)
         .await
         .unwrap();
         // The insert_base_item_into_allowed_items SQLite trigger inserts the
@@ -117,7 +126,7 @@ pub(crate) async fn database_with_variant_using_source_and_selections(
     .bind(id_of_variant.to_string())
     .bind(id_of_prototype.to_string())
     .bind(fingerprint)
-    .execute(&database)
+    .execute(&workspace_database)
     .await
     .unwrap();
 
@@ -129,19 +138,26 @@ pub(crate) async fn database_with_variant_using_source_and_selections(
         .bind(id_of_option.to_string())
         .bind(id_of_option_item.to_string())
         .bind(id_of_prototype.to_string())
-        .execute(&database)
+        .execute(&workspace_database)
         .await
         .unwrap();
     }
     sqlx::query("INSERT INTO origins_of_variant (id_of_variant, id_of_origin_definition, id_of_prototype) VALUES (?, ?, ?)")
-        .bind(id_of_variant.to_string()).bind(id_of_origin_definition.to_string()).bind(id_of_prototype.to_string()).execute(&database).await.unwrap();
+        .bind(id_of_variant.to_string()).bind(id_of_origin_definition.to_string()).bind(id_of_prototype.to_string()).execute(&workspace_database).await.unwrap();
     sqlx::query("UPDATE variants_of_prototype SET is_active = 1 WHERE id = ?")
         .bind(id_of_variant.to_string())
-        .execute(&database)
+        .execute(&workspace_database)
         .await
         .unwrap();
 
-    (directory, database, id_of_variant)
+    (
+        directory,
+        DatabaseFixture {
+            workspace_database,
+            execution_database,
+        },
+        id_of_variant,
+    )
 }
 
 #[cfg(test)]
@@ -159,7 +175,7 @@ mod tests {
 
         let allowed_item_count =
             sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM items_allowed_by_origin_option")
-                .fetch_one(&database)
+                .fetch_one(&database.workspace_database)
                 .await
                 .unwrap();
 

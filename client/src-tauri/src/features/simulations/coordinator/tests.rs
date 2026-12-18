@@ -1,5 +1,5 @@
 use crate::features::simulations::test_support::{
-    database_with_variant, database_with_variant_using_source,
+    DatabaseFixture, database_with_variant, database_with_variant_using_source,
 };
 
 use std::{
@@ -333,21 +333,21 @@ fn completed_result() -> ResultOfTrial {
 }
 
 async fn create_queued_simulation(
-    database: &SqlitePool,
+    database: &DatabaseFixture,
     id_of_variant: IdOfVariant,
 ) -> IdOfSimulation {
     create_queued_simulation_with_trial_count(database, id_of_variant, 3).await
 }
 
 async fn create_queued_shareable_simulation(
-    database: &SqlitePool,
+    database: &DatabaseFixture,
     id_of_variant: IdOfVariant,
 ) -> IdOfSimulation {
     create_queued_shareable_simulation_with_trial_count(database, id_of_variant, 3).await
 }
 
 async fn create_queued_shareable_simulation_with_trial_count(
-    database: &SqlitePool,
+    database: &DatabaseFixture,
     id_of_variant: IdOfVariant,
     count_of_trials_requested: u32,
 ) -> IdOfSimulation {
@@ -361,7 +361,7 @@ async fn create_queued_shareable_simulation_with_trial_count(
 }
 
 async fn create_queued_simulation_with_trial_count(
-    database: &SqlitePool,
+    database: &DatabaseFixture,
     id_of_variant: IdOfVariant,
     count_of_trials_requested: u32,
 ) -> IdOfSimulation {
@@ -375,7 +375,7 @@ async fn create_queued_simulation_with_trial_count(
 }
 
 async fn create_queued_simulation_with_trial_count_and_turn_limit(
-    database: &SqlitePool,
+    database: &DatabaseFixture,
     id_of_variant: IdOfVariant,
     count_of_trials_requested: u32,
     max_turns_per_player: i32,
@@ -404,8 +404,9 @@ async fn create_queued_simulation_with_trial_count_and_turn_limit(
             },
         )]),
     };
-    let simulation = operations::create_simulation(
-        database,
+    let simulation = operations::create_simulation_in_workspace(
+        &database.workspace_database,
+        &database.execution_database,
         RequestToCreateSimulation {
             id_of_variant,
             name: "Coordinator test".to_owned(),
@@ -428,14 +429,14 @@ async fn create_queued_simulation_with_trial_count_and_turn_limit(
 }
 
 fn coordinator_with_worker(
-    database: SqlitePool,
+    database: &DatabaseFixture,
     worker: Arc<WorkerForCoordinatorTest>,
 ) -> CoordinatorOfSimulations {
     let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || {
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker.clone();
         Ok(worker)
     });
-    CoordinatorOfSimulations::with_worker_factory(database, factory)
+    CoordinatorOfSimulations::with_worker_factory(database.execution_database.clone(), factory)
 }
 
 async fn wait_for_status(
@@ -487,13 +488,18 @@ async fn scheduler_wakes_when_a_simulation_is_created_after_the_queue_was_idle()
     let worker = Arc::new(WorkerForCoordinatorTest::new(
         BehaviorOfTestWorker::Complete,
     ));
-    let coordinator = coordinator_with_worker(database.clone(), Arc::clone(&worker));
+    let coordinator = coordinator_with_worker(&database, Arc::clone(&worker));
 
     coordinator.start_scheduler();
     let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
     coordinator.notify_queue_changed();
 
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Completed).await;
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Completed,
+    )
+    .await;
     assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 3);
 }
 
@@ -508,24 +514,27 @@ async fn tears_down_every_simulation_nested_under_a_project() {
     let worker = Arc::new(WorkerForCoordinatorTest::new(
         BehaviorOfTestWorker::Complete,
     ));
-    let coordinator = coordinator_with_worker(database.clone(), worker);
+    let coordinator = coordinator_with_worker(&database, worker);
 
     coordinator
-        .teardown_simulations_of_project(&database, id_of_project)
+        .teardown_simulations_of_project(&database.workspace_database, id_of_project)
         .await
         .unwrap();
 
     for id_of_simulation in [first, second] {
-        let simulation = operations::get_simulation(&database, id_of_simulation)
+        let simulation = operations::get_simulation(&database.execution_database, id_of_simulation)
             .await
             .unwrap();
         assert_eq!(simulation.status(), StatusOfSimulation::Cancelled);
     }
     assert!(
-        operations::list_queued_simulations(&database)
-            .await
-            .unwrap()
-            .is_empty()
+        operations::list_queued_simulations_in_workspace(
+            &database.execution_database,
+            &database.workspace_database,
+        )
+        .await
+        .unwrap()
+        .is_empty()
     );
 }
 
@@ -534,19 +543,19 @@ async fn teardown_waits_for_control_release_after_simulation_record_disappears()
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
     operations::transition_simulation(
-        &database,
+        &database.execution_database,
         id_of_simulation,
         EventOfSimulationLifecycle::CancelForTeardown,
         None,
     )
     .await
     .unwrap();
-    operations::delete_simulation(&database, id_of_simulation)
+    operations::delete_simulation(&database.execution_database, id_of_simulation)
         .await
         .unwrap();
 
     let coordinator = coordinator_with_worker(
-        database,
+        &database,
         Arc::new(WorkerForCoordinatorTest::new(
             BehaviorOfTestWorker::Complete,
         )),
@@ -587,29 +596,32 @@ async fn queued_simulation_is_cancelled_by_internal_teardown_before_deletion() {
     let worker = Arc::new(WorkerForCoordinatorTest::new(
         BehaviorOfTestWorker::Complete,
     ));
-    let coordinator = coordinator_with_worker(database.clone(), worker);
+    let coordinator = coordinator_with_worker(&database, worker);
 
     coordinator
         .teardown_and_wait_for_completion(id_of_simulation)
         .await
         .unwrap();
 
-    let simulation = operations::get_simulation(&database, id_of_simulation)
+    let simulation = operations::get_simulation(&database.execution_database, id_of_simulation)
         .await
         .unwrap();
     assert_eq!(simulation.status(), StatusOfSimulation::Cancelled);
     assert_eq!(
-        operations::list_queued_simulations(&database)
-            .await
-            .unwrap()
-            .len(),
+        operations::list_queued_simulations_in_workspace(
+            &database.execution_database,
+            &database.workspace_database,
+        )
+        .await
+        .unwrap()
+        .len(),
         0
     );
-    operations::delete_simulation(&database, id_of_simulation)
+    operations::delete_simulation(&database.execution_database, id_of_simulation)
         .await
         .unwrap();
     assert!(
-        operations::get_simulation(&database, id_of_simulation)
+        operations::get_simulation(&database.execution_database, id_of_simulation)
             .await
             .is_err()
     );
@@ -622,7 +634,7 @@ async fn teardown_of_an_active_simulation_pauses_drains_and_then_cancels_it() {
     let worker = Arc::new(WorkerForCoordinatorTest::new(
         BehaviorOfTestWorker::GateFirstTrial,
     ));
-    let coordinator = coordinator_with_worker(database.clone(), Arc::clone(&worker));
+    let coordinator = coordinator_with_worker(&database, Arc::clone(&worker));
     coordinator.start_scheduler();
     worker.wait_for_call(1).await;
 
@@ -633,10 +645,16 @@ async fn teardown_of_an_active_simulation_pauses_drains_and_then_cancels_it() {
             .await
     });
 
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Pausing).await;
-    let active_trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Pausing,
+    )
+    .await;
+    let active_trials =
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
     assert_eq!(active_trials[0].status(), StatusOfTrial::Running);
 
     worker.release();
@@ -646,13 +664,14 @@ async fn teardown_of_an_active_simulation_pauses_drains_and_then_cancels_it() {
         .unwrap()
         .unwrap();
 
-    let simulation = operations::get_simulation(&database, id_of_simulation)
+    let simulation = operations::get_simulation(&database.execution_database, id_of_simulation)
         .await
         .unwrap();
     assert_eq!(simulation.status(), StatusOfSimulation::Cancelled);
-    let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
+    let trials =
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
     assert_eq!(trials[0].status(), StatusOfTrial::Completed);
     assert!(trials[1..].iter().all(|trial| {
         trial.status() == StatusOfTrial::Skipped
@@ -673,7 +692,7 @@ async fn variant_teardown_prevents_an_idle_scheduler_from_claiming_queued_descen
     let worker = Arc::new(WorkerForCoordinatorTest::new(
         BehaviorOfTestWorker::Complete,
     ));
-    let coordinator = coordinator_with_worker(database.clone(), Arc::clone(&worker));
+    let coordinator = coordinator_with_worker(&database, Arc::clone(&worker));
     coordinator.start_scheduler();
     // Let the scheduler observe an empty queue and wait for its next notification.
     tokio::time::sleep(Duration::from_millis(20)).await;
@@ -688,17 +707,20 @@ async fn variant_teardown_prevents_an_idle_scheduler_from_claiming_queued_descen
         .unwrap();
 
     for id_of_simulation in [first, second, third] {
-        let simulation = operations::get_simulation(&database, id_of_simulation)
+        let simulation = operations::get_simulation(&database.execution_database, id_of_simulation)
             .await
             .unwrap();
         assert_eq!(simulation.status(), StatusOfSimulation::Cancelled);
     }
     assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 0);
     assert!(
-        operations::list_queued_simulations(&database)
-            .await
-            .unwrap()
-            .is_empty()
+        operations::list_queued_simulations_in_workspace(
+            &database.execution_database,
+            &database.workspace_database,
+        )
+        .await
+        .unwrap()
+        .is_empty()
     );
 }
 
@@ -711,7 +733,7 @@ async fn variant_teardown_cancels_queued_simulations_before_pausing_the_active_o
     let worker = Arc::new(WorkerForCoordinatorTest::new(
         BehaviorOfTestWorker::GateFirstTrial,
     ));
-    let coordinator = coordinator_with_worker(database.clone(), Arc::clone(&worker));
+    let coordinator = coordinator_with_worker(&database, Arc::clone(&worker));
     coordinator.start_scheduler();
     worker.wait_for_call(1).await;
 
@@ -723,19 +745,19 @@ async fn variant_teardown_cancels_queued_simulations_before_pausing_the_active_o
     });
 
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_first_queued_simulation,
         StatusOfSimulation::Cancelled,
     )
     .await;
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_second_queued_simulation,
         StatusOfSimulation::Cancelled,
     )
     .await;
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_active_simulation,
         StatusOfSimulation::Pausing,
     )
@@ -750,17 +772,20 @@ async fn variant_teardown_cancels_queued_simulations_before_pausing_the_active_o
 
     assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 1);
     assert_eq!(
-        operations::get_simulation(&database, id_of_active_simulation)
+        operations::get_simulation(&database.execution_database, id_of_active_simulation)
             .await
             .unwrap()
             .status(),
         StatusOfSimulation::Cancelled,
     );
     assert!(
-        operations::list_queued_simulations(&database)
-            .await
-            .unwrap()
-            .is_empty()
+        operations::list_queued_simulations_in_workspace(
+            &database.execution_database,
+            &database.workspace_database,
+        )
+        .await
+        .unwrap()
+        .is_empty()
     );
 }
 
@@ -769,7 +794,7 @@ async fn teardown_of_a_paused_simulation_waits_for_its_existing_control() {
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
     operations::transition_simulation(
-        &database,
+        &database.execution_database,
         id_of_simulation,
         EventOfSimulationLifecycle::Start,
         None,
@@ -777,7 +802,7 @@ async fn teardown_of_a_paused_simulation_waits_for_its_existing_control() {
     .await
     .unwrap();
     operations::transition_simulation(
-        &database,
+        &database.execution_database,
         id_of_simulation,
         EventOfSimulationLifecycle::RequestPause,
         None,
@@ -785,7 +810,7 @@ async fn teardown_of_a_paused_simulation_waits_for_its_existing_control() {
     .await
     .unwrap();
     operations::transition_simulation(
-        &database,
+        &database.execution_database,
         id_of_simulation,
         EventOfSimulationLifecycle::AcknowledgePause,
         None,
@@ -794,7 +819,7 @@ async fn teardown_of_a_paused_simulation_waits_for_its_existing_control() {
     .unwrap();
 
     let coordinator = coordinator_with_worker(
-        database.clone(),
+        &database,
         Arc::new(WorkerForCoordinatorTest::new(
             BehaviorOfTestWorker::Complete,
         )),
@@ -811,7 +836,12 @@ async fn teardown_of_a_paused_simulation_waits_for_its_existing_control() {
             .teardown_and_wait_for_completion(id_of_simulation)
             .await
     });
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Cancelled).await;
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Cancelled,
+    )
+    .await;
     assert!(
         tokio::time::timeout(Duration::from_millis(20), &mut task_of_teardown)
             .await
@@ -821,7 +851,7 @@ async fn teardown_of_a_paused_simulation_waits_for_its_existing_control() {
     coordinator.remove_control(id_of_simulation).await;
     task_of_teardown.await.unwrap().unwrap();
 
-    let simulation = operations::get_simulation(&database, id_of_simulation)
+    let simulation = operations::get_simulation(&database.execution_database, id_of_simulation)
         .await
         .unwrap();
     assert_eq!(simulation.status(), StatusOfSimulation::Cancelled);
@@ -834,17 +864,24 @@ async fn scheduler_runs_trials_sequentially_and_persists_each_result_and_summary
     let worker = Arc::new(WorkerForCoordinatorTest::new(
         BehaviorOfTestWorker::Complete,
     ));
-    let coordinator = coordinator_with_worker(database.clone(), Arc::clone(&worker));
+    let coordinator = coordinator_with_worker(&database, Arc::clone(&worker));
 
     coordinator.start_scheduler();
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Completed).await;
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Completed,
+    )
+    .await;
 
-    let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
-    let summary = operations::get_simulation_summary(&database, id_of_simulation)
-        .await
-        .unwrap();
+    let trials =
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
+    let summary =
+        operations::get_simulation_summary(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
     assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 3);
     assert!(
         trials
@@ -856,7 +893,7 @@ async fn scheduler_runs_trials_sequentially_and_persists_each_result_and_summary
          WHERE id_of_trial IN (SELECT id FROM trials_of_simulation WHERE id_of_simulation = ?)",
     )
     .bind(id_of_simulation.to_string())
-    .fetch_one(&database)
+    .fetch_one(&database.execution_database)
     .await
     .unwrap();
     assert_eq!(count_of_runtimes, 1);
@@ -884,7 +921,7 @@ async fn dispatcher_multiplexes_trials_on_one_runtime_and_replenishes_slots() {
         Ok(worker)
     });
     let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
-        database.clone(),
+        database.execution_database.clone(),
         factory,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
@@ -905,7 +942,7 @@ async fn dispatcher_multiplexes_trials_on_one_runtime_and_replenishes_slots() {
     worker.wait_for_call(2).await;
 
     let trials_with_two_requests_in_flight =
-        operations::list_trials_of_simulation(&database, id_of_simulation)
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
             .await
             .unwrap();
     assert_eq!(
@@ -924,11 +961,12 @@ async fn dispatcher_multiplexes_trials_on_one_runtime_and_replenishes_slots() {
         1,
     );
 
-    let runtime_instance_id = runtime_instance_id_for_trial(&database, id_of_simulation, 1)
-        .await
-        .expect("the first running Attempt should have a runtime generation owner");
+    let runtime_instance_id =
+        runtime_instance_id_for_trial(&database.execution_database, id_of_simulation, 1)
+            .await
+            .expect("the first running Attempt should have a runtime generation owner");
     assert_eq!(
-        runtime_instance_id_for_trial(&database, id_of_simulation, 2)
+        runtime_instance_id_for_trial(&database.execution_database, id_of_simulation, 2)
             .await
             .as_deref(),
         Some(runtime_instance_id.as_str()),
@@ -940,9 +978,12 @@ async fn dispatcher_multiplexes_trials_on_one_runtime_and_replenishes_slots() {
     worker.release_call(2);
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-                .await
-                .unwrap();
+            let trials = operations::list_trials_of_simulation(
+                &database.execution_database,
+                id_of_simulation,
+            )
+            .await
+            .unwrap();
             if trials[1].status() == StatusOfTrial::Completed {
                 assert_eq!(trials[0].status(), StatusOfTrial::Running);
                 break;
@@ -954,7 +995,7 @@ async fn dispatcher_multiplexes_trials_on_one_runtime_and_replenishes_slots() {
     .expect("Trial 2 did not complete before trial 1");
     worker.wait_for_call(3).await;
     assert_eq!(
-        runtime_instance_id_for_trial(&database, id_of_simulation, 3)
+        runtime_instance_id_for_trial(&database.execution_database, id_of_simulation, 3)
             .await
             .as_deref(),
         Some(runtime_instance_id.as_str()),
@@ -962,11 +1003,17 @@ async fn dispatcher_multiplexes_trials_on_one_runtime_and_replenishes_slots() {
 
     worker.release_call(1);
     worker.release_call(3);
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Completed).await;
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Completed,
+    )
+    .await;
 
-    let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
+    let trials =
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
     assert!(
         trials
             .iter()
@@ -994,7 +1041,7 @@ async fn pause_drains_every_in_flight_trial_before_releasing_the_simulation_leas
         Ok(worker)
     });
     let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
-        database.clone(),
+        database.execution_database.clone(),
         factory,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
@@ -1015,9 +1062,14 @@ async fn pause_drains_every_in_flight_trial_before_releasing_the_simulation_leas
     worker.wait_for_call(2).await;
 
     coordinator.pause(id_of_simulation).await.unwrap();
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Pausing).await;
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Pausing,
+    )
+    .await;
     assert_eq!(
-        operations::get_simulation_queue_status(&database)
+        operations::get_simulation_queue_status(&database.execution_database)
             .await
             .unwrap()
             .id_of_active_simulation,
@@ -1028,9 +1080,12 @@ async fn pause_drains_every_in_flight_trial_before_releasing_the_simulation_leas
     worker.release_call(2);
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-                .await
-                .unwrap();
+            let trials = operations::list_trials_of_simulation(
+                &database.execution_database,
+                id_of_simulation,
+            )
+            .await
+            .unwrap();
             if trials[1].status() == StatusOfTrial::Completed {
                 assert_eq!(trials[0].status(), StatusOfTrial::Running);
                 break;
@@ -1041,7 +1096,7 @@ async fn pause_drains_every_in_flight_trial_before_releasing_the_simulation_leas
     .await
     .expect("the second trial did not finish while the first remained active");
     assert_eq!(
-        operations::get_simulation(&database, id_of_simulation)
+        operations::get_simulation(&database.execution_database, id_of_simulation)
             .await
             .unwrap()
             .status(),
@@ -1049,15 +1104,21 @@ async fn pause_drains_every_in_flight_trial_before_releasing_the_simulation_leas
     );
 
     worker.release_call(1);
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Paused).await;
-    let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Paused,
+    )
+    .await;
+    let trials =
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
     assert_eq!(trials[0].status(), StatusOfTrial::Completed);
     assert_eq!(trials[1].status(), StatusOfTrial::Completed);
     assert_eq!(trials[2].status(), StatusOfTrial::Pending);
     assert_eq!(
-        operations::get_simulation_queue_status(&database)
+        operations::get_simulation_queue_status(&database.execution_database)
             .await
             .unwrap()
             .id_of_active_simulation,
@@ -1083,7 +1144,7 @@ async fn a_failed_trial_stops_dispatch_but_drains_and_preserves_other_active_res
         Ok(worker)
     });
     let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
-        database.clone(),
+        database.execution_database.clone(),
         factory,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
@@ -1106,14 +1167,17 @@ async fn a_failed_trial_stops_dispatch_but_drains_and_preserves_other_active_res
 
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-                .await
-                .unwrap();
+            let trials = operations::list_trials_of_simulation(
+                &database.execution_database,
+                id_of_simulation,
+            )
+            .await
+            .unwrap();
             if trials[0].status() == StatusOfTrial::Failed {
                 assert_eq!(trials[1].status(), StatusOfTrial::Running);
                 assert_eq!(trials[2].status(), StatusOfTrial::Pending);
                 assert_eq!(
-                    operations::get_simulation(&database, id_of_simulation)
+                    operations::get_simulation(&database.execution_database, id_of_simulation)
                         .await
                         .unwrap()
                         .status(),
@@ -1129,10 +1193,16 @@ async fn a_failed_trial_stops_dispatch_but_drains_and_preserves_other_active_res
     .expect("the first trial did not fail while the second remained active");
 
     worker.release_call(2);
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Failed).await;
-    let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Failed,
+    )
+    .await;
+    let trials =
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
     assert_eq!(trials[0].status(), StatusOfTrial::Failed);
     assert_eq!(trials[1].status(), StatusOfTrial::Completed);
     assert!(
@@ -1165,7 +1235,7 @@ async fn cancelling_a_paused_simulation_does_not_terminate_the_shared_runtime() 
         Ok(worker)
     });
     let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
-        database.clone(),
+        database.execution_database.clone(),
         factory,
         COUNT_OF_TRIAL_SLOTS_TO_OCCUPY,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
@@ -1212,10 +1282,16 @@ async fn cancelling_a_paused_simulation_does_not_terminate_the_shared_runtime() 
     for call_number in 1..=COUNT_OF_TRIAL_SLOTS_TO_OCCUPY {
         worker.release_call(call_number);
     }
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Paused).await;
-    let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Paused,
+    )
+    .await;
+    let trials =
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
     assert!(
         trials[..COUNT_OF_TRIAL_SLOTS_TO_OCCUPY]
             .iter()
@@ -1227,10 +1303,16 @@ async fn cancelling_a_paused_simulation_does_not_terminate_the_shared_runtime() 
     );
 
     coordinator.cancel(id_of_simulation).await.unwrap();
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Cancelled).await;
-    let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Cancelled,
+    )
+    .await;
+    let trials =
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
     assert!(
         trials[..COUNT_OF_TRIAL_SLOTS_TO_OCCUPY]
             .iter()
@@ -1249,18 +1331,29 @@ async fn a_trial_failure_during_pause_fails_the_simulation() {
     let worker = Arc::new(WorkerForCoordinatorTest::new(
         BehaviorOfTestWorker::ReturnFailureAfterRelease,
     ));
-    let coordinator = coordinator_with_worker(database.clone(), Arc::clone(&worker));
+    let coordinator = coordinator_with_worker(&database, Arc::clone(&worker));
 
     coordinator.start_scheduler();
     worker.wait_for_call(1).await;
     coordinator.pause(id_of_simulation).await.unwrap();
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Pausing).await;
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Pausing,
+    )
+    .await;
     worker.release();
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Failed).await;
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Failed,
+    )
+    .await;
 
-    let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
+    let trials =
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
     assert_eq!(trials[0].status(), StatusOfTrial::Failed);
     assert!(
         trials[1..]
@@ -1290,7 +1383,8 @@ async fn a_paused_simulation_does_not_block_the_next_simulation_from_running() {
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
         Ok(worker)
     });
-    let coordinator = CoordinatorOfSimulations::with_worker_factory(database.clone(), factory);
+    let coordinator =
+        CoordinatorOfSimulations::with_worker_factory(database.execution_database.clone(), factory);
 
     coordinator.start_scheduler();
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -1308,7 +1402,7 @@ async fn a_paused_simulation_does_not_block_the_next_simulation_from_running() {
     coordinator.pause(id_of_first_simulation).await.unwrap();
     first_worker.release();
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_first_simulation,
         StatusOfSimulation::Paused,
     )
@@ -1316,13 +1410,13 @@ async fn a_paused_simulation_does_not_block_the_next_simulation_from_running() {
 
     first_worker.wait_for_call(4).await;
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_second_simulation,
         StatusOfSimulation::Completed,
     )
     .await;
     assert_eq!(
-        operations::get_simulation(&database, id_of_first_simulation)
+        operations::get_simulation(&database.execution_database, id_of_first_simulation)
             .await
             .unwrap()
             .status(),
@@ -1331,7 +1425,7 @@ async fn a_paused_simulation_does_not_block_the_next_simulation_from_running() {
 
     coordinator.resume(id_of_first_simulation).await.unwrap();
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_first_simulation,
         StatusOfSimulation::Completed,
     )
@@ -1361,26 +1455,26 @@ async fn resuming_a_paused_simulation_places_it_at_the_fifo_tail() {
     let worker = Arc::new(WorkerForCoordinatorTest::new(
         BehaviorOfTestWorker::GateEveryTrial,
     ));
-    let coordinator = coordinator_with_worker(database.clone(), Arc::clone(&worker));
+    let coordinator = coordinator_with_worker(&database, Arc::clone(&worker));
 
     coordinator.start_scheduler();
     worker.wait_for_call(1).await;
     coordinator.pause(id_of_first_simulation).await.unwrap();
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_first_simulation,
         StatusOfSimulation::Pausing,
     )
     .await;
     worker.release();
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_first_simulation,
         StatusOfSimulation::Paused,
     )
     .await;
     let trials_of_first_simulation =
-        operations::list_trials_of_simulation(&database, id_of_first_simulation)
+        operations::list_trials_of_simulation(&database.execution_database, id_of_first_simulation)
             .await
             .unwrap();
     assert_eq!(
@@ -1396,16 +1490,19 @@ async fn resuming_a_paused_simulation_places_it_at_the_fifo_tail() {
     // ahead of the resumed first simulation in the waiting queue.
     worker.wait_for_call(2).await;
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_second_simulation,
         StatusOfSimulation::Running,
     )
     .await;
     coordinator.resume(id_of_first_simulation).await.unwrap();
 
-    let queued = operations::list_queued_simulations(&database)
-        .await
-        .unwrap();
+    let queued = operations::list_queued_simulations_in_workspace(
+        &database.execution_database,
+        &database.workspace_database,
+    )
+    .await
+    .unwrap();
     assert_eq!(queued.len(), 2);
     assert_eq!(
         queued[0].simulation.simulation.id(),
@@ -1420,35 +1517,35 @@ async fn resuming_a_paused_simulation_places_it_at_the_fifo_tail() {
 
     worker.release();
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_second_simulation,
         StatusOfSimulation::Completed,
     )
     .await;
     worker.wait_for_call(3).await;
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_third_simulation,
         StatusOfSimulation::Running,
     )
     .await;
     worker.release();
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_third_simulation,
         StatusOfSimulation::Completed,
     )
     .await;
     worker.wait_for_call(4).await;
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_first_simulation,
         StatusOfSimulation::Running,
     )
     .await;
     worker.release();
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_first_simulation,
         StatusOfSimulation::Completed,
     )
@@ -1476,7 +1573,8 @@ async fn only_one_simulation_runs_at_a_time_and_the_scheduler_activates_fifo_suc
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
         Ok(worker)
     });
-    let coordinator = CoordinatorOfSimulations::with_worker_factory(database.clone(), factory);
+    let coordinator =
+        CoordinatorOfSimulations::with_worker_factory(database.execution_database.clone(), factory);
 
     coordinator.start_scheduler();
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -1489,10 +1587,10 @@ async fn only_one_simulation_runs_at_a_time_and_the_scheduler_activates_fifo_suc
     let first_worker = Arc::clone(&workers.lock().unwrap()[0]);
     first_worker.wait_for_call(1).await;
 
-    let first = operations::get_simulation(&database, id_of_first_simulation)
+    let first = operations::get_simulation(&database.execution_database, id_of_first_simulation)
         .await
         .unwrap();
-    let second = operations::get_simulation(&database, id_of_second_simulation)
+    let second = operations::get_simulation(&database.execution_database, id_of_second_simulation)
         .await
         .unwrap();
     assert_eq!(first.status(), StatusOfSimulation::Running);
@@ -1500,13 +1598,13 @@ async fn only_one_simulation_runs_at_a_time_and_the_scheduler_activates_fifo_suc
 
     first_worker.release();
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_first_simulation,
         StatusOfSimulation::Completed,
     )
     .await;
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_second_simulation,
         StatusOfSimulation::Completed,
     )
@@ -1517,7 +1615,7 @@ async fn only_one_simulation_runs_at_a_time_and_the_scheduler_activates_fifo_suc
         assert_eq!(workers.len(), 1);
         assert_eq!(workers[0].count_of_calls.load(Ordering::SeqCst), 6);
     }
-    let queue_status = operations::get_simulation_queue_status(&database)
+    let queue_status = operations::get_simulation_queue_status(&database.execution_database)
         .await
         .unwrap();
     assert_eq!(queue_status.id_of_active_simulation, None);
@@ -1544,7 +1642,8 @@ async fn pause_takes_effect_between_trials_and_resume_continues_pending_trials()
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
         Ok(worker)
     });
-    let coordinator = CoordinatorOfSimulations::with_worker_factory(database.clone(), factory);
+    let coordinator =
+        CoordinatorOfSimulations::with_worker_factory(database.execution_database.clone(), factory);
 
     coordinator.start_scheduler();
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -1558,11 +1657,17 @@ async fn pause_takes_effect_between_trials_and_resume_continues_pending_trials()
     first_worker.wait_for_call(1).await;
     coordinator.pause(id_of_simulation).await.unwrap();
     first_worker.release();
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Paused).await;
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Paused,
+    )
+    .await;
 
-    let paused_trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
+    let paused_trials =
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
     assert_eq!(paused_trials[0].status(), StatusOfTrial::Completed);
     assert!(
         paused_trials[1..]
@@ -1572,7 +1677,12 @@ async fn pause_takes_effect_between_trials_and_resume_continues_pending_trials()
     assert_eq!(first_worker.count_of_calls.load(Ordering::SeqCst), 1);
 
     coordinator.resume(id_of_simulation).await.unwrap();
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Completed).await;
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Completed,
+    )
+    .await;
     let workers = workers.lock().unwrap();
     assert_eq!(workers.len(), 1);
     assert_eq!(workers[0].count_of_calls.load(Ordering::SeqCst), 3);
@@ -1599,7 +1709,7 @@ async fn application_shutdown_pauses_active_simulation_and_preserves_queue() {
         Ok(worker)
     });
     let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
-        database.clone(),
+        database.execution_database.clone(),
         factory,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
@@ -1623,33 +1733,39 @@ async fn application_shutdown_pauses_active_simulation_and_preserves_queue() {
     let shutdown_task = tokio::spawn(async move {
         coordinator_for_shutdown.shutdown_all().await;
     });
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Pausing).await;
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Pausing,
+    )
+    .await;
     worker.release_call(1);
     worker.release_call(2);
     shutdown_task.await.unwrap();
 
     // shutdown_all joins the scheduler after active trial RPCs have returned,
     // their results have been persisted, and the simulation has reached Paused.
-    let simulation = operations::get_simulation(&database, id_of_simulation)
+    let simulation = operations::get_simulation(&database.execution_database, id_of_simulation)
         .await
         .unwrap();
     assert_eq!(simulation.status(), StatusOfSimulation::Paused);
-    let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
+    let trials =
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
     assert_eq!(trials[0].status(), StatusOfTrial::Completed);
     assert_eq!(trials[1].status(), StatusOfTrial::Completed);
     assert_eq!(trials[2].status(), StatusOfTrial::Pending);
     assert!(!worker.is_alive());
     assert_eq!(
-        operations::get_simulation(&database, id_of_queued_simulation)
+        operations::get_simulation(&database.execution_database, id_of_queued_simulation)
             .await
             .unwrap()
             .status(),
         StatusOfSimulation::Queued,
         "application shutdown must preserve simulations that never acquired the execution lease",
     );
-    let queue_status = operations::get_simulation_queue_status(&database)
+    let queue_status = operations::get_simulation_queue_status(&database.execution_database)
         .await
         .unwrap();
     assert_eq!(queue_status.id_of_active_simulation, None);
@@ -1662,14 +1778,20 @@ async fn worker_execution_failure_fails_the_simulation_and_skips_pending_trials(
     let worker = Arc::new(WorkerForCoordinatorTest::new(
         BehaviorOfTestWorker::FailFirstTrial,
     ));
-    let coordinator = coordinator_with_worker(database.clone(), Arc::clone(&worker));
+    let coordinator = coordinator_with_worker(&database, Arc::clone(&worker));
 
     coordinator.start_scheduler();
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Failed).await;
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Failed,
+    )
+    .await;
 
-    let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
+    let trials =
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
     assert_eq!(trials[0].status(), StatusOfTrial::Failed);
     assert!(
         trials[1..]
@@ -1685,14 +1807,20 @@ async fn worker_transport_failure_fails_the_active_trial_and_skips_pending_trial
     let worker = Arc::new(WorkerForCoordinatorTest::new(
         BehaviorOfTestWorker::TransportFailure,
     ));
-    let coordinator = coordinator_with_worker(database.clone(), Arc::clone(&worker));
+    let coordinator = coordinator_with_worker(&database, Arc::clone(&worker));
 
     coordinator.start_scheduler();
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Failed).await;
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Failed,
+    )
+    .await;
 
-    let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
+    let trials =
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
     assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 1);
     assert_eq!(trials[0].status(), StatusOfTrial::Failed);
     assert!(
@@ -1710,28 +1838,28 @@ async fn a_transport_failed_runtime_generation_is_restarted_for_later_queued_wor
     let worker = Arc::new(WorkerForCoordinatorTest::new(
         BehaviorOfTestWorker::TransportFailureThenComplete,
     ));
-    let coordinator = coordinator_with_worker(database.clone(), Arc::clone(&worker));
+    let coordinator = coordinator_with_worker(&database, Arc::clone(&worker));
 
     coordinator.start_scheduler();
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_first_simulation,
         StatusOfSimulation::Failed,
     )
     .await;
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_second_simulation,
         StatusOfSimulation::Completed,
     )
     .await;
 
     let id_of_failed_generation =
-        runtime_instance_id_for_trial(&database, id_of_first_simulation, 1)
+        runtime_instance_id_for_trial(&database.execution_database, id_of_first_simulation, 1)
             .await
             .expect("the failed Attempt must retain its original runtime generation");
     let id_of_replacement_generation =
-        runtime_instance_id_for_trial(&database, id_of_second_simulation, 1)
+        runtime_instance_id_for_trial(&database.execution_database, id_of_second_simulation, 1)
             .await
             .expect("later work must run on a replacement runtime generation");
     assert_ne!(id_of_failed_generation, id_of_replacement_generation);
@@ -1749,14 +1877,21 @@ async fn worker_startup_failure_fails_the_simulation_without_running_a_trial() {
     let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
     let factory: Arc<FactoryOfLudiiRuntime> =
         Arc::new(|| Err("Java runtime unavailable".to_owned()));
-    let coordinator = CoordinatorOfSimulations::with_worker_factory(database.clone(), factory);
+    let coordinator =
+        CoordinatorOfSimulations::with_worker_factory(database.execution_database.clone(), factory);
 
     coordinator.start_scheduler();
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Failed).await;
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Failed,
+    )
+    .await;
 
-    let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
+    let trials =
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
     assert!(
         trials
             .iter()
@@ -1789,17 +1924,18 @@ async fn a_failed_simulation_releases_the_lease_and_the_scheduler_runs_the_next_
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = worker;
         Ok(worker)
     });
-    let coordinator = CoordinatorOfSimulations::with_worker_factory(database.clone(), factory);
+    let coordinator =
+        CoordinatorOfSimulations::with_worker_factory(database.execution_database.clone(), factory);
 
     coordinator.start_scheduler();
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_first_simulation,
         StatusOfSimulation::Failed,
     )
     .await;
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_second_simulation,
         StatusOfSimulation::Completed,
     )
@@ -1812,7 +1948,7 @@ async fn a_failed_simulation_releases_the_lease_and_the_scheduler_runs_the_next_
             .load(Ordering::SeqCst),
         4
     );
-    let queue_status = operations::get_simulation_queue_status(&database)
+    let queue_status = operations::get_simulation_queue_status(&database.execution_database)
         .await
         .unwrap();
     assert_eq!(queue_status.id_of_active_simulation, None);
@@ -1825,38 +1961,43 @@ async fn startup_recovery_releases_an_interrupted_lease_before_the_scheduler_res
     let id_of_interrupted_simulation = create_queued_simulation(&database, id_of_variant).await;
     let id_of_queued_simulation = create_queued_simulation(&database, id_of_variant).await;
     operations::transition_simulation(
-        &database,
+        &database.execution_database,
         id_of_interrupted_simulation,
         EventOfSimulationLifecycle::Start,
         None,
     )
     .await
     .unwrap();
-    operations::claim_trial_for_test(&database, id_of_interrupted_simulation, 1, "test-worker")
-        .await
-        .unwrap();
+    operations::claim_trial_for_test(
+        &database.execution_database,
+        id_of_interrupted_simulation,
+        1,
+        "test-worker",
+    )
+    .await
+    .unwrap();
 
     let worker = Arc::new(WorkerForCoordinatorTest::new(
         BehaviorOfTestWorker::Complete,
     ));
-    let coordinator = coordinator_with_worker(database.clone(), worker);
+    let coordinator = coordinator_with_worker(&database, worker);
     coordinator.recover_interrupted().await.unwrap();
     coordinator.start_scheduler();
 
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_interrupted_simulation,
         StatusOfSimulation::Failed,
     )
     .await;
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_queued_simulation,
         StatusOfSimulation::Completed,
     )
     .await;
 
-    let queue_status = operations::get_simulation_queue_status(&database)
+    let queue_status = operations::get_simulation_queue_status(&database.execution_database)
         .await
         .unwrap();
     assert_eq!(queue_status.id_of_active_simulation, None);
@@ -1870,7 +2011,7 @@ async fn startup_recovery_preserves_paused_simulations_until_the_user_resumes_th
     let id_of_queued_simulation = create_queued_simulation(&database, id_of_variant).await;
 
     operations::transition_simulation(
-        &database,
+        &database.execution_database,
         id_of_paused_simulation,
         EventOfSimulationLifecycle::Start,
         None,
@@ -1878,7 +2019,7 @@ async fn startup_recovery_preserves_paused_simulations_until_the_user_resumes_th
     .await
     .unwrap();
     operations::transition_simulation(
-        &database,
+        &database.execution_database,
         id_of_paused_simulation,
         EventOfSimulationLifecycle::RequestPause,
         None,
@@ -1886,7 +2027,7 @@ async fn startup_recovery_preserves_paused_simulations_until_the_user_resumes_th
     .await
     .unwrap();
     operations::transition_simulation(
-        &database,
+        &database.execution_database,
         id_of_paused_simulation,
         EventOfSimulationLifecycle::AcknowledgePause,
         None,
@@ -1897,25 +2038,25 @@ async fn startup_recovery_preserves_paused_simulations_until_the_user_resumes_th
     let worker = Arc::new(WorkerForCoordinatorTest::new(
         BehaviorOfTestWorker::Complete,
     ));
-    let coordinator = coordinator_with_worker(database.clone(), worker);
+    let coordinator = coordinator_with_worker(&database, worker);
     coordinator.recover_interrupted().await.unwrap();
     coordinator.start_scheduler();
 
     wait_for_status(
-        &database,
+        &database.execution_database,
         id_of_queued_simulation,
         StatusOfSimulation::Completed,
     )
     .await;
     assert_eq!(
-        operations::get_simulation(&database, id_of_paused_simulation)
+        operations::get_simulation(&database.execution_database, id_of_paused_simulation)
             .await
             .unwrap()
             .status(),
         StatusOfSimulation::Paused,
     );
     assert_eq!(
-        operations::get_simulation_queue_status(&database)
+        operations::get_simulation_queue_status(&database.execution_database)
             .await
             .unwrap()
             .count_of_queued_simulations,
@@ -1928,42 +2069,54 @@ async fn startup_recovery_marks_interrupted_execution_failed_and_skips_pending_t
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
     operations::transition_simulation(
-        &database,
+        &database.execution_database,
         id_of_simulation,
         EventOfSimulationLifecycle::Start,
         None,
     )
     .await
     .unwrap();
-    operations::claim_trial_for_test(&database, id_of_simulation, 1, "interrupted-runtime-1")
-        .await
-        .unwrap();
-    operations::claim_trial_for_test(&database, id_of_simulation, 2, "interrupted-runtime-2")
-        .await
-        .unwrap();
+    operations::claim_trial_for_test(
+        &database.execution_database,
+        id_of_simulation,
+        1,
+        "interrupted-runtime-1",
+    )
+    .await
+    .unwrap();
+    operations::claim_trial_for_test(
+        &database.execution_database,
+        id_of_simulation,
+        2,
+        "interrupted-runtime-2",
+    )
+    .await
+    .unwrap();
     let factory: Arc<FactoryOfLudiiRuntime> =
         Arc::new(|| Err("unused test worker factory".to_owned()));
-    let coordinator = CoordinatorOfSimulations::with_worker_factory(database.clone(), factory);
+    let coordinator =
+        CoordinatorOfSimulations::with_worker_factory(database.execution_database.clone(), factory);
 
     coordinator.recover_interrupted().await.unwrap();
 
-    let simulation = operations::get_simulation(&database, id_of_simulation)
+    let simulation = operations::get_simulation(&database.execution_database, id_of_simulation)
         .await
         .unwrap();
-    let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
+    let trials =
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
     assert_eq!(simulation.status(), StatusOfSimulation::Failed);
     assert_eq!(trials[0].status(), StatusOfTrial::Failed);
     assert_eq!(
-        runtime_instance_id_for_trial(&database, id_of_simulation, 1)
+        runtime_instance_id_for_trial(&database.execution_database, id_of_simulation, 1)
             .await
             .as_deref(),
         Some("interrupted-runtime-1")
     );
     assert_eq!(trials[1].status(), StatusOfTrial::Failed);
     assert_eq!(
-        runtime_instance_id_for_trial(&database, id_of_simulation, 2)
+        runtime_instance_id_for_trial(&database.execution_database, id_of_simulation, 2)
             .await
             .as_deref(),
         Some("interrupted-runtime-2")
@@ -1973,7 +2126,7 @@ async fn startup_recovery_marks_interrupted_execution_failed_and_skips_pending_t
         "SELECT COUNT(*) FROM trial_attempts \
          WHERE status = 'interrupted' AND failure_code = 'process_interrupted'",
     )
-    .fetch_one(&database)
+    .fetch_one(&database.execution_database)
     .await
     .unwrap();
     assert_eq!(interrupted_attempts, 2);
@@ -1984,21 +2137,31 @@ async fn startup_recovery_fails_an_interrupted_pause_without_retrying_active_tri
     let (_directory, database, id_of_variant) = database_with_variant().await;
     let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
     operations::transition_simulation(
-        &database,
+        &database.execution_database,
         id_of_simulation,
         EventOfSimulationLifecycle::Start,
         None,
     )
     .await
     .unwrap();
-    operations::claim_trial_for_test(&database, id_of_simulation, 1, "interrupted-runtime-1")
-        .await
-        .unwrap();
-    operations::claim_trial_for_test(&database, id_of_simulation, 2, "interrupted-runtime-2")
-        .await
-        .unwrap();
+    operations::claim_trial_for_test(
+        &database.execution_database,
+        id_of_simulation,
+        1,
+        "interrupted-runtime-1",
+    )
+    .await
+    .unwrap();
+    operations::claim_trial_for_test(
+        &database.execution_database,
+        id_of_simulation,
+        2,
+        "interrupted-runtime-2",
+    )
+    .await
+    .unwrap();
     operations::transition_simulation(
-        &database,
+        &database.execution_database,
         id_of_simulation,
         EventOfSimulationLifecycle::RequestPause,
         None,
@@ -2007,16 +2170,18 @@ async fn startup_recovery_fails_an_interrupted_pause_without_retrying_active_tri
     .unwrap();
     let factory: Arc<FactoryOfLudiiRuntime> =
         Arc::new(|| Err("unused test worker factory".to_owned()));
-    let coordinator = CoordinatorOfSimulations::with_worker_factory(database.clone(), factory);
+    let coordinator =
+        CoordinatorOfSimulations::with_worker_factory(database.execution_database.clone(), factory);
 
     coordinator.recover_interrupted().await.unwrap();
 
-    let simulation = operations::get_simulation(&database, id_of_simulation)
+    let simulation = operations::get_simulation(&database.execution_database, id_of_simulation)
         .await
         .unwrap();
-    let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
+    let trials =
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
     assert_eq!(simulation.status(), StatusOfSimulation::Failed);
     assert_eq!(trials[0].status(), StatusOfTrial::Failed);
     assert_eq!(trials[1].status(), StatusOfTrial::Failed);
@@ -2035,7 +2200,7 @@ async fn dispatcher_uses_eight_resource_admitted_slots_on_one_runtime() {
     let worker_for_factory: Arc<dyn WorkerOfLudiiTrialExecution> = worker.clone();
     let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || Ok(Arc::clone(&worker_for_factory)));
     let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
-        database.clone(),
+        database.execution_database.clone(),
         factory,
         8,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
@@ -2046,9 +2211,12 @@ async fn dispatcher_uses_eight_resource_admitted_slots_on_one_runtime() {
     worker.wait_for_call(8).await;
     let running_trials = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-                .await
-                .unwrap();
+            let trials = operations::list_trials_of_simulation(
+                &database.execution_database,
+                id_of_simulation,
+            )
+            .await
+            .unwrap();
             let running_trials = trials
                 .iter()
                 .filter(|trial| trial.status() == StatusOfTrial::Running)
@@ -2069,15 +2237,16 @@ async fn dispatcher_uses_eight_resource_admitted_slots_on_one_runtime() {
         8,
     );
 
-    let id_of_runtime_instance = runtime_instance_id_for_trial(&database, id_of_simulation, 1)
-        .await
-        .expect("the first Attempt should identify the shared runtime generation");
+    let id_of_runtime_instance =
+        runtime_instance_id_for_trial(&database.execution_database, id_of_simulation, 1)
+            .await
+            .expect("the first Attempt should identify the shared runtime generation");
     let runtime_ids = sqlx::query_scalar::<_, String>(
         "SELECT DISTINCT runtime_instance_id FROM trial_attempts \
          WHERE id_of_trial IN (SELECT id FROM trials_of_simulation WHERE id_of_simulation = ?)",
     )
     .bind(id_of_simulation.to_string())
-    .fetch_all(&database)
+    .fetch_all(&database.execution_database)
     .await
     .unwrap();
     assert_eq!(
@@ -2087,7 +2256,12 @@ async fn dispatcher_uses_eight_resource_admitted_slots_on_one_runtime() {
     assert_eq!(coordinator.trial_slot_occupancy(), (8, 8));
 
     worker.release_calls(8);
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Completed).await;
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Completed,
+    )
+    .await;
     assert_eq!(coordinator.trial_slot_occupancy(), (0, 8));
 }
 
@@ -2102,7 +2276,7 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_runtime() {
     let worker_for_factory: Arc<dyn WorkerOfLudiiTrialExecution> = worker.clone();
     let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || Ok(Arc::clone(&worker_for_factory)));
     let coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
-        database.clone(),
+        database.execution_database.clone(),
         factory,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
@@ -2113,9 +2287,12 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_runtime() {
     worker.wait_for_call(2).await;
     let trials_with_two_requests_in_flight = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-                .await
-                .unwrap();
+            let trials = operations::list_trials_of_simulation(
+                &database.execution_database,
+                id_of_simulation,
+            )
+            .await
+            .unwrap();
             let running_trials = trials
                 .iter()
                 .filter(|trial| trial.status() == StatusOfTrial::Running)
@@ -2136,11 +2313,12 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_runtime() {
         2,
     );
 
-    let id_of_runtime_instance = runtime_instance_id_for_trial(&database, id_of_simulation, 1)
-        .await
-        .expect("the first running Attempt should have a runtime generation owner");
+    let id_of_runtime_instance =
+        runtime_instance_id_for_trial(&database.execution_database, id_of_simulation, 1)
+            .await
+            .expect("the first running Attempt should have a runtime generation owner");
     assert_eq!(
-        runtime_instance_id_for_trial(&database, id_of_simulation, 2)
+        runtime_instance_id_for_trial(&database.execution_database, id_of_simulation, 2)
             .await
             .as_deref(),
         Some(id_of_runtime_instance.as_str()),
@@ -2153,9 +2331,12 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_runtime() {
         worker.release();
         tokio::time::timeout(Duration::from_secs(5), async {
             loop {
-                let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-                    .await
-                    .unwrap();
+                let trials = operations::list_trials_of_simulation(
+                    &database.execution_database,
+                    id_of_simulation,
+                )
+                .await
+                .unwrap();
                 let completed_trials = trials
                     .iter()
                     .filter(|trial| trial.status() == StatusOfTrial::Completed)
@@ -2170,10 +2351,16 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_runtime() {
         .expect("the released same-JVM trial did not persist its result");
     }
 
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Completed).await;
-    let completed_trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Completed,
+    )
+    .await;
+    let completed_trials =
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
     assert!(
         completed_trials
             .iter()
@@ -2184,7 +2371,7 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_runtime() {
          WHERE id_of_trial IN (SELECT id FROM trials_of_simulation WHERE id_of_simulation = ?)",
     )
     .bind(id_of_simulation.to_string())
-    .fetch_one(&database)
+    .fetch_one(&database.execution_database)
     .await
     .unwrap();
     assert_eq!(distinct_runtime_count, 1);
@@ -2203,7 +2390,7 @@ async fn dispatcher_drains_active_trials_and_waits_for_memory_recovery_before_ne
     let worker_for_factory: Arc<dyn WorkerOfLudiiTrialExecution> = worker.clone();
     let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || Ok(Arc::clone(&worker_for_factory)));
     let mut coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
-        database.clone(),
+        database.execution_database.clone(),
         factory,
         1,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
@@ -2230,9 +2417,10 @@ async fn dispatcher_drains_active_trials_and_waits_for_memory_recovery_before_ne
     coordinator.observe_available_memory_for_admission(Some(1));
     coordinator.observe_available_memory_for_admission(Some(1));
     assert_eq!(coordinator.effective_execution_slot_capacity(), 0);
-    let running_trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
+    let running_trials =
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
     assert_eq!(
         running_trials
             .iter()
@@ -2244,9 +2432,12 @@ async fn dispatcher_drains_active_trials_and_waits_for_memory_recovery_before_ne
     worker.release();
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-                .await
-                .unwrap();
+            let trials = operations::list_trials_of_simulation(
+                &database.execution_database,
+                id_of_simulation,
+            )
+            .await
+            .unwrap();
             if trials[0].status() == StatusOfTrial::Completed {
                 break;
             }
@@ -2264,11 +2455,17 @@ async fn dispatcher_drains_active_trials_and_waits_for_memory_recovery_before_ne
         coordinator.observe_available_memory_for_admission(Some(RECOVERY_THRESHOLD_BYTES));
     }
     assert_eq!(coordinator.effective_execution_slot_capacity(), 1);
-    wait_for_status(&database, id_of_simulation, StatusOfSimulation::Completed).await;
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Completed,
+    )
+    .await;
 
-    let trials = operations::list_trials_of_simulation(&database, id_of_simulation)
-        .await
-        .unwrap();
+    let trials =
+        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
+            .await
+            .unwrap();
     assert_eq!(trials.len(), 3);
     assert!(
         trials

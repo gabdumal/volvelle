@@ -98,33 +98,9 @@ pub async fn connect_execution_database(
     Ok(pool)
 }
 
-/// Test helper: combines both schemas in one isolated database for domain tests
-/// that need to seed workspace and execution rows together. Production always
-/// opens two files and runs each independent SQLx migration history separately.
-#[cfg(test)]
-pub async fn connect_database(
-    path: impl AsRef<Path>,
-) -> Result<SqlitePool, ErrorOfDatabaseInitialization> {
-    let pool = connect_pool(path.as_ref()).await?;
-    if let Err(error) = WORKSPACE_MIGRATOR.run(&pool).await {
-        pool.close().await;
-        return Err(ErrorOfDatabaseInitialization::Migration(error));
-    }
-    if let Err(error) = sqlx::raw_sql(include_str!(
-        "../../migrations/execution/0001_initial_execution.sql"
-    ))
-    .execute(&pool)
-    .await
-    {
-        pool.close().await;
-        return Err(ErrorOfDatabaseInitialization::Connection(error));
-    }
-    Ok(pool)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{connect_database, connect_execution_database, connect_workspace_database};
+    use super::{connect_execution_database, connect_workspace_database};
 
     #[tokio::test]
     async fn production_database_files_are_independent_and_use_wal() {
@@ -179,7 +155,7 @@ mod tests {
     #[tokio::test]
     async fn enables_wal_and_a_bounded_busy_wait() {
         let directory = tempfile::tempdir().unwrap();
-        let database = connect_database(directory.path().join("test.sqlite3"))
+        let database = connect_workspace_database(directory.path().join("workspace.sqlite3"))
             .await
             .unwrap();
         let journal_mode = sqlx::query_scalar::<_, String>("PRAGMA journal_mode")

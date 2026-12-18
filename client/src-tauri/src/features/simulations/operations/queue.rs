@@ -10,21 +10,6 @@ pub struct QueuedSimulation {
     pub simulation: SimulationWithAncestry,
 }
 
-pub async fn list_queued_simulations(
-    database: &SqlitePool,
-) -> Result<Vec<QueuedSimulation>, ErrorOfSimulationOperation> {
-    Ok(
-        persistence::list_queued_simulations_with_workspace(database, database)
-            .await?
-            .into_iter()
-            .map(|(queue_position, simulation)| QueuedSimulation {
-                queue_position,
-                simulation,
-            })
-            .collect(),
-    )
-}
-
 pub async fn activate_next_queued_simulation(
     database: &SqlitePool,
 ) -> Result<Option<IdOfSimulation>, ErrorOfSimulationOperation> {

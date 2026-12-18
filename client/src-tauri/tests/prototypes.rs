@@ -56,7 +56,7 @@ impl ServiceForLudiiGame for NoOptionsLudiiService {
 
 #[tokio::test]
 async fn creates_lists_updates_and_deletes_prototypes() {
-    let (_directory, database) = support::temporary_database().await;
+    let (_directory, database) = support::temporary_workspace_database().await;
     let project = create_project(&database, "Chess", "Project notes")
         .await
         .unwrap();
@@ -114,7 +114,7 @@ async fn creates_lists_updates_and_deletes_prototypes() {
 
 #[tokio::test]
 async fn scopes_prototype_names_to_their_parent_project() {
-    let (_directory, database) = support::temporary_database().await;
+    let (_directory, database) = support::temporary_workspace_database().await;
     let first_project = create_project(&database, "First", "").await.unwrap();
     let second_project = create_project(&database, "Second", "").await.unwrap();
 
@@ -159,7 +159,7 @@ async fn scopes_prototype_names_to_their_parent_project() {
 
 #[tokio::test]
 async fn rejects_a_prototype_name_duplicate_within_the_same_project() {
-    let (_directory, database) = support::temporary_database().await;
+    let (_directory, database) = support::temporary_workspace_database().await;
     let project = create_project(&database, "Chess", "").await.unwrap();
     create_prototype_for_project(
         &database,
@@ -188,7 +188,7 @@ async fn rejects_a_prototype_name_duplicate_within_the_same_project() {
 
 #[tokio::test]
 async fn does_not_return_a_prototype_through_the_wrong_project() {
-    let (_directory, database) = support::temporary_database().await;
+    let (_directory, database) = support::temporary_workspace_database().await;
     let first_project = create_project(&database, "First", "").await.unwrap();
     let second_project = create_project(&database, "Second", "").await.unwrap();
     let prototype = create_prototype_for_project(
@@ -209,7 +209,7 @@ async fn does_not_return_a_prototype_through_the_wrong_project() {
 
 #[tokio::test]
 async fn parent_project_deletion_cascades_to_prototypes() {
-    let (_directory, database) = support::temporary_database().await;
+    let (_directory, database) = support::temporary_workspace_database().await;
     let project = create_project(&database, "Chess", "").await.unwrap();
     let prototype = create_prototype_for_project(
         &database,
@@ -237,7 +237,7 @@ async fn parent_project_deletion_cascades_to_prototypes() {
 
 #[tokio::test]
 async fn database_rejects_direct_prototype_content_changes() {
-    let (_directory, database) = support::temporary_database().await;
+    let (_directory, database) = support::temporary_workspace_database().await;
     let project = create_project(&database, "Chess", "").await.unwrap();
     let prototype = create_prototype_for_project(
         &database,
@@ -266,7 +266,7 @@ async fn database_rejects_direct_prototype_content_changes() {
 
 #[tokio::test]
 async fn rejects_empty_prototype_content() {
-    let (_directory, database) = support::temporary_database().await;
+    let (_directory, database) = support::temporary_workspace_database().await;
     let project = create_project(&database, "Chess", "").await.unwrap();
     let result = create_prototype_for_project(
         &database,
@@ -283,7 +283,7 @@ async fn rejects_empty_prototype_content() {
 
 #[tokio::test]
 async fn rejects_creation_for_a_missing_project() {
-    let (_directory, database) = support::temporary_database().await;
+    let (_directory, database) = support::temporary_workspace_database().await;
     let result = create_prototype_for_project(
         &database,
         NoOptionsLudiiService,
@@ -300,7 +300,7 @@ async fn rejects_creation_for_a_missing_project() {
 
 #[tokio::test]
 async fn prototype_summary_does_not_expose_source_content() {
-    let (_directory, database) = support::temporary_database().await;
+    let (_directory, database) = support::temporary_workspace_database().await;
     let project = create_project(&database, "Chess", "").await.unwrap();
     create_prototype_for_project(
         &database,
@@ -323,7 +323,7 @@ async fn prototype_summary_does_not_expose_source_content() {
 
 #[tokio::test]
 async fn persists_normalized_name_of_source_files_on_create_and_update() {
-    let (_directory, database) = support::temporary_database().await;
+    let (_directory, database) = support::temporary_workspace_database().await;
     let project = create_project(&database, "Chess", "").await.unwrap();
     let prototype = create_prototype_for_project(
         &database,
@@ -424,7 +424,7 @@ impl ServiceForLudiiGame for OneOptionLudiiService {
 
 #[tokio::test]
 async fn reconstructs_inspection_and_variant_settings_from_normalized_relationships() {
-    let (_directory, database) = support::temporary_database().await;
+    let (_directory, database) = support::temporary_workspace_database().await;
     let project = create_project(&database, "Chess", "").await.unwrap();
     let prototype = create_prototype_for_project(
         &database,
@@ -562,7 +562,7 @@ async fn manually_creates_and_reuses_a_valid_configuration_without_a_matching_or
         }
     }
 
-    let (_directory, database) = support::temporary_database().await;
+    let (_directory, database) = support::temporary_workspace_database().await;
     let project = create_project(&database, "Chess", "").await.unwrap();
     let prototype = create_prototype_for_project(
         &database,

@@ -35,15 +35,6 @@ pub async fn delete_simulation(
     Ok(())
 }
 
-pub async fn create_simulation(
-    database: &SqlitePool,
-    request: RequestToCreateSimulation,
-    assessment: AssessmentOfExecutionEnvironment,
-) -> Result<Simulation, ErrorOfSimulationOperation> {
-    let stored_variant = persistence::get_variant_snapshot(database, request.id_of_variant).await?;
-    create_simulation_from_snapshot(database, request, assessment, stored_variant).await
-}
-
 /// Creates the frozen execution snapshot from workspace data, then commits only
 /// execution-owned rows to the Simulation database. The two operations are
 /// intentionally not a distributed transaction: a failed execution commit is

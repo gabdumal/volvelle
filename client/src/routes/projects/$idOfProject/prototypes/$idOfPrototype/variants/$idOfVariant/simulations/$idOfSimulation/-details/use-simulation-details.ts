@@ -1,9 +1,8 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { ResponseOfSimulationDetails } from "@/shared/api/generated/simulations/commands";
 
-import { apiOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
 import { useLifecycleMutationOfSimulation } from "@/features/simulations/data-access/mutations-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { stateOfQuery } from "@/shared/query/state-of-query";
@@ -18,32 +17,10 @@ interface ErrorOfLifecycleAction {
 }
 
 const useSimulationDetails = (simulation: ResponseOfSimulationDetails) => {
-  const queryClient = useQueryClient();
   const summaryQuery = useQuery(queriesOfSimulation.summary(simulation.id));
-  const trialsQuery = useQuery(queriesOfSimulation.trials(simulation.id));
-  const [isLoadingMoreTrials, setIsLoadingMoreTrials] = useState(false);
-  const [errorOfLoadingMoreTrials, setErrorOfLoadingMoreTrials] = useState<Error | null>(null);
-
+  const trialsQuery = useInfiniteQuery(queriesOfSimulation.trials(simulation.id));
   const loadMoreTrials = async (): Promise<void> => {
-    const nextOffset = trialsQuery.data?.nextOffset;
-    if (nextOffset === null || typeof nextOffset === "undefined" || isLoadingMoreTrials) {
-      return;
-    }
-
-    setIsLoadingMoreTrials(true);
-    setErrorOfLoadingMoreTrials(null);
-    try {
-      const nextPage = await apiOfSimulation.listTrials(simulation.id, nextOffset);
-      queryClient.setQueryData(queriesOfSimulation.trials(simulation.id).queryKey, (previous) => ({
-        items: [...(previous?.items ?? []), ...nextPage.items],
-        nextOffset: nextPage.nextOffset,
-      }));
-    } catch (error) {
-      setErrorOfLoadingMoreTrials(
-        error instanceof Error ? error : new Error("Could not load more Trial records."),
-      );
-    }
-    setIsLoadingMoreTrials(false);
+    await trialsQuery.fetchNextPage({ throwOnError: true });
   };
   const [recordedErrorOfLifecycleAction, setRecordedErrorOfLifecycleAction] =
     useState<ErrorOfLifecycleAction | null>(null);
@@ -90,12 +67,16 @@ const useSimulationDetails = (simulation: ResponseOfSimulationDetails) => {
     await summaryQuery.refetch({ throwOnError: true });
   };
   const retryTrials = async (): Promise<void> => {
+    if (trialsQuery.isFetchNextPageError && trialsQuery.hasNextPage) {
+      await trialsQuery.fetchNextPage({ throwOnError: true });
+      return;
+    }
     await trialsQuery.refetch({ throwOnError: true });
   };
 
   return {
     errorOfLifecycleAction,
-    errorOfLoadingMoreTrials,
+    errorOfLoadingMoreTrials: trialsQuery.isFetchNextPageError ? trialsQuery.error : null,
     handleCancel: () => {
       executeLifecycleAction(cancelMutation);
     },
@@ -105,13 +86,18 @@ const useSimulationDetails = (simulation: ResponseOfSimulationDetails) => {
     handleResume: () => {
       executeLifecycleAction(resumeMutation);
     },
-    isLoadingMoreTrials,
+    hasMoreTrials: trialsQuery.hasNextPage,
+    isLoadingMoreTrials: trialsQuery.isFetchingNextPage,
     isPendingMutation,
     loadMoreTrials,
     retrySummary,
     retryTrials,
     stateOfSummary: stateOfQuery(summaryQuery),
-    stateOfTrials: stateOfQuery(trialsQuery),
+    stateOfTrials: stateOfQuery({
+      data: trialsQuery.data?.pages.flatMap((page) => page.items),
+      error: trialsQuery.isFetchNextPageError ? null : trialsQuery.error,
+      isLoading: trialsQuery.isLoading,
+    }),
   };
 };
 

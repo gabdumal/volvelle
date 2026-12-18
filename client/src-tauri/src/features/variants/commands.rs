@@ -1,9 +1,8 @@
 use tauri::State;
 
 use crate::{
-    app::state::StateOfApp,
+    app::{state::StateOfApp, workspace_execution_cleanup},
     features::simulations::coordinator::CoordinatorOfSimulations,
-    infrastructure::database_changes::{EventOfSimulationDataChanged, ScopeOfSimulationDataChange},
     integrations::ludii::RuntimeOfLudii,
     shared::domain::ids::{IdOfPrototype, IdOfVariant, parse_typed_id},
 };
@@ -18,7 +17,7 @@ use super::{
     errors::CommandErrorOfVariant,
     model::AnnotationsOfVariant,
     operations,
-    persistence::{ChangeOfVariantActivation, ErrorOfVariantPersistence},
+    persistence::ChangeOfVariantActivation,
 };
 
 #[tauri::command]
@@ -80,48 +79,21 @@ pub async fn delete_variant_in_prototype(
 ) -> Result<(), CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
     let id_of_variant = parse_id_of_variant(&id_of_variant)?;
-    let _workspace_execution_guard = state.workspace_execution_lock.lock().await;
-
-    let variants =
-        operations::list_variants_of_prototype(&state.workspace_database, id_of_prototype)
-            .await
-            .map_err(CommandErrorOfVariant::from)?;
-    if !variants
-        .iter()
-        .any(|variant| variant.id() == &id_of_variant)
-    {
-        return Err(CommandErrorOfVariant::from(
-            ErrorOfVariantPersistence::VariantNotFound,
-        ));
-    }
-
-    coordinator
-        .teardown_simulations_of_variant(id_of_variant)
-        .await
-        .map_err(CommandErrorOfVariant::simulation_coordinator_failure)?;
-
-    crate::features::simulations::persistence::delete_simulations_of_variant(
-        &state.execution_database,
+    workspace_execution_cleanup::delete_variant(
+        state.inner(),
+        coordinator.inner(),
+        id_of_prototype,
         id_of_variant,
     )
     .await
-    .map_err(CommandErrorOfVariant::simulation_coordinator_failure)?;
-
-    operations::delete_variant(&state.workspace_database, id_of_prototype, id_of_variant)
-        .await
-        .map_err(CommandErrorOfVariant::from)?;
-    state
-        .database_changes
-        .publish_simulation_data_after_commit(EventOfSimulationDataChanged::new(
-            None,
-            Some(id_of_variant.to_string()),
-            [
-                ScopeOfSimulationDataChange::Queue,
-                ScopeOfSimulationDataChange::Simulation,
-                ScopeOfSimulationDataChange::Trials,
-                ScopeOfSimulationDataChange::Summary,
-            ],
-        ));
+    .map_err(|error| match error {
+        workspace_execution_cleanup::ErrorOfWorkspaceExecutionCleanup::Workspace(error) => {
+            CommandErrorOfVariant::from(error)
+        }
+        workspace_execution_cleanup::ErrorOfWorkspaceExecutionCleanup::Execution(reason) => {
+            CommandErrorOfVariant::simulation_coordinator_failure(reason)
+        }
+    })?;
     Ok(())
 }
 

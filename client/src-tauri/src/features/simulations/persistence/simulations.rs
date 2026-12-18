@@ -1,5 +1,3 @@
-#[cfg(test)]
-use super::mapping::{RowOfSimulationWithAncestry, build_simulation_with_ancestry_from_row};
 use super::*;
 
 pub async fn get_variant_snapshot(
@@ -154,33 +152,6 @@ pub async fn get_simulation(
     .await?
     .ok_or(ErrorOfSimulationPersistence::SimulationNotFound)?;
     build_simulation_from_row(row)
-}
-
-#[cfg(test)]
-pub async fn get_simulation_with_ancestry(
-    database: &SqlitePool,
-    id_of_simulation: IdOfSimulation,
-) -> Result<SimulationWithAncestry, ErrorOfSimulationPersistence> {
-    let row = sqlx::query_as::<_, RowOfSimulationWithAncestry>(
-        "SELECT simulations.id, simulations.name, simulations.notes, \
-         simulations.json_of_configuration, simulations.fingerprint_of_configuration, \
-         simulations.status, \
-         simulations.message_of_failure, simulations.created_at, simulations.updated_at, \
-         simulations.started_at, simulations.finished_at, \
-         variants.id AS id_of_variant, variants.id_of_prototype, prototypes.id_of_project \
-         FROM simulations \
-         INNER JOIN variants_of_prototype AS variants \
-           ON variants.id = simulations.id_of_variant \
-         INNER JOIN prototypes \
-           ON prototypes.id = variants.id_of_prototype \
-         WHERE simulations.id = ?",
-    )
-    .bind(id_of_simulation.to_string())
-    .fetch_optional(database)
-    .await?
-    .ok_or(ErrorOfSimulationPersistence::SimulationNotFound)?;
-
-    build_simulation_with_ancestry_from_row(row)
 }
 
 pub async fn update_annotations_of_simulation(

@@ -2,10 +2,7 @@ import { IconHistory, IconSearch } from "@tabler/icons-react";
 import { createColumnHelper } from "@tanstack/react-table";
 import { useMemo, useState, useTransition } from "react";
 
-import type {
-  ResponseOfTrialPage,
-  TrialInSimulationList,
-} from "@/shared/api/generated/simulations/commands";
+import type { TrialInSimulationList } from "@/shared/api/generated/simulations/commands";
 import type { FeaturesOfDataTable } from "@/shared/components/collections/data-table/core/features-of-data-table";
 import type { OptionOfSelectWithLabel } from "@/shared/components/collections/select-with-label";
 import type { StateOfQuery } from "@/shared/query/state-of-query";
@@ -214,14 +211,16 @@ const OPTIONS_OF_TRIAL_STATUS_FILTER: readonly OptionOfSelectWithLabel[] = [
 
 interface PropsOfSectionOfSimulationTrialHistory {
   errorOfLoadingMore: Error | null;
+  hasMoreTrials: boolean;
   isLoadingMore: boolean;
   onLoadMore: () => Promise<void>;
   onRetry: () => Promise<void>;
-  stateOfTrials: StateOfQuery<ResponseOfTrialPage>;
+  stateOfTrials: StateOfQuery<TrialInSimulationList[]>;
 }
 
 const SectionOfSimulationTrialHistory = ({
   errorOfLoadingMore,
+  hasMoreTrials,
   isLoadingMore,
   onLoadMore,
   onRetry,
@@ -277,7 +276,7 @@ const SectionOfSimulationTrialHistory = ({
               />
             )}
 
-            {stateOfTrials.data.items.length === EMPTY ? (
+            {stateOfTrials.data.length === EMPTY ? (
               <Feedback
                 assertive={false}
                 border="dashed"
@@ -292,7 +291,7 @@ const SectionOfSimulationTrialHistory = ({
                 ariaLabelOfTable="Trial history"
                 classNameOfColumn={(idOfColumn) => CLASS_OF_TRIAL_COLUMN[idOfColumn] ?? ""}
                 columns={columnsOfTrial}
-                data={stateOfTrials.data.items}
+                data={stateOfTrials.data}
                 getRowId={(trial) => trial.id}
                 idsOfHiddenColumns={["search", "filterForStatus"]}
                 labelForSearch="Search trial history"
@@ -356,7 +355,7 @@ const SectionOfSimulationTrialHistory = ({
                 onRetry={onLoadMore}
               />
             )}
-            {stateOfTrials.data.nextOffset === null ? null : (
+            {hasMoreTrials ? (
               <div className="flex justify-center">
                 <Button
                   disabled={isLoadingMore}
@@ -367,7 +366,7 @@ const SectionOfSimulationTrialHistory = ({
                   {isLoadingMore ? "Loading…" : "Load more trials"}
                 </Button>
               </div>
-            )}
+            ) : null}
           </div>
         );
 

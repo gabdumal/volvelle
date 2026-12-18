@@ -12,7 +12,7 @@ use crate::{
             materialization::PartsOfAutomaticVariantMaterialization,
         },
     },
-    infrastructure::database::connect_database,
+    infrastructure::database::connect_workspace_database,
     shared::domain::{
         canonical_name::key_of_canonical_name,
         ids::{IdOfProject, IdOfPrototype},
@@ -26,7 +26,7 @@ use super::{
 
 async fn fresh_database_with_project() -> (TempDir, SqlitePool, IdOfProject) {
     let directory = tempfile::tempdir().expect("temporary database directory should be created");
-    let database = connect_database(directory.path().join("volvelle.sqlite3"))
+    let database = connect_workspace_database(directory.path().join("volvelle.sqlite3"))
         .await
         .expect("canonical database migrations should be applied");
     let id_of_project = IdOfProject::new_v4();

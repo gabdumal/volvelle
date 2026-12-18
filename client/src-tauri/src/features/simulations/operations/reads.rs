@@ -5,10 +5,9 @@ use crate::{
     shared::domain::ids::{IdOfProject, IdOfSimulation, IdOfTrial, IdOfVariant},
 };
 
-use super::SimulationWithAncestry;
 use super::{
-    ErrorOfSimulationOperation, RunningTrialAttempt, StatisticsOfPlayerInSimulation,
-    SummaryOfSimulation,
+    ErrorOfSimulationOperation, RunningTrialAttempt, SimulationWithAncestry,
+    StatisticsOfPlayerInSimulation, SummaryOfSimulation,
 };
 #[cfg(test)]
 use crate::features::simulations::model::Trial;
@@ -18,14 +17,6 @@ pub async fn get_simulation(
     id_of_simulation: IdOfSimulation,
 ) -> Result<Simulation, ErrorOfSimulationOperation> {
     Ok(persistence::get_simulation(database, id_of_simulation).await?)
-}
-
-#[cfg(test)]
-pub async fn get_simulation_details(
-    database: &SqlitePool,
-    id_of_simulation: IdOfSimulation,
-) -> Result<SimulationWithAncestry, ErrorOfSimulationOperation> {
-    Ok(persistence::get_simulation_with_ancestry(database, id_of_simulation).await?)
 }
 
 pub async fn list_simulations_of_variant(
@@ -72,6 +63,25 @@ pub async fn list_running_trial_attempts(
     id_of_simulation: IdOfSimulation,
 ) -> Result<Vec<RunningTrialAttempt>, ErrorOfSimulationOperation> {
     Ok(persistence::list_running_trial_attempts(database, id_of_simulation).await?)
+}
+
+pub async fn get_simulation_progress(
+    database: &SqlitePool,
+    id_of_simulation: IdOfSimulation,
+) -> Result<super::ProgressOfSimulation, ErrorOfSimulationOperation> {
+    let counts = persistence::get_trial_progress_counts(database, id_of_simulation).await?;
+
+    Ok(super::ProgressOfSimulation {
+        status: counts.status,
+        count_of_trials_requested: counts.count_of_trials_requested,
+        count_of_pending_trials: counts.pending,
+        count_of_running_trials: counts.running,
+        count_of_completed_trials: counts.completed,
+        count_of_truncated_trials: counts.truncated,
+        count_of_cancelled_trials: counts.cancelled,
+        count_of_failed_trials: counts.failed,
+        count_of_skipped_trials: counts.skipped,
+    })
 }
 
 pub async fn get_simulation_summary(
