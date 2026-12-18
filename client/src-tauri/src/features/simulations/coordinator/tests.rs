@@ -20,7 +20,6 @@ use crate::{
         workspace_execution_cleanup::{self, ErrorOfWorkspaceExecutionCleanup},
     },
     features::simulations::{
-        memory_safety_admission::PolicyOfMemorySafetyAdmission,
         model::{
             AssessmentOfRandomSource, ConfigurationOfAgent, EventOfSimulationLifecycle,
             MappingOfPlayerToAgent, RankOfPlayer, ResultOfTrial, SeedabilityOfRandomSource,
@@ -947,7 +946,6 @@ async fn dispatcher_multiplexes_trials_on_one_runtime_and_replenishes_slots() {
         factory,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
-        None,
     );
 
     coordinator.start_scheduler();
@@ -1067,7 +1065,6 @@ async fn pause_drains_every_in_flight_trial_before_releasing_the_simulation_leas
         factory,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
-        None,
     );
 
     coordinator.start_scheduler();
@@ -1170,7 +1167,6 @@ async fn a_failed_trial_stops_dispatch_but_drains_and_preserves_other_active_res
         factory,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
-        None,
     );
 
     coordinator.start_scheduler();
@@ -1261,7 +1257,6 @@ async fn cancelling_a_paused_simulation_does_not_terminate_the_shared_runtime() 
         factory,
         COUNT_OF_TRIAL_SLOTS_TO_OCCUPY,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
-        None,
     );
 
     // Prewarm the one runtime and verify that slot leases do not create processes.
@@ -1735,7 +1730,6 @@ async fn application_shutdown_pauses_active_simulation_and_preserves_queue() {
         factory,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
-        None,
     );
 
     coordinator.start_scheduler();
@@ -2211,7 +2205,7 @@ async fn startup_recovery_fails_an_interrupted_pause_without_retrying_active_tri
 }
 
 #[tokio::test]
-async fn dispatcher_uses_eight_resource_admitted_slots_on_one_runtime() {
+async fn dispatcher_uses_eight_configured_trial_slots_on_one_runtime() {
     let (_directory, database, id_of_variant) =
         database_with_variant_using_source(SOURCE_OF_REVIEWED_TIC_TAC_TOE).await;
     let id_of_simulation =
@@ -2226,7 +2220,6 @@ async fn dispatcher_uses_eight_resource_admitted_slots_on_one_runtime() {
         factory,
         8,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
-        None,
     );
 
     coordinator.start_scheduler();
@@ -2302,7 +2295,6 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_runtime() {
         factory,
         2,
         crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
-        None,
     );
 
     coordinator.start_scheduler();
@@ -2397,103 +2389,6 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_runtime() {
     .await
     .unwrap();
     assert_eq!(distinct_runtime_count, 1);
-    assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 3);
-    coordinator.shutdown_all().await;
-}
-
-#[tokio::test]
-async fn dispatcher_drains_active_trials_and_waits_for_memory_recovery_before_new_claims() {
-    let (_directory, database, id_of_variant) = database_with_variant().await;
-    let id_of_simulation =
-        create_queued_simulation_with_trial_count(&database, id_of_variant, 3).await;
-    let worker = Arc::new(WorkerForCoordinatorTest::new(
-        BehaviorOfTestWorker::GateFirstTrial,
-    ));
-    let worker_for_factory: Arc<dyn WorkerOfLudiiTrialExecution> = worker.clone();
-    let factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || Ok(Arc::clone(&worker_for_factory)));
-    let mut coordinator = CoordinatorOfSimulations::with_trial_slot_capacity(
-        database.execution_database.clone(),
-        factory,
-        1,
-        crate::infrastructure::database_changes::PublisherOfDatabaseChanges::without_application(),
-        None,
-    );
-
-    const SYSTEM_APPLICATION_RESERVE_BYTES: u64 = 2 * 1_073_741_824;
-    const RECOVERY_MARGIN_BYTES: u64 = 512 * 1_073_741_824;
-    const RECOVERY_THRESHOLD_BYTES: u64 = SYSTEM_APPLICATION_RESERVE_BYTES + RECOVERY_MARGIN_BYTES;
-    coordinator.memory_safety_admission = PolicyOfMemorySafetyAdmission::new(
-        coordinator.execution_slot_capacity(),
-        Some(SYSTEM_APPLICATION_RESERVE_BYTES),
-        Some(512 * 1_073_741_824),
-    );
-
-    coordinator.start_scheduler();
-    worker.wait_for_call(1).await;
-    assert_eq!(
-        coordinator.effective_execution_slot_capacity(),
-        coordinator.execution_slot_capacity()
-    );
-
-    // Confirmed pressure closes future admission but does not cancel the running trial.
-    coordinator.observe_available_memory_for_admission(Some(1));
-    coordinator.observe_available_memory_for_admission(Some(1));
-    assert_eq!(coordinator.effective_execution_slot_capacity(), 0);
-    let running_trials =
-        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
-            .await
-            .unwrap();
-    assert_eq!(
-        running_trials
-            .iter()
-            .filter(|trial| trial.status() == StatusOfTrial::Running)
-            .count(),
-        1
-    );
-
-    worker.release();
-    tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            let trials = operations::list_trials_of_simulation(
-                &database.execution_database,
-                id_of_simulation,
-            )
-            .await
-            .unwrap();
-            if trials[0].status() == StatusOfTrial::Completed {
-                break;
-            }
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("the in-flight trial should finish while new admission is closed");
-
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 1);
-
-    // Three healthy samples reopen one slot, waking the dispatcher without polling.
-    for _ in 0..3 {
-        coordinator.observe_available_memory_for_admission(Some(RECOVERY_THRESHOLD_BYTES));
-    }
-    assert_eq!(coordinator.effective_execution_slot_capacity(), 1);
-    wait_for_status(
-        &database.execution_database,
-        id_of_simulation,
-        StatusOfSimulation::Completed,
-    )
-    .await;
-
-    let trials =
-        operations::list_trials_of_simulation(&database.execution_database, id_of_simulation)
-            .await
-            .unwrap();
-    assert_eq!(trials.len(), 3);
-    assert!(
-        trials
-            .iter()
-            .all(|trial| trial.status() == StatusOfTrial::Completed)
-    );
     assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 3);
     coordinator.shutdown_all().await;
 }

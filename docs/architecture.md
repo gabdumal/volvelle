@@ -34,9 +34,9 @@ Do not introduce Redux, Zustand, an ORM, a custom event bus, a custom queue fram
 
 ## Machine resource policy
 
-Use `std::thread::available_parallelism()` as the CPU concurrency ceiling and `sysinfo` for host hardware and current system measurements. Do not maintain a second CPU-affinity, cgroup-quota, throttling, PSI, swap, or OOM diagnostic subsystem. On Linux, use `sysinfo::Process::cgroup_limits()` for the current process rather than parsing cgroup files directly; combine the process-cgroup headroom with host available memory and use the stricter value. If startup finds no process-cgroup limit, use the host memory sample. If a cgroup was selected at startup but a later live sample is unavailable, treat the reading as unknown and stop admitting additional work rather than silently switching to host RAM. Other platforms use the host memory sample.
+Use `std::thread::available_parallelism()` as the execution concurrency ceiling and `sysinfo` for host hardware information and informational CPU/memory telemetry. Do not maintain a separate cgroup parser, memory-pressure admission controller, per-Trial memory estimate, or runtime memory reservation.
 
-Keep memory safety separate from CPU scheduling and performance optimization. The runtime has one bounded JVM heap, a generic native-memory allowance, a system/application reserve, a generic per-Trial estimate, and live memory-headroom checks. These are coarse safety estimates, not workload-specific resource budgets or hard OS memory guarantees. CPU utilization and Trial latency remain diagnostics and do not change execution permission.
+The supervised Ludii JVM has one bounded Java heap. `VOLVELLE_JVM_MAX_HEAP_MIB` configures its maximum heap in MiB (default `1536`, accepted range `512`–`65536`). This bounds the Java heap, not total process resident memory: native allocations, thread stacks, and other process memory remain outside `-Xmx`. Host memory readings are informational and do not resize or gate Trial concurrency.
 
 ## Repository structure
 
@@ -66,7 +66,7 @@ Volvelle acquires Tauri's single-instance plugin before registering other plugin
 
 Rust is the sole authority for Simulation scheduling and Trial-slot admission. The intended coordinator contains one durable pending-work source, one Tokio Semaphore, one supervised Ludii worker, a small record of currently running Trial tasks, and one completion-persistence path. It persists each Trial as it finishes and never holds a database transaction or connection while Ludii executes.
 
-The maximum concurrency is based on effective CPU availability from the operating system and an optional user preference that can only lower that maximum. CPU utilization and Trial latency are diagnostics, not automatic performance-control inputs. Memory safety remains separate: use a bounded JVM heap, observe genuine process/host pressure, preserve a system reserve, and stop admitting work when required for safety. Do not use benchmark catalogues, game/agent identity, or per-workload calibration to make admission decisions.
+The maximum concurrency is based on process-available CPU parallelism and an optional user preference that can only lower that maximum. The application starts one supervised JVM with a bounded Java heap; it does not estimate per-Trial memory, reserve a notional process-memory envelope, or adapt the scheduler from system-memory samples. CPU utilization, system memory, and Trial latency are informational telemetry, not automatic performance-control inputs. Do not use benchmark catalogues, game/agent identity, or per-workload calibration to make admission decisions.
 
 The Kotlin worker handles an individual Trial and returns its result. It does not allocate execution slots or maintain a second admission policy. It must not access either database. Its request/response methods, framing, serialization boundary, and DTO grouping are documented in [`worker-protocol.md`](../ludii-service/docs/worker-protocol.md).
 

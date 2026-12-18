@@ -16,7 +16,7 @@ use crate::{
         backup::apply_pending_restore,
         database::{connect_execution_database, connect_workspace_database},
         database_changes::PublisherOfDatabaseChanges,
-        jvm_memory::AdmissionOfLudiiRuntime,
+        jvm_memory::ConfigurationOfLudiiJvm,
         logging::initialize_logging,
         machine_resources::{
             CapabilitiesOfMachine, EVENT_OF_MACHINE_RESOURCE_USAGE,
@@ -288,9 +288,8 @@ pub fn run() {
                 directory_of_application_data.join(FILE_NAME_OF_MACHINE_SETTINGS);
 
             let capabilities_of_machine = CapabilitiesOfMachine::detect();
+            let configuration_of_ludii_jvm = ConfigurationOfLudiiJvm::from_environment();
             let total_memory_bytes = capabilities_of_machine.total_memory_bytes;
-            let admission_of_ludii_runtime =
-                AdmissionOfLudiiRuntime::detect(&capabilities_of_machine);
             let maximum_capacity_by_cpu = capabilities_of_machine
                 .available_parallelism
                 .min(i32::MAX as usize);
@@ -305,17 +304,9 @@ pub fn run() {
                 trial_slot_preference = ?trial_slot_preference,
                 execution_slot_capacity,
                 maximum_capacity_by_cpu,
-                memory_limit_source = admission_of_ludii_runtime
-                    .plan()
-                    .source_of_memory_limit
-                    .as_str(),
-                memory_safe_capacity = admission_of_ludii_runtime
-                    .plan()
-                    .maximum_trial_slot_capacity_by_memory,
                 "Configured Trial concurrency from OS parallelism and the user's lower ceiling"
             );
             application.manage(capabilities_of_machine);
-            application.manage(admission_of_ludii_runtime.clone());
             application.manage(state_of_machine_settings);
 
             let workspace_database = tauri::async_runtime::block_on(connect_workspace_database(
@@ -336,33 +327,23 @@ pub fn run() {
             // One lazy runtime serves prototype inspection, compilation, agent discovery,
             // and trial execution. Merely launching the desktop application does not start Java.
             let ludii_runtime =
-                RuntimeOfLudii::start(application.handle(), admission_of_ludii_runtime.clone());
+                RuntimeOfLudii::start(application.handle(), configuration_of_ludii_jvm);
             application.manage(ludii_runtime.clone());
 
-            // Prime sysinfo's CPU counters before the first published measurement and
-            // seed memory-safety admission from the same source used by startup planning.
+            // Prime sysinfo's CPU counters before the first published measurement.
             let monitor_of_machine_resources = MonitorOfMachineResources::new(total_memory_bytes);
-            let initial_usage = monitor_of_machine_resources.sample();
-            let admission_for_monitor = admission_of_ludii_runtime.clone();
+            monitor_of_machine_resources.sample();
 
             let coordinator = CoordinatorOfSimulations::new(
                 ludii_runtime,
                 execution_database.clone(),
                 publisher_of_database_changes.clone(),
                 execution_slot_capacity,
-                admission_of_ludii_runtime,
             );
-            let initial_available_memory = admission_for_monitor.current_available_memory_bytes(
-                initial_usage
-                    .memory_measurement_is_available
-                    .then_some(initial_usage.available_memory_bytes),
-            );
-            coordinator.observe_available_memory_for_admission(initial_available_memory);
             tauri::async_runtime::block_on(coordinator.recover_interrupted())?;
             application.manage(coordinator.clone());
 
             let handle_of_application = application.handle().clone();
-            let coordinator_for_monitor = coordinator.clone();
             tauri::async_runtime::spawn(async move {
                 let mut interval = tokio::time::interval(Duration::from_secs(
                     INTERVAL_OF_MACHINE_RESOURCE_SAMPLING_IN_SECONDS,
@@ -373,19 +354,7 @@ pub fn run() {
 
                 loop {
                     interval.tick().await;
-                    let mut usage = monitor_of_machine_resources.sample();
-                    let available_memory_for_admission = admission_for_monitor
-                        .current_available_memory_bytes(
-                            usage
-                                .memory_measurement_is_available
-                                .then_some(usage.available_memory_bytes),
-                        );
-                    coordinator_for_monitor
-                        .observe_available_memory_for_admission(available_memory_for_admission);
-                    usage.set_trial_slot_capacities(
-                        coordinator_for_monitor.effective_execution_slot_capacity(),
-                        coordinator_for_monitor.execution_slot_capacity(),
-                    );
+                    let usage = monitor_of_machine_resources.sample();
                     if let Err(error) =
                         handle_of_application.emit(EVENT_OF_MACHINE_RESOURCE_USAGE, usage)
                     {

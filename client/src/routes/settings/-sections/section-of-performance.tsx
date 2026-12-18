@@ -5,7 +5,7 @@ import type { TrialSlotPreference } from "@/features/machine/data-access/schemas
 
 import { apiOfMachine } from "@/features/machine/data-access/api-of-machine";
 import { keysOfMachine, queriesOfMachine } from "@/features/machine/data-access/queries-of-machine";
-import { SectionOfMachineDiagnostics } from "@/routes/settings/-sections/section-of-machine-diagnostics";
+import { SectionOfMachineInformation } from "@/routes/settings/-sections/section-of-machine-information";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { StateOfPendingContent } from "@/shared/components/feedback/states/state-of-pending-content";
@@ -31,7 +31,6 @@ import { RadioGroup, RadioGroupItem } from "@/shared/components/ui/radio-group";
 import { mutationFunctionWithDevelopmentState } from "@/shared/mutation/mutation-function-with-development-state";
 
 const MINIMUM_COUNT_OF_TRIAL_SLOTS = 1;
-const NO_MEMORY_SUPPORTED_TRIAL_SLOTS = 0;
 
 const formatTrialSlotCount = (count: number): string =>
   `${count} ${count === MINIMUM_COUNT_OF_TRIAL_SLOTS ? "trial slot" : "trial slots"}`;
@@ -152,8 +151,7 @@ const SectionOfPerformance = () => {
         <FieldLegend>Simulation execution</FieldLegend>
         <FieldDescription>
           Choose the maximum number of trials Volvelle may run at once. By default, it uses all
-          CPU-available concurrency. You may choose a lower limit. Memory safety is monitored
-          separately and may temporarily stop new Trials from starting.
+          CPU-available concurrency. You may choose a lower limit.
         </FieldDescription>
 
         <RadioGroup
@@ -167,8 +165,7 @@ const SectionOfPerformance = () => {
               <FieldContent>
                 <FieldTitle>All available CPU parallelism</FieldTitle>
                 <FieldDescription>
-                  Allow up to {maximumTrialSlotCapacity} concurrent trials, subject to memory-safety
-                  checks.
+                  Allow up to {maximumTrialSlotCapacity} concurrent trials.
                 </FieldDescription>
               </FieldContent>
               <RadioGroupItem id="trial-slots-all-available" value="all_available" />
@@ -251,14 +248,6 @@ const SectionOfPerformance = () => {
           </EntryOfDescriptionList>
         </ListOfDescriptionEntries>
 
-        {settings.memoryAdmission.maximumTrialSlotCapacityByMemory ===
-        NO_MEMORY_SUPPORTED_TRIAL_SLOTS ? (
-          <FieldError>
-            The current memory budget may not admit the configured Ludii JVM. Reduce the configured
-            heap with VOLVELLE_JVM_MAX_HEAP_MIB or free system memory, then restart Volvelle.
-          </FieldError>
-        ) : null}
-
         {mutationOfTrialSlotPreference.isSuccess ? (
           <p className="text-sm text-muted-foreground" role="status">
             Saved locally. Restart Volvelle for the selected concurrency ceiling to take effect.
@@ -275,10 +264,7 @@ const SectionOfPerformance = () => {
         </ContainerOfPills>
       </FieldSet>
 
-      <SectionOfMachineDiagnostics
-        capabilities={capabilities}
-        memoryAdmission={settings.memoryAdmission}
-      />
+      <SectionOfMachineInformation capabilities={capabilities} />
     </Section>
   );
 };

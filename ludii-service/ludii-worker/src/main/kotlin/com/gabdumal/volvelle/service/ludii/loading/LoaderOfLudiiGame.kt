@@ -49,36 +49,23 @@ class LoaderOfLudiiGame(
      * A default Game loaded on a metadata-cache miss is returned to that caller when no
      * selections are required; it is never stored in the cache or exposed to another Trial.
      */
-    internal fun prepareConfigured(
+    fun loadConfigured(
         file: File,
         selections: List<SelectionOfOption>,
-    ): ResultOfLudiiGamePreparation {
+    ): Game {
         val fingerprint = fingerprintOf(file)
         val lookup =
             cacheOfSourceMetadata.getOrLoad(fingerprint) {
                 val game = loadDefault(file)
-                MetadataOfLudiiSource.from(fingerprint, mapperOfOptions.mapDefinitions(game)) to game
+                MetadataOfLudiiSource.from(mapperOfOptions.mapDefinitions(game)) to game
             }
         val nativeSettings = mapperOfOptionSelections.map(lookup.metadata.options, selections)
-        val game =
-            if (nativeSettings.isEmpty() && lookup.transientValue != null) {
-                lookup.transientValue
-            } else if (nativeSettings.isEmpty()) {
-                loadDefault(file)
-            } else {
-                loadGameWithNativeSettings(file, nativeSettings)
-            }
-
-        return ResultOfLudiiGamePreparation(
-            game = game,
-            wasSourceMetadataCacheHit = lookup.wasCacheHit,
-        )
+        return if (nativeSettings.isEmpty()) {
+            lookup.transientValue ?: loadDefault(file)
+        } else {
+            loadGameWithNativeSettings(file, nativeSettings)
+        }
     }
-
-    fun loadConfigured(
-        file: File,
-        selections: List<SelectionOfOption>,
-    ): Game = prepareConfigured(file, selections).game
 
     private fun loadDefaultWithoutLock(file: File): Game =
         requireNotNull(GameLoader.loadGameFromFile(file)) {
@@ -188,11 +175,6 @@ class LoaderOfLudiiGame(
         private val LOCK_OF_LUDII_GAME_COMPILATION = Any()
     }
 }
-
-internal data class ResultOfLudiiGamePreparation(
-    val game: Game,
-    val wasSourceMetadataCacheHit: Boolean,
-)
 
 class ExceptionOfSourceMaterialization(
     message: String,

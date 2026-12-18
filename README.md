@@ -27,4 +27,4 @@ docs/                    Architecture, development, testing, and Kotlin guidance
 AGENTS.md                Repository-specific coding-agent workflow
 ```
 
-The compiled Ludii 1.3.14 JAR is a local dependency and is not included in source archives. Restore it at `ludii-service/ludii-worker/libs/Ludii-1.3.14.jar` before building or testing the Kotlin worker. The matching Ludii source JAR is optional reference material and is not consumed by the build.
+The compiled Ludii 1.3.14 JAR is the pinned build dependency at `ludii-service/ludii-worker/libs/Ludii-1.3.14.jar`. It is intended to be tracked in Git but is omitted from source archives created with `git archive`; normal Git checkouts include it, while users working from a source ZIP must supply that exact dependency before building or testing the Kotlin worker. The matching Ludii source JAR is optional reference material and is not consumed by the build.

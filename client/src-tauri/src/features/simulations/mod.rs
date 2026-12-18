@@ -2,7 +2,6 @@ pub mod commands;
 pub mod coordinator;
 pub mod dto;
 pub mod errors;
-pub mod memory_safety_admission;
 pub mod model;
 pub mod names;
 pub mod operations;

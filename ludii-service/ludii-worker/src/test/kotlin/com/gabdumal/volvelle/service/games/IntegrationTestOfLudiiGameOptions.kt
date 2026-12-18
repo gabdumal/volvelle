@@ -125,13 +125,17 @@ class IntegrationTestOfLudiiGameOptions :
                 HandlerOfGameInspection(loader, InspectorOfLudiiGame()).inspect(RequestToInspectGame(source))
             val selections = selectionsOfDefaultOrigin(inspection)
 
-            val first = loader.withMaterializedSource(source) { file -> loader.prepareConfigured(file, selections) }
-            val second = loader.withMaterializedSource(source) { file -> loader.prepareConfigured(file, selections) }
+            val first =
+                loader.withMaterializedSource(source) { file ->
+                    loader.loadConfigured(file, selections)
+                }
+            val second =
+                loader.withMaterializedSource(source) { file ->
+                    loader.loadConfigured(file, selections)
+                }
 
-            first.wasSourceMetadataCacheHit shouldBe false
-            second.wasSourceMetadataCacheHit shouldBe true
-            (first.game === second.game) shouldBe false
-            first.game.name() shouldBe second.game.name()
+            (first === second) shouldBe false
+            first.name() shouldBe second.name()
         }
 
         test("Adugo exposes both End Rules Items by name") {

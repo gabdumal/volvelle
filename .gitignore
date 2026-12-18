@@ -1,7 +1,20 @@
 */**/ludii_preferences.json
 */**/ludii.trl
 
+# Local environment and machine-specific files (keep example templates versioned).
+.env
+.env.*
+!.env.example
+!.env.*.example
+.DS_Store
+Thumbs.db
+
+# Generated archives, repository listings, and package-manager caches.
 **/*.zip
+/tree.txt
+**/.pnpm-store/
+
+# Python caches.
 __pycache__/
 *.py[cod]
 

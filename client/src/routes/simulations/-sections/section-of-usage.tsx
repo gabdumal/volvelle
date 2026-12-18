@@ -282,16 +282,6 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
               percentage={percentageOfMemoryUsed}
               value={`${formatMemoryInGibibytes(stateOfMachineResourceUsage.data.usedMemoryBytes)} / ${formatMemoryInGibibytes(stateOfMachineResourceUsage.data.totalMemoryBytes)} GiB`}
             />
-
-            {stateOfMachineResourceUsage.data.effectiveTrialSlotCapacity <
-            stateOfMachineResourceUsage.data.maximumTrialSlotCapacity ? (
-              <p className="text-sm text-muted-foreground" role="status">
-                Memory pressure is temporarily limiting new trials to{" "}
-                {stateOfMachineResourceUsage.data.effectiveTrialSlotCapacity.toLocaleString()} of{" "}
-                {stateOfMachineResourceUsage.data.maximumTrialSlotCapacity.toLocaleString()} slots.
-                Running trials will finish normally.
-              </p>
-            ) : null}
           </>
         );
       }

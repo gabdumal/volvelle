@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { ResponseOfMachineSettings } from "@/shared/api/types-of-machine-settings";
+
 import {
   type MachineSettings,
   SCHEMA_OF_BACKUP_CREATION,
@@ -10,7 +12,6 @@ import {
   type CommandErrorOfMachineSettings,
   type PreferenceOfTrialSlots,
   type ResponseOfBackupCreation,
-  type ResponseOfMachineSettings_Serialize,
   commands,
 } from "@/shared/api/generated/machine/commands";
 
@@ -35,7 +36,7 @@ const apiOfMachine = {
       schema: SCHEMA_OF_BACKUP_CREATION,
     }),
   getSettings: async (): Promise<MachineSettings> => {
-    const response = await executeMachineCommand<ResponseOfMachineSettings_Serialize>({
+    const response = await executeMachineCommand<ResponseOfMachineSettings>({
       command: async () => ({
         data: await commands.getMachineSettings(),
         status: "ok",
@@ -60,7 +61,7 @@ const apiOfMachine = {
   updateTrialSlotPreference: async (
     preference: PreferenceOfTrialSlots,
   ): Promise<MachineSettings> => {
-    const response = await executeMachineCommand<ResponseOfMachineSettings_Serialize>({
+    const response = await executeMachineCommand<ResponseOfMachineSettings>({
       command: async () => await commands.updateTrialSlotPreference({ preference }),
       commandIdentifier: "update_trial_slot_preference",
       commandName: "save trial-slot preference",

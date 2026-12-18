@@ -19,7 +19,7 @@ Test the external behavior of pause, cancellation, failure, and shutdown. Avoid 
 
 Benchmarks and sustained-load campaigns are separate tooling, not part of the production application or ordinary test suite. Do not package benchmark catalogues, workload profiles, approval metadata, calibration resources, or benchmark-only diagnostics with the application. The runtime must not read performance campaign output or use game/agent identity, throughput, CPU utilization, or latency to decide whether a Trial may execute.
 
-Measurements can inform human decisions about generic defaults. They do not directly configure the engine or alter execution permission. Genuine memory-safety controls remain separate from performance optimization. For progress-query performance, inspect `EXPLAIN QUERY PLAN` for the compact status-count query and verify that `ix_trials_by_simulation_status` can satisfy its Trial-side reads as a covering index. Do not add a counter table or in-memory aggregate cache unless representative production measurements demonstrate that the indexed SQL aggregation is still a bottleneck.
+Do not derive or revise the Trial-concurrency ceiling from benchmark, sample, or workload measurements. Admission remains based only on process-available CPU parallelism and the explicit user preference; performance measurements do not influence execution permission. For progress-query performance, inspect `EXPLAIN QUERY PLAN` for the compact status-count query and verify that `ix_trials_by_simulation_status` can satisfy its Trial-side reads as a covering index. Do not add a counter table or in-memory aggregate cache unless representative production measurements demonstrate that the indexed SQL aggregation is still a bottleneck.
 
 ## Stabilization acceptance
 

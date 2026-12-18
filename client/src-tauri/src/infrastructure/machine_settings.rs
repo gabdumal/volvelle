@@ -1,8 +1,8 @@
 //! Machine-local user preferences that reduce, but never increase, effective CPU parallelism.
 //!
 //! Hardware limits are detected at runtime and are never persisted. The optional user
-//! preference is an upper bound selected by the user; memory safety is handled separately
-//! by the execution coordinator.
+//! preference is a lower concurrency ceiling selected by the user; execution capacity is
+//! determined only by process-available CPU parallelism and this preference.
 
 use std::{
     fs,

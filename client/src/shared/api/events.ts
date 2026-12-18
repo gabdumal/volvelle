@@ -11,6 +11,7 @@ interface EventOfSimulationDataChanged {
 }
 
 const EVENT_OF_SIMULATION_DATA_CHANGED = "simulation-data-changed" as const;
+const EVENT_OF_SIMULATION_PROGRESS = "simulation-progress" as const;
 
 interface EventOfSimulationProgress {
   countOfCancelledTrials: number;
@@ -25,14 +26,10 @@ interface EventOfSimulationProgress {
   status: "queued" | "running" | "pausing" | "paused" | "completed" | "cancelled" | "failed";
 }
 
-const EVENT_OF_SIMULATION_PROGRESS = "simulation-progress" as const;
-
 /** Periodic system-wide CPU and memory measurements used by the Usage section. */
 interface EventOfMachineResourceUsage {
   availableMemoryBytes: string;
   cpuUsagePercent: number;
-  effectiveTrialSlotCapacity: number;
-  maximumTrialSlotCapacity: number;
   totalMemoryBytes: string;
   usedMemoryBytes: string;
 }

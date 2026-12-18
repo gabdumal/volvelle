@@ -1,5 +1,5 @@
-
-# Generated dependencies and build outputs
+# Keep generated and locally restored artifacts out of source exports as a second line of
+# defense; .gitignore is responsible for preventing these paths from being tracked.
 **/node_modules/** export-ignore
 **/.pnpm-store/** export-ignore
 **/.gradle/** export-ignore
@@ -7,15 +7,8 @@
 **/target/** export-ignore
 **/dist/** export-ignore
 
-# Staged Ludii service distribution bundled by Tauri
-client/src-tauri/resources/ludii-service/** export-ignore
+# The pinned Ludii runtime is tracked, but omitted from source exports.
+ludii-service/ludii-worker/libs/Ludii-1.3.14.jar export-ignore
 
-# Locally vendored Ludii library
-ludii-service/modules/service/libs/** export-ignore
-
-# Generated archive artifacts
 client/client.zip export-ignore
 tree.txt export-ignore
-
-# Preserve the exact upstream Ludii description, including its whitespace.
-"ludii-service/modules/test-fixtures/src/main/resources/games/Connect Four.lud" whitespace=-blank-at-eol

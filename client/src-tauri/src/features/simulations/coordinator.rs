@@ -10,11 +10,8 @@ use sqlx::SqlitePool;
 use tokio::sync::{Mutex, Notify, watch};
 
 use crate::{
-    infrastructure::{
-        database_changes::{
-            EventOfSimulationDataChanged, PublisherOfDatabaseChanges, ScopeOfSimulationDataChange,
-        },
-        jvm_memory::AdmissionOfLudiiRuntime,
+    infrastructure::database_changes::{
+        EventOfSimulationDataChanged, PublisherOfDatabaseChanges, ScopeOfSimulationDataChange,
     },
     integrations::{
         ludii::RuntimeOfLudii,
@@ -27,7 +24,6 @@ use crate::{
 };
 
 use super::{
-    memory_safety_admission::{PolicyOfMemorySafetyAdmission, ReasonOfMemorySafetyAdmissionChange},
     model::{
         ConfigurationOfSimulation, EventOfSimulationLifecycle, MappingOfPlayerToAgent,
         ResultOfTrial, StatusOfSimulation, StatusOfTrial, Trial,
@@ -80,8 +76,6 @@ pub struct CoordinatorOfSimulations {
     runtime_supervisor: SupervisorOfLudiiRuntime,
     controls: Arc<Mutex<HashMap<String, ControlOfSimulationWorker>>>,
     scheduler: Arc<ControlOfSimulationScheduler>,
-    memory_admission: Option<AdmissionOfLudiiRuntime>,
-    memory_safety_admission: PolicyOfMemorySafetyAdmission,
 }
 
 fn message_of_operation(error: ErrorOfSimulationOperation) -> String {
@@ -97,34 +91,12 @@ struct UpdateOfTrialExecution {
     message_of_failure: Option<String>,
 }
 
-fn log_memory_safety_admission_change(
-    change: super::memory_safety_admission::ChangeOfMemorySafetyAdmission,
-) {
-    match change.reason {
-        ReasonOfMemorySafetyAdmissionChange::MemoryPressure => {
-            tracing::warn!(
-                previous_execution_slot_capacity = change.previous_capacity,
-                effective_execution_slot_capacity = change.current_capacity,
-                "Reduced new trial admission after sustained memory pressure"
-            );
-        }
-        ReasonOfMemorySafetyAdmissionChange::MemoryRecovered => {
-            tracing::info!(
-                previous_execution_slot_capacity = change.previous_capacity,
-                effective_execution_slot_capacity = change.current_capacity,
-                "Restored one trial admission slot after sustained memory recovery"
-            );
-        }
-    }
-}
-
 impl CoordinatorOfSimulations {
     pub fn new(
         runtime: RuntimeOfLudii,
         database: SqlitePool,
         database_changes: PublisherOfDatabaseChanges,
         execution_slot_capacity: usize,
-        admission_of_ludii_runtime: AdmissionOfLudiiRuntime,
     ) -> Self {
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = Arc::new(runtime);
         let worker_factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || Ok(Arc::clone(&worker)));
@@ -133,7 +105,6 @@ impl CoordinatorOfSimulations {
             worker_factory,
             execution_slot_capacity,
             database_changes,
-            Some(admission_of_ludii_runtime),
         )
     }
 
@@ -147,7 +118,6 @@ impl CoordinatorOfSimulations {
             worker_factory,
             1,
             PublisherOfDatabaseChanges::without_application(),
-            None,
         )
     }
 
@@ -157,14 +127,12 @@ impl CoordinatorOfSimulations {
         worker_factory: Arc<FactoryOfLudiiRuntime>,
         trial_slot_capacity: usize,
         database_changes: PublisherOfDatabaseChanges,
-        memory_admission: Option<AdmissionOfLudiiRuntime>,
     ) -> Self {
         Self::with_runtime_factory(
             database,
             worker_factory,
             trial_slot_capacity,
             database_changes,
-            memory_admission,
         )
     }
 
@@ -173,23 +141,7 @@ impl CoordinatorOfSimulations {
         runtime_factory: Arc<FactoryOfLudiiRuntime>,
         execution_slot_capacity: usize,
         database_changes: PublisherOfDatabaseChanges,
-        memory_admission: Option<AdmissionOfLudiiRuntime>,
     ) -> Self {
-        // Live samples are taken while the supervised JVM may already occupy memory.
-        // Its baseline envelope is therefore reflected in available memory; memory-safety
-        // admission preserves the OS/application reserve and budgets only extra trial slots.
-        let minimum_memory_headroom_bytes = memory_admission
-            .as_ref()
-            .and_then(|admission| admission.plan().system_application_reserve_bytes);
-        let per_trial_slot_memory_budget_bytes = memory_admission
-            .as_ref()
-            .map(|admission| admission.plan().per_trial_slot_memory_budget_bytes);
-        let memory_safety_admission = PolicyOfMemorySafetyAdmission::new(
-            execution_slot_capacity,
-            minimum_memory_headroom_bytes,
-            per_trial_slot_memory_budget_bytes,
-        );
-
         Self {
             database,
             database_changes,
@@ -199,31 +151,13 @@ impl CoordinatorOfSimulations {
             ),
             controls: Arc::new(Mutex::new(HashMap::new())),
             scheduler: Arc::new(ControlOfSimulationScheduler::new()),
-            memory_admission,
-            memory_safety_admission,
         }
     }
 
-    /// Startup concurrency ceiling derived from effective CPU parallelism and the user's
-    /// optional lower preference. Memory safety may temporarily admit fewer Trials.
+    /// Concurrency ceiling derived from effective CPU parallelism and the user's
+    /// optional lower preference.
     pub fn execution_slot_capacity(&self) -> usize {
         self.runtime_supervisor.execution_slot_capacity()
-    }
-
-    /// Current memory-safe admission capacity, never greater than the startup ceiling.
-    pub fn effective_execution_slot_capacity(&self) -> usize {
-        self.memory_safety_admission.current_capacity()
-    }
-
-    /// Feeds a memory sample into the safety admission policy. CPU utilization,
-    /// throughput, and execution latency are telemetry only and never restrict admission.
-    pub fn observe_available_memory_for_admission(&self, available_memory_bytes: Option<u64>) {
-        if let Some(change) = self
-            .memory_safety_admission
-            .observe_available_memory(available_memory_bytes)
-        {
-            log_memory_safety_admission_change(change);
-        }
     }
 
     pub(super) async fn transition_simulation_and_publish(

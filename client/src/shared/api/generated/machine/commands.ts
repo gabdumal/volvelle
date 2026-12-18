@@ -62,20 +62,12 @@ export const tauriEvents = {
 /**
  *  Machine capability values captured when the application starts and projected into
  *  types that are safe for the TypeScript API.
- * 
- *  Rust uses platform-sized counts and 64-bit byte measurements internally. The frontend
- *  transport uses fixed-width counts and decimal strings for byte quantities so Specta
- *  never has to export BigInt-style Rust integers or risk losing byte precision.
  */
 export type CapabilitiesOfMachineForSettings = CapabilitiesOfMachineForSettings_Serialize | CapabilitiesOfMachineForSettings_Deserialize;
 
 /**
  *  Machine capability values captured when the application starts and projected into
  *  types that are safe for the TypeScript API.
- * 
- *  Rust uses platform-sized counts and 64-bit byte measurements internally. The frontend
- *  transport uses fixed-width counts and decimal strings for byte quantities so Specta
- *  never has to export BigInt-style Rust integers or risk losing byte precision.
  */
 export type CapabilitiesOfMachineForSettings_Deserialize = {
 	cpuModel: string,
@@ -91,10 +83,6 @@ export type CapabilitiesOfMachineForSettings_Deserialize = {
 /**
  *  Machine capability values captured when the application starts and projected into
  *  types that are safe for the TypeScript API.
- * 
- *  Rust uses platform-sized counts and 64-bit byte measurements internally. The frontend
- *  transport uses fixed-width counts and decimal strings for byte quantities so Specta
- *  never has to export BigInt-style Rust integers or risk losing byte precision.
  */
 export type CapabilitiesOfMachineForSettings_Serialize = {
 	cpuModel: string,
@@ -110,48 +98,6 @@ export type CapabilitiesOfMachineForSettings_Serialize = {
 export type CommandErrorOfMachineSettings = {
 	code: string,
 	message: string,
-};
-
-/**
- *  The startup memory-admission estimate for the JVM and generic Trial workload envelope.
- *  Every byte count is serialized as a decimal string to preserve the full `u64` range.
- */
-export type MemoryAdmissionForMachineSettings = MemoryAdmissionForMachineSettings_Serialize | MemoryAdmissionForMachineSettings_Deserialize;
-
-/**
- *  The startup memory-admission estimate for the JVM and generic Trial workload envelope.
- *  Every byte count is serialized as a decimal string to preserve the full `u64` range.
- */
-export type MemoryAdmissionForMachineSettings_Deserialize = {
-	sourceOfMemoryLimit: string,
-	sourceOfHeapConfiguration: string,
-	effectiveMemoryLimitBytes?: string | null,
-	availableMemoryAtStartBytes?: string | null,
-	systemApplicationReserveBytes?: string | null,
-	usableMemoryBudgetBytes: string,
-	maximumHeapBytes: string,
-	nativeOverheadBytes: string,
-	estimatedJvmMemoryBytes: string,
-	perTrialSlotMemoryBudgetBytes: string,
-	maximumTrialSlotCapacityByMemory: number,
-};
-
-/**
- *  The startup memory-admission estimate for the JVM and generic Trial workload envelope.
- *  Every byte count is serialized as a decimal string to preserve the full `u64` range.
- */
-export type MemoryAdmissionForMachineSettings_Serialize = {
-	sourceOfMemoryLimit: string,
-	sourceOfHeapConfiguration: string,
-	effectiveMemoryLimitBytes: string | null,
-	availableMemoryAtStartBytes: string | null,
-	systemApplicationReserveBytes: string | null,
-	usableMemoryBudgetBytes: string,
-	maximumHeapBytes: string,
-	nativeOverheadBytes: string,
-	estimatedJvmMemoryBytes: string,
-	perTrialSlotMemoryBudgetBytes: string,
-	maximumTrialSlotCapacityByMemory: number,
 };
 
 /**
@@ -172,33 +118,31 @@ export type ResponseOfBackupCreation = {
 };
 
 /**
- *  The application-start machine-capability snapshot and the trial-slot configuration
- *  used by this session and the next session.
+ *  The machine-capability snapshot and the Trial-slot configuration used by this and the
+ *  next session.
  */
 export type ResponseOfMachineSettings = ResponseOfMachineSettings_Serialize | ResponseOfMachineSettings_Deserialize;
 
 /**
- *  The application-start machine-capability snapshot and the trial-slot configuration
- *  used by this session and the next session.
+ *  The machine-capability snapshot and the Trial-slot configuration used by this and the
+ *  next session.
  */
 export type ResponseOfMachineSettings_Deserialize = {
 	capabilities: CapabilitiesOfMachineForSettings_Deserialize,
 	preference: PreferenceOfTrialSlots,
 	activeTrialSlotCapacity: number,
 	trialSlotCapacityAfterRestart: number,
-	memoryAdmission: MemoryAdmissionForMachineSettings_Deserialize,
 };
 
 /**
- *  The application-start machine-capability snapshot and the trial-slot configuration
- *  used by this session and the next session.
+ *  The machine-capability snapshot and the Trial-slot configuration used by this and the
+ *  next session.
  */
 export type ResponseOfMachineSettings_Serialize = {
 	capabilities: CapabilitiesOfMachineForSettings_Serialize,
 	preference: PreferenceOfTrialSlots,
 	activeTrialSlotCapacity: number,
 	trialSlotCapacityAfterRestart: number,
-	memoryAdmission: MemoryAdmissionForMachineSettings_Serialize,
 };
 
 /* Tauri Specta runtime */

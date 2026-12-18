@@ -11,16 +11,22 @@ Commands are shown relative to the repository root unless a section explicitly c
 | Rust | Stable toolchain (1.94 or newer; required by the Tauri single-instance and dialog plugins) | `client/src-tauri/rust-toolchain.toml` |
 | Java | JDK 25 or newer, including `java` and `jar` | `ludii-service/build.gradle.kts` |
 | Gradle | Wrapper-managed version | `ludii-service/gradle/wrapper/gradle-wrapper.properties` |
-| Ludii | `Ludii-1.3.14.jar` | `ludii-service/ludii-worker/libs/` |
+| Ludii | Pinned `Ludii-1.3.14.jar` (tracked; omitted from source archives) | `ludii-service/ludii-worker/libs/` |
 | Native libraries | Tauri 2 prerequisites for the host OS | Tauri platform requirements |
 
-The compiled Ludii JAR is a local build dependency and is not included in the source archive. Restore it at:
+The compiled Ludii JAR is pinned at:
 
 ```text
 ludii-service/ludii-worker/libs/Ludii-1.3.14.jar
 ```
 
-The Kotlin worker build and packaging script fail when this file is missing. The matching Ludii source JAR is optional and is not consumed by the build. Do not modify the compiled Ludii JAR; implement integration behavior around its public APIs.
+The root `.gitattributes` marks this exact binary `export-ignore`: normal Git checkouts include the tracked dependency, but source archives created with `git archive` omit it. In an existing checkout where the JAR is already present but was previously ignored, add it to Git once after applying the repository ignore-rule update:
+
+```sh
+git add ludii-service/ludii-worker/libs/Ludii-1.3.14.jar
+```
+
+When building from a source ZIP rather than a Git checkout, supply the pinned JAR at that path. The matching Ludii source JAR is optional and is not consumed by the build. Do not modify the compiled Ludii JAR; implement integration behavior around its public APIs.
 
 ## Install frontend dependencies
 
@@ -56,6 +62,22 @@ pnpm tauri build
 
 The preparation script builds and stages the single Kotlin worker distribution and regenerates the Tauri API bindings before packaging.
 
+## Source archives and Git metadata
+
+Create a source archive from a committed revision at the repository root:
+
+```sh
+git archive --worktree-attributes --format=zip --output=volvelle.zip HEAD
+```
+
+`.gitignore` describes local files that should not be tracked, including environment secrets, editor/OS state, package caches, build outputs, unpinned local JARs, generated archives, and local game data. Example environment templates remain tracked. `AGENTS.md` is tracked and included in source archives so repository-specific agent instructions travel with the code. `.gitattributes` omits generated build/cache output and the pinned Ludii runtime JAR from source exports even though that JAR remains tracked in Git. The Git ignore rules do not remove files that are already tracked. For a checkout that previously committed generated archive outputs, untrack those paths once while keeping local copies:
+
+```sh
+git rm --cached --ignore-unmatch client/client.zip tree.txt
+```
+
+The root `.gitignore`, `.gitattributes`, and `.editorconfig` remain part of source archives because they describe the repository's file hygiene, archive behavior, and formatting conventions. Shared editor recommendations under `client/.vscode/` also remain included.
+
 ## Tauri API contracts and generated bindings
 
 Rust command declarations are authoritative. Tauri Specta generates the TypeScript transport bindings. Feature API adapters should call those generated functions rather than invoking Tauri commands by string name. Runtime registration and per-feature binding exports share the same feature-group command declarations in `app/setup.rs`; keep each command listed once. Change the Rust command/DTO source first, then regenerate bindings from `client/`:
@@ -76,7 +98,7 @@ cd ludii-service
 ./gradlew test
 ```
 
-The Gradle application is `:ludii-worker`; its installed distribution is under `ludii-worker/build/install/ludii-worker/`. The worker uses JSON-RPC over stdio and the JDK `CompletableFuture` API. Rust remains the authority for scheduling and concurrency admission.
+The Gradle application is `:ludii-worker`; its installed distribution is under `ludii-worker/build/install/ludii-worker/`. The worker uses JSON-RPC over stdio and the JDK `CompletableFuture` API. Ludii Trial execution is synchronous on the Kotlin executor; Rust owns the single concurrency ceiling through its Tokio semaphore. Set `VOLVELLE_JVM_MAX_HEAP_MIB` to configure the JVM maximum heap in MiB (default `1536`; accepted range `512`–`65536`). This limits the Java heap, not total process memory.
 
 ## Full checks
 

@@ -24,32 +24,20 @@ impl CoordinatorOfSimulations {
             }
         };
         let configuration = simulation.configuration().clone();
-        let maximum_execution_slot_capacity = self.runtime_supervisor.execution_slot_capacity();
         let mut executions = tokio::task::JoinSet::new();
-        let mut receiver_of_memory_safety_admission = self.memory_safety_admission.subscribe();
         let mut progress_interval = tokio::time::interval(Duration::from_millis(750));
         progress_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         // interval() ticks immediately; wait for the first full coalescing window.
         progress_interval.tick().await;
-        let failure_message = (self.runtime_supervisor.execution_slot_capacity() == 0).then(|| {
-            self.memory_admission.as_ref().map_or_else(
-                || "No simulation execution slots are configured.".to_owned(),
-                |admission| admission.message_when_ludii_runtime_is_not_admissible(),
-            )
-        });
+        let failure_message = (self.runtime_supervisor.execution_slot_capacity() == 0)
+            .then(|| "No simulation execution slots are configured.".to_owned());
         let mut dispatch_enabled = failure_message.is_none();
         let mut failure_message = failure_message;
 
         loop {
-            // Fill every available resource-admitted slot before waiting for a result.
+            // Fill every available execution slot before waiting for a result.
             // The Kotlin executor creates isolated mutable Ludii state for each trial.
-            while dispatch_enabled
-                && executions.len()
-                    < execution_concurrency_limit(
-                        *receiver_of_memory_safety_admission.borrow(),
-                        maximum_execution_slot_capacity,
-                    )
-            {
+            while dispatch_enabled {
                 if !self.is_dispatch_allowed(id, &receiver).await {
                     dispatch_enabled = false;
                     break;
@@ -90,19 +78,6 @@ impl CoordinatorOfSimulations {
                     dispatch_enabled = false;
                     break;
                 }
-                // Memory pressure may have changed while a JVM was starting. Recheck
-                // immediately before the durable trial claim so no new work slips past
-                // a newly reduced admission ceiling.
-                if executions.len()
-                    >= execution_concurrency_limit(
-                        *receiver_of_memory_safety_admission.borrow(),
-                        maximum_execution_slot_capacity,
-                    )
-                {
-                    drop(lease);
-                    break;
-                }
-
                 let claim = match self
                     .claim_next_pending_trial(id, &id_of_runtime_instance)
                     .await
@@ -155,32 +130,7 @@ impl CoordinatorOfSimulations {
                 if dispatch_enabled {
                     match operations::has_pending_trial(&self.database, id).await {
                         Ok(false) => break,
-                        Ok(true) => {
-                            let current_admission_capacity =
-                                *receiver_of_memory_safety_admission.borrow_and_update();
-                            if current_admission_capacity == 0 {
-                                // Memory safety pressure can temporarily close admission entirely.
-                                // Keep the Simulation lease but hold no trial/process slot while
-                                // waiting for memory recovery or a lifecycle directive.
-                                tokio::select! {
-                                    _ = progress_interval.tick() => self.publish_progress(id).await,
-                                    changed = receiver_of_memory_safety_admission.changed() => {
-                                        if changed.is_err() {
-                                            dispatch_enabled = false;
-                                        }
-                                    }
-                                    changed = receiver.changed() => {
-                                        if changed.is_err()
-                                            || *receiver.borrow() != DirectiveOfSimulationWorker::Continue
-                                        {
-                                            dispatch_enabled = false;
-                                        }
-                                    }
-                                }
-                                continue;
-                            }
-                            break;
-                        }
+                        Ok(true) => break,
                         Err(error) => {
                             failure_message = Some(message_of_operation(error));
                             break;
@@ -323,13 +273,6 @@ impl CoordinatorOfSimulations {
                         // after a lifecycle directive has been observed.
                         dispatch_enabled = false;
                     }
-                }
-                changed = receiver_of_memory_safety_admission.changed() => {
-                    if changed.is_err() {
-                        dispatch_enabled = false;
-                    }
-                    // A lower limit stops additional claims on the next pass. A higher
-                    // limit wakes the dispatcher so it can fill newly restored capacity.
                 }
             }
 
@@ -562,15 +505,6 @@ fn request_of_trial(
     }
 }
 
-/// Clamps a Simulation's active work to the global resource-admitted slot pool.
-/// Workload certification is intentionally not part of normal application admission.
-fn execution_concurrency_limit(
-    effective_slot_capacity: usize,
-    maximum_execution_slot_capacity: usize,
-) -> usize {
-    effective_slot_capacity.min(maximum_execution_slot_capacity)
-}
-
 #[cfg(test)]
 mod tests {
     use crate::{
@@ -581,7 +515,7 @@ mod tests {
         shared::domain::ids::{IdOfSimulation, IdOfVariant},
     };
 
-    use super::{execution_concurrency_limit, request_of_trial};
+    use super::request_of_trial;
 
     #[test]
     fn trial_request_uses_the_exact_persisted_game_seed() {
@@ -611,13 +545,5 @@ mod tests {
         let request = request_of_trial(id_of_simulation, &configuration, &trial);
 
         assert_eq!(request.seed_of_game, persisted_seed);
-    }
-
-    #[test]
-    fn effective_concurrency_is_clamped_only_by_the_global_resource_capacity() {
-        assert_eq!(execution_concurrency_limit(10, 10), 10);
-        assert_eq!(execution_concurrency_limit(12, 10), 10);
-        assert_eq!(execution_concurrency_limit(8, 10), 8);
-        assert_eq!(execution_concurrency_limit(0, 10), 0);
     }
 }
