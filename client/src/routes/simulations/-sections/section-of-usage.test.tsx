@@ -96,6 +96,37 @@ describe("SectionOfUsage", () => {
     expect(screen.getByText("6 / 16")).toBeInTheDocument();
   });
 
+  it("shows unavailable measurements instead of zero utilization", async () => {
+    const handlerOfMachineResourceUsage = {
+      current: null as HandlerOfMachineResourceUsage | null,
+    };
+    listenMock.mockImplementation(
+      async (_event: string, handler: HandlerOfMachineResourceUsage) => {
+        handlerOfMachineResourceUsage.current = handler;
+        return await Promise.resolve(vi.fn<() => void>());
+      },
+    );
+
+    renderSection();
+    await waitFor(() => {
+      expect(handlerOfMachineResourceUsage.current).not.toBeNull();
+    });
+
+    act(() => {
+      handlerOfMachineResourceUsage.current?.({
+        payload: {
+          availableMemoryBytes: null,
+          cpuUsagePercent: null,
+          totalMemoryBytes: null,
+          usedMemoryBytes: null,
+        },
+      });
+    });
+
+    expect(await screen.findByText("System CPU")).toBeInTheDocument();
+    expect(screen.getAllByText("Unavailable")).toHaveLength(2);
+  });
+
   it("shows a retryable error when the resource event listener cannot be registered", async () => {
     const handlerOfMachineResourceUsage = {
       current: null as HandlerOfMachineResourceUsage | null,

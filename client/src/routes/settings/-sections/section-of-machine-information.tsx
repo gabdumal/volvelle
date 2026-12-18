@@ -47,7 +47,7 @@ const SectionOfMachineInformation = ({ capabilities }: Props) => (
         term={<span className="text-sm font-normal text-muted-foreground">Logical processors</span>}
         valueClassName="font-medium wrap-anywhere"
       >
-        {capabilities.logicalProcessorCount.toString()}
+        {capabilities.logicalProcessorCount?.toString() ?? "Unavailable"}
       </EntryOfDescriptionList>
 
       <EntryOfDescriptionList
@@ -67,7 +67,9 @@ const SectionOfMachineInformation = ({ capabilities }: Props) => (
         term={<span className="text-sm font-normal text-muted-foreground">Total memory</span>}
         valueClassName="font-medium wrap-anywhere"
       >
-        {formatMemoryInGibibytes(capabilities.totalMemoryBytes)} GiB
+        {capabilities.totalMemoryBytes === null
+          ? "Unavailable"
+          : `${formatMemoryInGibibytes(capabilities.totalMemoryBytes)} GiB`}
       </EntryOfDescriptionList>
 
       <EntryOfDescriptionList
@@ -76,7 +78,9 @@ const SectionOfMachineInformation = ({ capabilities }: Props) => (
         term={<span className="text-sm font-normal text-muted-foreground">Available memory</span>}
         valueClassName="font-medium wrap-anywhere"
       >
-        {formatMemoryInGibibytes(capabilities.availableMemoryBytes)} GiB
+        {capabilities.availableMemoryBytes === null
+          ? "Unavailable"
+          : `${formatMemoryInGibibytes(capabilities.availableMemoryBytes)} GiB`}
       </EntryOfDescriptionList>
 
       <EntryOfDescriptionList

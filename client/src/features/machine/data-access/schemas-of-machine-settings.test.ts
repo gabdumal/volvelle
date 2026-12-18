@@ -47,6 +47,32 @@ describe("machine settings schemas", () => {
     ).toBe(true);
   });
 
+  it("accepts unavailable hardware measurements while retaining process parallelism", () => {
+    expect(
+      SCHEMA_OF_MACHINE_SETTINGS.safeParse({
+        ...MACHINE_SETTINGS,
+        capabilities: {
+          ...MACHINE_SETTINGS.capabilities,
+          availableMemoryBytes: null,
+          logicalProcessorCount: null,
+          totalMemoryBytes: null,
+        },
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects partially unavailable memory measurements", () => {
+    expect(
+      SCHEMA_OF_MACHINE_SETTINGS.safeParse({
+        ...MACHINE_SETTINGS,
+        capabilities: {
+          ...MACHINE_SETTINGS.capabilities,
+          availableMemoryBytes: null,
+        },
+      }).success,
+    ).toBe(false);
+  });
+
   it("rejects memory byte counts outside the unsigned 64-bit range", () => {
     expect(
       SCHEMA_OF_MACHINE_SETTINGS.safeParse({

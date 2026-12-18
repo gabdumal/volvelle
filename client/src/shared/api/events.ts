@@ -28,10 +28,10 @@ interface EventOfSimulationProgress {
 
 /** Periodic system-wide CPU and memory measurements used by the Usage section. */
 interface EventOfMachineResourceUsage {
-  availableMemoryBytes: string;
-  cpuUsagePercent: number;
-  totalMemoryBytes: string;
-  usedMemoryBytes: string;
+  availableMemoryBytes: string | null;
+  cpuUsagePercent: number | null;
+  totalMemoryBytes: string | null;
+  usedMemoryBytes: string | null;
 }
 
 const EVENT_OF_MACHINE_RESOURCE_USAGE = "machine-resource-usage" as const;

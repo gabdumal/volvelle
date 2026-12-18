@@ -20,7 +20,7 @@ use crate::{
         logging::initialize_logging,
         machine_resources::{
             CapabilitiesOfMachine, EVENT_OF_MACHINE_RESOURCE_USAGE,
-            INTERVAL_OF_MACHINE_RESOURCE_SAMPLING_IN_SECONDS, MonitorOfMachineResources,
+            INTERVAL_OF_MACHINE_RESOURCE_SAMPLING_IN_SECONDS,
         },
         machine_settings::{
             FILE_NAME_OF_MACHINE_SETTINGS, StateOfMachineSettings, resolve_trial_slot_capacity,
@@ -287,12 +287,10 @@ pub fn run() {
             let path_of_machine_settings =
                 directory_of_application_data.join(FILE_NAME_OF_MACHINE_SETTINGS);
 
-            let capabilities_of_machine = CapabilitiesOfMachine::detect();
+            let (capabilities_of_machine, monitor_of_machine_resources) =
+                CapabilitiesOfMachine::detect();
             let configuration_of_ludii_jvm = ConfigurationOfLudiiJvm::from_environment();
-            let total_memory_bytes = capabilities_of_machine.total_memory_bytes;
-            let maximum_capacity_by_cpu = capabilities_of_machine
-                .available_parallelism
-                .min(i32::MAX as usize);
+            let maximum_capacity_by_cpu = capabilities_of_machine.available_parallelism;
             let state_of_machine_settings = StateOfMachineSettings::load(path_of_machine_settings);
             let trial_slot_preference = state_of_machine_settings.preference();
             let execution_slot_capacity =
@@ -331,7 +329,6 @@ pub fn run() {
             application.manage(ludii_runtime.clone());
 
             // Prime sysinfo's CPU counters before the first published measurement.
-            let monitor_of_machine_resources = MonitorOfMachineResources::new(total_memory_bytes);
             monitor_of_machine_resources.sample();
 
             let coordinator = CoordinatorOfSimulations::new(

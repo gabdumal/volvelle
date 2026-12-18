@@ -72,10 +72,10 @@ export type CapabilitiesOfMachineForSettings = CapabilitiesOfMachineForSettings_
 export type CapabilitiesOfMachineForSettings_Deserialize = {
 	cpuModel: string,
 	physicalCoreCount?: number | null,
-	logicalProcessorCount: number,
+	logicalProcessorCount?: number | null,
 	availableParallelism: number,
-	totalMemoryBytes: string,
-	availableMemoryBytes: string,
+	totalMemoryBytes?: string | null,
+	availableMemoryBytes?: string | null,
 	operatingSystem: string,
 	architecture: string,
 };
@@ -87,10 +87,10 @@ export type CapabilitiesOfMachineForSettings_Deserialize = {
 export type CapabilitiesOfMachineForSettings_Serialize = {
 	cpuModel: string,
 	physicalCoreCount: number | null,
-	logicalProcessorCount: number,
+	logicalProcessorCount: number | null,
 	availableParallelism: number,
-	totalMemoryBytes: string,
-	availableMemoryBytes: string,
+	totalMemoryBytes: string | null,
+	availableMemoryBytes: string | null,
 	operatingSystem: string,
 	architecture: string,
 };

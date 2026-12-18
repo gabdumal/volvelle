@@ -26,7 +26,7 @@ interface PropsOfSectionOfUsage {
 
 interface PropsOfUsageIndicator {
   label: string;
-  percentage: number;
+  percentage: number | null;
   value: string;
 }
 
@@ -256,10 +256,17 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
         );
 
       case "data": {
-        const percentageOfMemoryUsed = percentageOfByteCount(
-          stateOfMachineResourceUsage.data.usedMemoryBytes,
-          stateOfMachineResourceUsage.data.totalMemoryBytes,
-        );
+        const usage = stateOfMachineResourceUsage.data;
+        const memoryMeasurements =
+          usage.usedMemoryBytes !== null &&
+          usage.totalMemoryBytes !== null &&
+          usage.availableMemoryBytes !== null
+            ? { total: usage.totalMemoryBytes, used: usage.usedMemoryBytes }
+            : null;
+        const percentageOfMemoryUsed =
+          memoryMeasurements === null
+            ? null
+            : percentageOfByteCount(memoryMeasurements.used, memoryMeasurements.total);
 
         return (
           <>
@@ -273,14 +280,22 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
 
             <UsageIndicator
               label="System CPU"
-              percentage={stateOfMachineResourceUsage.data.cpuUsagePercent}
-              value={`${formatPercentage(stateOfMachineResourceUsage.data.cpuUsagePercent)}%`}
+              percentage={usage.cpuUsagePercent}
+              value={
+                usage.cpuUsagePercent === null
+                  ? "Unavailable"
+                  : `${formatPercentage(usage.cpuUsagePercent)}%`
+              }
             />
 
             <UsageIndicator
               label="System memory"
               percentage={percentageOfMemoryUsed}
-              value={`${formatMemoryInGibibytes(stateOfMachineResourceUsage.data.usedMemoryBytes)} / ${formatMemoryInGibibytes(stateOfMachineResourceUsage.data.totalMemoryBytes)} GiB`}
+              value={
+                memoryMeasurements === null
+                  ? "Unavailable"
+                  : `${formatMemoryInGibibytes(memoryMeasurements.used)} / ${formatMemoryInGibibytes(memoryMeasurements.total)} GiB`
+              }
             />
           </>
         );

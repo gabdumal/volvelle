@@ -17,6 +17,26 @@ describe("machine resource usage schema", () => {
     );
   });
 
+  it("accepts unavailable measurements without substituting zero", () => {
+    expect(
+      SCHEMA_OF_MACHINE_RESOURCE_USAGE.safeParse({
+        availableMemoryBytes: null,
+        cpuUsagePercent: null,
+        totalMemoryBytes: null,
+        usedMemoryBytes: null,
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects partially unavailable memory measurements", () => {
+    expect(
+      SCHEMA_OF_MACHINE_RESOURCE_USAGE.safeParse({
+        ...USAGE_OF_MACHINE_RESOURCES,
+        totalMemoryBytes: null,
+      }).success,
+    ).toBe(false);
+  });
+
   it("rejects CPU percentages outside the valid range", () => {
     expect(
       SCHEMA_OF_MACHINE_RESOURCE_USAGE.safeParse({

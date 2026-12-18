@@ -30,7 +30,7 @@ use super::{
     },
     operations::{self, ErrorOfSimulationOperation},
     persistence::ErrorOfSimulationPersistence,
-    runtime_supervisor::{FactoryOfLudiiRuntime, SupervisorOfLudiiRuntime},
+    runtime_supervisor::SupervisorOfLudiiRuntime,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,67 +96,40 @@ impl CoordinatorOfSimulations {
         runtime: RuntimeOfLudii,
         database: SqlitePool,
         database_changes: PublisherOfDatabaseChanges,
-        execution_slot_capacity: usize,
+        execution_slot_capacity: u32,
     ) -> Self {
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = Arc::new(runtime);
-        let worker_factory: Arc<FactoryOfLudiiRuntime> = Arc::new(move || Ok(Arc::clone(&worker)));
-        Self::with_runtime_factory(
-            database,
-            worker_factory,
-            execution_slot_capacity,
-            database_changes,
-        )
+        Self::with_worker(database, worker, execution_slot_capacity, database_changes)
     }
 
-    #[cfg(test)]
-    fn with_worker_factory(
+    fn with_worker(
         database: SqlitePool,
-        worker_factory: Arc<FactoryOfLudiiRuntime>,
-    ) -> Self {
-        Self::with_trial_slot_capacity(
-            database,
-            worker_factory,
-            1,
-            PublisherOfDatabaseChanges::without_application(),
-        )
-    }
-
-    #[cfg(test)]
-    fn with_trial_slot_capacity(
-        database: SqlitePool,
-        worker_factory: Arc<FactoryOfLudiiRuntime>,
-        trial_slot_capacity: usize,
-        database_changes: PublisherOfDatabaseChanges,
-    ) -> Self {
-        Self::with_runtime_factory(
-            database,
-            worker_factory,
-            trial_slot_capacity,
-            database_changes,
-        )
-    }
-
-    fn with_runtime_factory(
-        database: SqlitePool,
-        runtime_factory: Arc<FactoryOfLudiiRuntime>,
-        execution_slot_capacity: usize,
+        worker: Arc<dyn WorkerOfLudiiTrialExecution>,
+        execution_slot_capacity: u32,
         database_changes: PublisherOfDatabaseChanges,
     ) -> Self {
         Self {
             database,
             database_changes,
-            runtime_supervisor: SupervisorOfLudiiRuntime::new(
-                runtime_factory,
-                execution_slot_capacity,
-            ),
+            runtime_supervisor: SupervisorOfLudiiRuntime::new(worker, execution_slot_capacity),
             controls: Arc::new(Mutex::new(HashMap::new())),
             scheduler: Arc::new(ControlOfSimulationScheduler::new()),
         }
     }
 
+    #[cfg(test)]
+    fn with_trial_slot_capacity(
+        database: SqlitePool,
+        worker: Arc<dyn WorkerOfLudiiTrialExecution>,
+        trial_slot_capacity: u32,
+        database_changes: PublisherOfDatabaseChanges,
+    ) -> Self {
+        Self::with_worker(database, worker, trial_slot_capacity, database_changes)
+    }
+
     /// Concurrency ceiling derived from effective CPU parallelism and the user's
     /// optional lower preference.
-    pub fn execution_slot_capacity(&self) -> usize {
+    pub fn execution_slot_capacity(&self) -> u32 {
         self.runtime_supervisor.execution_slot_capacity()
     }
 

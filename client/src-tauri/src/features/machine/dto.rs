@@ -13,10 +13,10 @@ use crate::infrastructure::{
 pub struct CapabilitiesOfMachineForSettings {
     pub cpu_model: String,
     pub physical_core_count: Option<u32>,
-    pub logical_processor_count: u32,
+    pub logical_processor_count: Option<u32>,
     pub available_parallelism: u32,
-    pub total_memory_bytes: String,
-    pub available_memory_bytes: String,
+    pub total_memory_bytes: Option<String>,
+    pub available_memory_bytes: Option<String>,
     pub operating_system: String,
     pub architecture: String,
 }
@@ -26,10 +26,16 @@ impl From<CapabilitiesOfMachine> for CapabilitiesOfMachineForSettings {
         Self {
             cpu_model: capabilities.cpu_model,
             physical_core_count: capabilities.physical_core_count.map(count_for_typescript),
-            logical_processor_count: count_for_typescript(capabilities.logical_processor_count),
-            available_parallelism: count_for_typescript(capabilities.available_parallelism),
-            total_memory_bytes: capabilities.total_memory_bytes.to_string(),
-            available_memory_bytes: capabilities.available_memory_bytes.to_string(),
+            logical_processor_count: capabilities
+                .logical_processor_count
+                .map(count_for_typescript),
+            available_parallelism: capabilities.available_parallelism,
+            total_memory_bytes: capabilities
+                .total_memory_bytes
+                .map(|bytes| bytes.to_string()),
+            available_memory_bytes: capabilities
+                .available_memory_bytes
+                .map(|bytes| bytes.to_string()),
             operating_system: capabilities.operating_system,
             architecture: capabilities.architecture,
         }
@@ -61,7 +67,7 @@ impl ResponseOfMachineSettings {
     pub fn new(
         capabilities: CapabilitiesOfMachine,
         preference: PreferenceOfTrialSlots,
-        active_trial_slot_capacity: usize,
+        active_trial_slot_capacity: u32,
     ) -> Self {
         let trial_slot_capacity_after_restart =
             resolve_trial_slot_capacity(preference, capabilities.available_parallelism);
@@ -69,10 +75,8 @@ impl ResponseOfMachineSettings {
         Self {
             capabilities: capabilities.into(),
             preference,
-            active_trial_slot_capacity: count_for_typescript(active_trial_slot_capacity),
-            trial_slot_capacity_after_restart: count_for_typescript(
-                trial_slot_capacity_after_restart,
-            ),
+            active_trial_slot_capacity,
+            trial_slot_capacity_after_restart,
         }
     }
 }
@@ -88,14 +92,14 @@ pub struct ResponseOfBackupCreation {
 mod tests {
     use super::*;
 
-    fn capabilities(available_parallelism: usize) -> CapabilitiesOfMachine {
+    fn capabilities(available_parallelism: u32) -> CapabilitiesOfMachine {
         CapabilitiesOfMachine {
             cpu_model: "Test CPU".to_owned(),
             physical_core_count: Some(4),
-            logical_processor_count: 8,
+            logical_processor_count: Some(8),
             available_parallelism,
-            total_memory_bytes: 32_000,
-            available_memory_bytes: 16_000,
+            total_memory_bytes: Some(32_000),
+            available_memory_bytes: Some(16_000),
             operating_system: "Test OS".to_owned(),
             architecture: "test-architecture".to_owned(),
         }
@@ -140,10 +144,10 @@ mod tests {
         let capabilities = CapabilitiesOfMachine {
             cpu_model: "Test CPU".to_owned(),
             physical_core_count: Some(usize::MAX),
-            logical_processor_count: usize::MAX,
-            available_parallelism: usize::MAX,
-            total_memory_bytes: u64::MAX,
-            available_memory_bytes: u64::MAX - 1,
+            logical_processor_count: Some(usize::MAX),
+            available_parallelism: u32::MAX,
+            total_memory_bytes: Some(u64::MAX),
+            available_memory_bytes: Some(u64::MAX - 1),
             operating_system: "Test OS".to_owned(),
             architecture: "test-architecture".to_owned(),
         };
@@ -151,9 +155,12 @@ mod tests {
         let projected = CapabilitiesOfMachineForSettings::from(capabilities);
 
         assert_eq!(projected.physical_core_count, Some(u32::MAX));
-        assert_eq!(projected.logical_processor_count, u32::MAX);
+        assert_eq!(projected.logical_processor_count, Some(u32::MAX));
         assert_eq!(projected.available_parallelism, u32::MAX);
-        assert_eq!(projected.total_memory_bytes, u64::MAX.to_string());
-        assert_eq!(projected.available_memory_bytes, (u64::MAX - 1).to_string());
+        assert_eq!(projected.total_memory_bytes, Some(u64::MAX.to_string()));
+        assert_eq!(
+            projected.available_memory_bytes,
+            Some((u64::MAX - 1).to_string())
+        );
     }
 }

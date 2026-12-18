@@ -34,7 +34,7 @@ Do not introduce Redux, Zustand, an ORM, a custom event bus, a custom queue fram
 
 ## Machine resource policy
 
-Use `std::thread::available_parallelism()` as the execution concurrency ceiling and `sysinfo` for host hardware information and informational CPU/memory telemetry. Do not maintain a separate cgroup parser, memory-pressure admission controller, per-Trial memory estimate, or runtime memory reservation.
+Use `std::thread::available_parallelism()` as the execution concurrency ceiling and `sysinfo` for host hardware information and informational CPU/memory telemetry. If `sysinfo` cannot initialize, hardware and telemetry measurements are unavailable (`null` in the API), not zero; process-available parallelism remains available independently. The application uses `u32` as its Trial-slot capacity representation and converts to `usize` only at the Tokio semaphore boundary. Do not maintain a separate cgroup parser, memory-pressure admission controller, per-Trial memory estimate, or runtime memory reservation.
 
 The supervised Ludii JVM has one bounded Java heap. `VOLVELLE_JVM_MAX_HEAP_MIB` configures its maximum heap in MiB (default `1536`, accepted range `512`–`65536`). This bounds the Java heap, not total process resident memory: native allocations, thread stacks, and other process memory remain outside `-Xmx`. Host memory readings are informational and do not resize or gate Trial concurrency.
 

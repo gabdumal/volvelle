@@ -81,6 +81,24 @@ describe("SectionOfPerformance", () => {
     expect(screen.getByText(/You may choose a lower limit/u)).toBeInTheDocument();
   });
 
+  it("marks unavailable hardware readings without affecting process parallelism", async () => {
+    apiMocks.getSettings.mockResolvedValue({
+      ...SETTINGS_OF_MACHINE,
+      capabilities: {
+        ...SETTINGS_OF_MACHINE.capabilities,
+        availableMemoryBytes: null,
+        logicalProcessorCount: null,
+        totalMemoryBytes: null,
+      },
+    });
+
+    renderSectionOfPerformance();
+
+    expect(await screen.findByText("Available parallelism")).toBeInTheDocument();
+    expect(screen.getByText("Unavailable")).toBeInTheDocument();
+    expect(screen.getAllByText("Unavailable")).toHaveLength(3);
+  });
+
   it("lets the user restore all CPU-available slots after choosing a lower ceiling", async () => {
     const settingsWithCustomLimit: MachineSettings = {
       ...SETTINGS_OF_MACHINE,

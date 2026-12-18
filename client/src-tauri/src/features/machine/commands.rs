@@ -41,7 +41,7 @@ pub fn update_trial_slot_preference(
     coordinator: State<'_, CoordinatorOfSimulations>,
     settings: State<'_, StateOfMachineSettings>,
 ) -> Result<ResponseOfMachineSettings, CommandErrorOfMachineSettings> {
-    let maximum_capacity = capabilities.available_parallelism.min(i32::MAX as usize);
+    let maximum_capacity = capabilities.available_parallelism;
 
     request
         .preference
@@ -61,7 +61,7 @@ pub fn update_trial_slot_preference(
 
 fn response_of_machine_settings(
     capabilities: CapabilitiesOfMachine,
-    active_trial_slot_capacity: usize,
+    active_trial_slot_capacity: u32,
     preference: PreferenceOfTrialSlots,
 ) -> ResponseOfMachineSettings {
     ResponseOfMachineSettings::new(capabilities, preference, active_trial_slot_capacity)

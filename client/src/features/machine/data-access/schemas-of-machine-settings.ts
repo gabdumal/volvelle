@@ -25,17 +25,22 @@ const SCHEMA_OF_TRIAL_SLOT_PREFERENCE = z.discriminatedUnion("mode", [
 const SCHEMA_OF_MACHINE_CAPABILITIES = z
   .object({
     architecture: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
-    availableMemoryBytes: SCHEMA_OF_MEMORY_BYTE_COUNT,
+    availableMemoryBytes: SCHEMA_OF_MEMORY_BYTE_COUNT.nullable(),
     availableParallelism: z.number().int().positive(),
     cpuModel: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
-    logicalProcessorCount: z.number().int().positive(),
+    logicalProcessorCount: z.number().int().positive().nullable(),
     operatingSystem: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
     physicalCoreCount: z.number().int().positive().nullable(),
-    totalMemoryBytes: SCHEMA_OF_MEMORY_BYTE_COUNT,
+    totalMemoryBytes: SCHEMA_OF_MEMORY_BYTE_COUNT.nullable(),
   })
   .refine(
-    (capabilities) =>
-      isMemoryByteCountAtMost(capabilities.availableMemoryBytes, capabilities.totalMemoryBytes),
+    (capabilities) => {
+      const { availableMemoryBytes, totalMemoryBytes } = capabilities;
+      if (availableMemoryBytes === null || totalMemoryBytes === null) {
+        return availableMemoryBytes === null && totalMemoryBytes === null;
+      }
+      return isMemoryByteCountAtMost(availableMemoryBytes, totalMemoryBytes);
+    },
     { error: "Available memory cannot exceed total memory." },
   );
 

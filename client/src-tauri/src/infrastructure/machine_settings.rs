@@ -32,28 +32,14 @@ pub enum PreferenceOfTrialSlots {
 }
 
 impl PreferenceOfTrialSlots {
-    /// Applies the optional user ceiling to effective CPU parallelism.
-    pub fn effective_capacity(self, maximum_capacity: usize) -> usize {
-        let maximum_capacity = maximum_capacity.min(i32::MAX as usize);
-        match self {
-            Self::AllAvailable => maximum_capacity,
-            Self::Limited { limit } => usize::try_from(limit)
-                .unwrap_or(usize::MAX)
-                .max(1)
-                .min(maximum_capacity),
-        }
-    }
-
     /// Validates a custom limit against effective CPU parallelism.
-    pub fn validate_for_maximum_capacity(self, maximum_capacity: usize) -> Result<(), String> {
-        let maximum_capacity = maximum_capacity.min(i32::MAX as usize);
+    pub fn validate_for_maximum_capacity(self, maximum_capacity: u32) -> Result<(), String> {
         match self {
             Self::AllAvailable => Ok(()),
             Self::Limited { limit: 0 } => {
                 Err("The concurrent trial-slot limit must be at least one.".to_owned())
             }
             Self::Limited { limit } => {
-                let limit = usize::try_from(limit).unwrap_or(usize::MAX);
                 if limit > maximum_capacity {
                     Err(format!(
                         "The custom trial-slot limit cannot exceed effective CPU parallelism ({maximum_capacity})."
@@ -76,9 +62,12 @@ impl PreferenceOfTrialSlots {
 /// Resolves the trial concurrency ceiling from CPU parallelism and the optional user cap.
 pub fn resolve_trial_slot_capacity(
     preference: PreferenceOfTrialSlots,
-    maximum_capacity: usize,
-) -> usize {
-    preference.effective_capacity(maximum_capacity)
+    maximum_capacity: u32,
+) -> u32 {
+    match preference {
+        PreferenceOfTrialSlots::AllAvailable => maximum_capacity,
+        PreferenceOfTrialSlots::Limited { limit } => limit.max(1).min(maximum_capacity),
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -116,7 +105,7 @@ impl StateOfMachineSettings {
     pub fn save_preference(
         &self,
         preference: PreferenceOfTrialSlots,
-        maximum_capacity: usize,
+        maximum_capacity: u32,
     ) -> Result<(), String> {
         preference.validate_for_maximum_capacity(maximum_capacity)?;
 
@@ -224,10 +213,10 @@ mod tests {
     }
 
     #[test]
-    fn runtime_capacity_respects_kotlin_signed_integer_representation() {
+    fn runtime_capacity_uses_the_unsigned_application_representation() {
         assert_eq!(
-            resolve_trial_slot_capacity(PreferenceOfTrialSlots::AllAvailable, usize::MAX),
-            i32::MAX as usize
+            resolve_trial_slot_capacity(PreferenceOfTrialSlots::AllAvailable, u32::MAX),
+            u32::MAX
         );
     }
 
@@ -235,17 +224,17 @@ mod tests {
     fn user_custom_limit_is_validated_against_cpu_parallelism() {
         assert!(
             PreferenceOfTrialSlots::Limited { limit: 10 }
-                .validate_for_maximum_capacity(10)
+                .validate_for_maximum_capacity(10_u32)
                 .is_ok()
         );
         assert!(
             PreferenceOfTrialSlots::Limited { limit: 11 }
-                .validate_for_maximum_capacity(10)
+                .validate_for_maximum_capacity(10_u32)
                 .is_err()
         );
         assert!(
             PreferenceOfTrialSlots::Limited { limit: 0 }
-                .validate_for_maximum_capacity(10)
+                .validate_for_maximum_capacity(10_u32)
                 .is_err()
         );
     }
@@ -258,7 +247,7 @@ mod tests {
 
         assert_eq!(settings.preference(), PreferenceOfTrialSlots::AllAvailable);
         settings
-            .save_preference(PreferenceOfTrialSlots::Limited { limit: 3 }, 10)
+            .save_preference(PreferenceOfTrialSlots::Limited { limit: 3 }, 10_u32)
             .expect("custom trial-slot preference should be saved");
 
         let reloaded = StateOfMachineSettings::load(path);
