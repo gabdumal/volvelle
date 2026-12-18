@@ -274,15 +274,9 @@ impl CoordinatorOfSimulations {
         id: IdOfSimulation,
         id_of_variant: IdOfVariant,
         runtime_instance_id: &str,
-        slot_index: u32,
     ) -> Result<Option<operations::ClaimOfTrial>, ErrorOfSimulationOperation> {
-        let result = operations::claim_next_pending_trial(
-            &self.database,
-            id,
-            runtime_instance_id,
-            slot_index,
-        )
-        .await;
+        let result =
+            operations::claim_next_pending_trial(&self.database, id, runtime_instance_id).await;
         if result.as_ref().is_ok_and(Option::is_some) {
             self.database_changes.publish_simulation_data_after_commit(
                 EventOfSimulationDataChanged::new(

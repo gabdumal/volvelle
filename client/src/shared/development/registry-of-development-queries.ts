@@ -12,9 +12,9 @@ import type {
   ResponseOfSimulationDetails_Serialize,
   ResponseOfSimulationQueueStatus_Serialize,
   ResponseOfSimulationSummary_Serialize,
+  ResponseOfTrialPage_Serialize,
   SimulationInQueue_Serialize,
   SimulationInVariantList_Serialize,
-  TrialInSimulationList_Serialize,
 } from "@/shared/api/generated/simulations/commands";
 import type {
   ResponseOfPrototypeConfiguration_Serialize,
@@ -40,7 +40,7 @@ interface DataByIdOfDevelopmentQuery {
   "simulations:queue": SimulationInQueue_Serialize[];
   "simulations:queue-status": ResponseOfSimulationQueueStatus_Serialize;
   "simulations:summary": ResponseOfSimulationSummary_Serialize;
-  "simulations:trials": TrialInSimulationList_Serialize[];
+  "simulations:trials": ResponseOfTrialPage_Serialize;
   "variants:creation-requirements": ResponseOfVariantCreationRequirements_Serialize;
   "variants:list": VariantInPrototypeList_Serialize[];
   "variants:prototype-configuration": ResponseOfPrototypeConfiguration_Serialize;

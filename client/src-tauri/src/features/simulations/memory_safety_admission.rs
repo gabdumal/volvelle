@@ -196,9 +196,7 @@ impl PolicyOfMemorySafetyAdmission {
         let current_capacity = state.current_capacity;
         drop(state);
 
-        let Some(reason) = reason else {
-            return None;
-        };
+        let reason = reason?;
         self.publish_change(previous_capacity, current_capacity, reason)
     }
 

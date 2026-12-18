@@ -10,6 +10,7 @@ import type {
   ResponseOfSimulationQueueStatus_Serialize,
   ResponseOfSimulationSummary_Serialize,
   ResponseOfSimulationUpdate_Serialize,
+  ResponseOfTrialPage_Serialize,
   SimulationInQueue_Serialize,
   SimulationInVariantList_Serialize,
   TrialInSimulationList_Serialize,
@@ -87,14 +88,18 @@ const SCHEMA_OF_SIMULATION_IN_QUEUE = z.object({
   simulation: SCHEMA_OF_SIMULATION_DETAILS,
 }) satisfies z.ZodType<SimulationInQueue_Serialize>;
 
+const SCHEMA_OF_NONNEGATIVE_INTEGER_AS_STRING = z.string().regex(/^(?<value>0|[1-9]\d*)$/u);
+
 const SCHEMA_OF_TRIAL_IN_SIMULATION_LIST = z.object({
+  countOfMoves: SCHEMA_OF_NONNEGATIVE_INTEGER_AS_STRING.nullable(),
   createdAt: z.string(),
+  durationInMilliseconds: SCHEMA_OF_NONNEGATIVE_INTEGER_AS_STRING.nullable(),
   finishedAt: z.string().nullable(),
   id: z.string(),
   idOfSimulation: z.string(),
   messageOfFailure: z.string().nullable(),
   number: z.number().int().positive(),
-  resultJson: z.string().nullable(),
+  numberOfWinningPlayer: z.number().int().positive().nullable(),
   startedAt: z.string().nullable(),
   status: z.enum([
     "pending",
@@ -107,6 +112,11 @@ const SCHEMA_OF_TRIAL_IN_SIMULATION_LIST = z.object({
   ]),
   terminationReason: z.string().nullable(),
 }) satisfies z.ZodType<TrialInSimulationList_Serialize>;
+
+const SCHEMA_OF_TRIAL_PAGE = z.object({
+  items: z.array(SCHEMA_OF_TRIAL_IN_SIMULATION_LIST),
+  nextOffset: z.number().int().nonnegative().nullable(),
+}) satisfies z.ZodType<ResponseOfTrialPage_Serialize>;
 
 const SCHEMA_OF_PLAYER_STATISTICS_IN_SIMULATION_SUMMARY = z.object({
   averageRank: z.number().nullable(),
@@ -273,6 +283,7 @@ export {
   SCHEMA_OF_SIMULATION_SUMMARY,
   SCHEMA_OF_SIMULATION_UPDATE,
   SCHEMA_OF_TRIAL_IN_SIMULATION_LIST,
+  SCHEMA_OF_TRIAL_PAGE,
   parseConfigurationOfSimulation,
   parseResultOfTrial,
 };

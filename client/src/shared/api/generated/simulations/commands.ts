@@ -19,7 +19,8 @@ export const commands = {
 	listSimulationsOfVariant: (idOfVariant: string, options?: InvokeOptions) => typedError<SimulationInVariantList_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("list_simulations_of_variant", { idOfVariant }, options)),
 	listQueuedSimulations: (options?: InvokeOptions) => typedError<SimulationInQueue_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("list_queued_simulations", undefined, options)),
 	getSimulationQueueStatus: (options?: InvokeOptions) => typedError<ResponseOfSimulationQueueStatus_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation_queue_status", undefined, options)),
-	listTrialsOfSimulation: (idOfSimulation: string, options?: InvokeOptions) => typedError<TrialInSimulationList_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("list_trials_of_simulation", { idOfSimulation }, options)),
+	listTrialsOfSimulation: (idOfSimulation: string, limit: number | null, offset: number | null, options?: InvokeOptions) => typedError<ResponseOfTrialPage_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("list_trials_of_simulation", { idOfSimulation, limit, offset }, options)),
+	getTrialResult: (idOfTrial: string, options?: InvokeOptions) => typedError<string | null, CommandErrorOfSimulation>(__TAURI_INVOKE("get_trial_result", { idOfTrial }, options)),
 	getSimulationSummary: (idOfSimulation: string, options?: InvokeOptions) => typedError<ResponseOfSimulationSummary_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation_summary", { idOfSimulation }, options)),
 	pauseSimulation: (id: string, options?: InvokeOptions) => typedError<ResponseOfSimulationLifecycle_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("pause_simulation", { id }, options)),
 	resumeSimulation: (id: string, options?: InvokeOptions) => typedError<ResponseOfSimulationLifecycle_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("resume_simulation", { id }, options)),
@@ -353,6 +354,18 @@ export type ResponseOfSimulationUpdate_Serialize = {
 	finishedAt: string | null,
 };
 
+export type ResponseOfTrialPage = ResponseOfTrialPage_Serialize | ResponseOfTrialPage_Deserialize;
+
+export type ResponseOfTrialPage_Deserialize = {
+	items: TrialInSimulationList_Deserialize[],
+	nextOffset?: number | null,
+};
+
+export type ResponseOfTrialPage_Serialize = {
+	items: TrialInSimulationList_Serialize[],
+	nextOffset: number | null,
+};
+
 export type SimulationInQueue = SimulationInQueue_Serialize | SimulationInQueue_Deserialize;
 
 export type SimulationInQueue_Deserialize = {
@@ -409,7 +422,10 @@ export type TrialInSimulationList_Deserialize = {
 	number: number,
 	status: string,
 	terminationReason?: string | null,
-	resultJson?: string | null,
+	numberOfWinningPlayer?: number | null,
+	/**  Decimal strings preserve the full u64 range across the JavaScript boundary. */
+	durationInMilliseconds?: string | null,
+	countOfMoves?: string | null,
 	messageOfFailure?: string | null,
 	createdAt: string,
 	startedAt?: string | null,
@@ -422,7 +438,10 @@ export type TrialInSimulationList_Serialize = {
 	number: number,
 	status: string,
 	terminationReason: string | null,
-	resultJson: string | null,
+	numberOfWinningPlayer: number | null,
+	/**  Decimal strings preserve the full u64 range across the JavaScript boundary. */
+	durationInMilliseconds: string | null,
+	countOfMoves: string | null,
 	messageOfFailure: string | null,
 	createdAt: string,
 	startedAt: string | null,

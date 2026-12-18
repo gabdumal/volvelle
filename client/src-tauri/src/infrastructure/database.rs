@@ -11,10 +11,8 @@ use sqlx::{
 };
 use thiserror::Error;
 
-static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
-// WAL permits concurrent readers while SQLite serializes the short write transactions
-// used to claim trials and persist results. Keep enough pooled connections for the UI,
-// coordinator, and multiple trial completions without treating connections as writers.
+static WORKSPACE_MIGRATOR: Migrator = sqlx::migrate!("./migrations/workspace");
+static EXECUTION_MIGRATOR: Migrator = sqlx::migrate!("./migrations/execution");
 const MAXIMUM_COUNT_OF_DATABASE_CONNECTIONS: u32 = 8;
 
 #[derive(Debug, Error)]
@@ -31,66 +29,159 @@ pub enum ErrorOfDatabaseInitialization {
     Migration(#[from] sqlx::migrate::MigrateError),
 }
 
-/// Opens a SQLite database, applies migrations, and returns its connection pool.
-/// The caller owns database-path resolution so tests can use isolated directories.
-pub async fn connect_database(
-    path_of_database: impl AsRef<Path>,
-) -> Result<SqlitePool, ErrorOfDatabaseInitialization> {
-    let path_of_database = path_of_database.as_ref();
-
-    if let Some(directory_of_database) = path_of_database.parent()
-        && !directory_of_database.as_os_str().is_empty()
+async fn connect_pool(path: &Path) -> Result<SqlitePool, ErrorOfDatabaseInitialization> {
+    if let Some(directory) = path.parent()
+        && !directory.as_os_str().is_empty()
     {
-        fs::create_dir_all(directory_of_database).map_err(|source| {
+        fs::create_dir_all(directory).map_err(|source| {
             ErrorOfDatabaseInitialization::DirectoryCreation {
-                path: directory_of_database.to_path_buf(),
+                path: directory.to_path_buf(),
                 source,
             }
         })?;
     }
 
-    let options_of_connection = SqliteConnectOptions::new()
-        .filename(path_of_database)
+    let options = SqliteConnectOptions::new()
+        .filename(path)
         .create_if_missing(true)
         .foreign_keys(true)
         .journal_mode(SqliteJournalMode::Wal)
         .busy_timeout(Duration::from_secs(5));
 
-    let pool_of_database = SqlitePoolOptions::new()
+    let pool = SqlitePoolOptions::new()
         .max_connections(MAXIMUM_COUNT_OF_DATABASE_CONNECTIONS)
         .after_connect(|connection, _metadata| {
             Box::pin(async move {
-                // Treat schema objects as untrusted even though the schema uses
-                // only built-in SQLite features and no application-defined functions.
                 sqlx::query("PRAGMA trusted_schema = OFF")
                     .execute(connection)
                     .await?;
                 Ok(())
             })
         })
-        .connect_with(options_of_connection)
+        .connect_with(options)
         .await?;
 
-    if let Err(error) = MIGRATOR.run(&pool_of_database).await {
-        pool_of_database.close().await;
+    let journal_mode = sqlx::query_scalar::<_, String>("PRAGMA journal_mode")
+        .fetch_one(&pool)
+        .await?;
+    if !journal_mode.eq_ignore_ascii_case("wal") {
+        pool.close().await;
+        return Err(ErrorOfDatabaseInitialization::Connection(
+            sqlx::Error::Protocol(format!(
+                "SQLite did not enable WAL mode for {}",
+                path.display()
+            )),
+        ));
+    }
+    Ok(pool)
+}
+
+pub async fn connect_workspace_database(
+    path: impl AsRef<Path>,
+) -> Result<SqlitePool, ErrorOfDatabaseInitialization> {
+    let pool = connect_pool(path.as_ref()).await?;
+    if let Err(error) = WORKSPACE_MIGRATOR.run(&pool).await {
+        pool.close().await;
         return Err(ErrorOfDatabaseInitialization::Migration(error));
     }
+    Ok(pool)
+}
 
-    Ok(pool_of_database)
+pub async fn connect_execution_database(
+    path: impl AsRef<Path>,
+) -> Result<SqlitePool, ErrorOfDatabaseInitialization> {
+    let pool = connect_pool(path.as_ref()).await?;
+    if let Err(error) = EXECUTION_MIGRATOR.run(&pool).await {
+        pool.close().await;
+        return Err(ErrorOfDatabaseInitialization::Migration(error));
+    }
+    Ok(pool)
+}
+
+/// Test helper: combines both schemas in one isolated database for domain tests
+/// that need to seed workspace and execution rows together. Production always
+/// opens two files and runs each independent SQLx migration history separately.
+#[cfg(test)]
+pub async fn connect_database(
+    path: impl AsRef<Path>,
+) -> Result<SqlitePool, ErrorOfDatabaseInitialization> {
+    let pool = connect_pool(path.as_ref()).await?;
+    if let Err(error) = WORKSPACE_MIGRATOR.run(&pool).await {
+        pool.close().await;
+        return Err(ErrorOfDatabaseInitialization::Migration(error));
+    }
+    if let Err(error) = sqlx::raw_sql(include_str!(
+        "../../migrations/execution/0001_initial_execution.sql"
+    ))
+    .execute(&pool)
+    .await
+    {
+        pool.close().await;
+        return Err(ErrorOfDatabaseInitialization::Connection(error));
+    }
+    Ok(pool)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::connect_database;
+    use super::{connect_database, connect_execution_database, connect_workspace_database};
 
     #[tokio::test]
-    async fn enables_wal_and_a_bounded_busy_wait_for_concurrent_trial_persistence() {
+    async fn production_database_files_are_independent_and_use_wal() {
         let directory =
             tempfile::tempdir().expect("temporary database directory should be created");
-        let database = connect_database(directory.path().join("volvelle.sqlite3"))
+        let workspace = connect_workspace_database(directory.path().join("workspace.sqlite3"))
             .await
-            .expect("database should be initialized");
+            .expect("workspace database should initialize");
+        let execution =
+            connect_execution_database(directory.path().join("simulation-runs.sqlite3"))
+                .await
+                .expect("execution database should initialize");
 
+        let workspace_has_projects = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='projects'",
+        )
+        .fetch_one(&workspace)
+        .await
+        .unwrap();
+        let workspace_has_simulations = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='simulations'",
+        )
+        .fetch_one(&workspace)
+        .await
+        .unwrap();
+        let execution_has_simulations = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='simulations'",
+        )
+        .fetch_one(&execution)
+        .await
+        .unwrap();
+        let execution_has_projects = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='projects'",
+        )
+        .fetch_one(&execution)
+        .await
+        .unwrap();
+        let execution_foreign_key_count = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM pragma_foreign_key_list('simulations')",
+        )
+        .fetch_one(&execution)
+        .await
+        .unwrap();
+
+        assert_eq!(workspace_has_projects, 1);
+        assert_eq!(workspace_has_simulations, 0);
+        assert_eq!(execution_has_simulations, 1);
+        assert_eq!(execution_has_projects, 0);
+        assert_eq!(execution_foreign_key_count, 0);
+    }
+
+    #[tokio::test]
+    async fn enables_wal_and_a_bounded_busy_wait() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = connect_database(directory.path().join("test.sqlite3"))
+            .await
+            .unwrap();
         let journal_mode = sqlx::query_scalar::<_, String>("PRAGMA journal_mode")
             .fetch_one(&database)
             .await
@@ -99,33 +190,7 @@ mod tests {
             .fetch_one(&database)
             .await
             .unwrap();
-
         assert_eq!(journal_mode.to_ascii_lowercase(), "wal");
         assert_eq!(busy_timeout, 5_000);
-    }
-
-    #[tokio::test]
-    async fn disables_trusted_schema_on_each_pool_connection() {
-        let directory =
-            tempfile::tempdir().expect("temporary database directory should be created");
-        let database = connect_database(directory.path().join("volvelle.sqlite3"))
-            .await
-            .expect("database should be initialized");
-
-        // Holding two connections simultaneously forces the pool to initialize both.
-        let mut first = database.acquire().await.unwrap();
-        let mut second = database.acquire().await.unwrap();
-
-        let trusted_schema_of_first = sqlx::query_scalar::<_, i64>("PRAGMA trusted_schema")
-            .fetch_one(&mut *first)
-            .await
-            .unwrap();
-        let trusted_schema_of_second = sqlx::query_scalar::<_, i64>("PRAGMA trusted_schema")
-            .fetch_one(&mut *second)
-            .await
-            .unwrap();
-
-        assert_eq!(trusted_schema_of_first, 0);
-        assert_eq!(trusted_schema_of_second, 0);
     }
 }

@@ -6,7 +6,7 @@ use crate::{
     app::state::StateOfApp,
     infrastructure::database_changes::{EventOfSimulationDataChanged, ScopeOfSimulationDataChange},
     integrations::ludii::{DiscoveryOfLudiiAgentsForGame, LudiiRegisteredAgent, RuntimeOfLudii},
-    shared::domain::ids::{IdOfSimulation, IdOfVariant, parse_typed_id},
+    shared::domain::ids::{IdOfSimulation, IdOfTrial, IdOfVariant, parse_typed_id},
 };
 
 use super::{
@@ -15,7 +15,7 @@ use super::{
         LudiiAgentsForGame, RequestToCreateSimulation, RequestToUpdateSimulationAnnotations,
         ResponseOfSimulationCreation, ResponseOfSimulationDetails, ResponseOfSimulationLifecycle,
         ResponseOfSimulationQueueStatus, ResponseOfSimulationSummary, ResponseOfSimulationUpdate,
-        SimulationInQueue, SimulationInVariantList, TrialInSimulationList,
+        ResponseOfTrialPage, SimulationInQueue, SimulationInVariantList,
     },
     errors::{CommandErrorOfSimulation, ErrorOfSimulationCommand},
     model::DefaultsOfAgent,
@@ -79,7 +79,7 @@ pub async fn list_ludii_agents_for_variant(
     id_of_variant: String,
 ) -> Result<LudiiAgentsForGame, CommandErrorOfSimulation> {
     let id_of_variant = parse_id_of_variant(&id_of_variant)?;
-    let variant = persistence::get_variant_snapshot(&state.database, id_of_variant)
+    let variant = persistence::get_variant_snapshot(&state.workspace_database, id_of_variant)
         .await
         .map_err(|error| ErrorOfSimulationCommand::Operation(error.into()))?;
 
@@ -120,7 +120,7 @@ pub async fn inspect_ludii_agents_for_variant(
     registered_names: Vec<String>,
 ) -> Result<Vec<LudiiRegisteredAgent>, CommandErrorOfSimulation> {
     let id_of_variant = parse_id_of_variant(&id_of_variant)?;
-    let variant = persistence::get_variant_snapshot(&state.database, id_of_variant)
+    let variant = persistence::get_variant_snapshot(&state.workspace_database, id_of_variant)
         .await
         .map_err(|error| ErrorOfSimulationCommand::Operation(error.into()))?;
     let requested_names = unique_registered_agent_names(&registered_names);
@@ -152,7 +152,7 @@ pub async fn create_simulation(
     let request = operations::RequestToCreateSimulation::try_from(request)
         .map_err(ErrorOfSimulationCommand::InvalidRequest)?;
     let id_of_variant = request.id_of_variant;
-    let variant = persistence::get_variant_snapshot(&state.database, id_of_variant)
+    let variant = persistence::get_variant_snapshot(&state.workspace_database, id_of_variant)
         .await
         .map_err(|error| ErrorOfSimulationCommand::Operation(error.into()))?;
     let requested_names = unique_registered_agent_names(
@@ -229,7 +229,14 @@ pub async fn create_simulation(
         assessments_of_agents,
     };
 
-    let result = operations::create_simulation(&state.database, request, assessment).await;
+    let _workspace_execution_guard = state.workspace_execution_lock.lock().await;
+    let result = operations::create_simulation_in_workspace(
+        &state.workspace_database,
+        &state.execution_database,
+        request,
+        assessment,
+    )
+    .await;
     // Wake even when the post-insert reload failed: the transaction may already
     // have committed the queue entry, and the scheduler must not rely on polling.
     coordinator.notify_queue_changed();
@@ -289,7 +296,7 @@ pub async fn update_annotations_of_simulation(
     let id_of_simulation = parse_id_of_simulation(&request.id)?;
 
     let simulation = operations::update_annotations_of_simulation(
-        &state.database,
+        &state.execution_database,
         id_of_simulation,
         request.name,
         request.notes,
@@ -314,13 +321,13 @@ pub async fn delete_simulation(
     id: String,
 ) -> Result<(), CommandErrorOfSimulation> {
     let id = parse_id_of_simulation(&id)?;
-    let simulation = operations::get_simulation(&state.database, id)
+    let simulation = operations::get_simulation(&state.execution_database, id)
         .await
         .map_err(ErrorOfSimulationCommand::Operation)
         .map_err(CommandErrorOfSimulation::from)?;
     let id_of_variant = simulation.configuration().variant.id;
 
-    operations::delete_simulation(&state.database, id)
+    operations::delete_simulation(&state.execution_database, id)
         .await
         .map_err(ErrorOfSimulationCommand::Operation)
         .map_err(CommandErrorOfSimulation::from)?;
@@ -344,11 +351,13 @@ pub async fn get_simulation(
     id: String,
 ) -> Result<ResponseOfSimulationDetails, CommandErrorOfSimulation> {
     let id = parse_id_of_simulation(&id)?;
-    let simulation = operations::get_simulation_details(&state.database, id)
-        .await
-        .map_err(|error| {
-            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
-        })?;
+    let simulation = operations::get_simulation_details_in_workspace(
+        &state.execution_database,
+        &state.workspace_database,
+        id,
+    )
+    .await
+    .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error)))?;
     ResponseOfSimulationDetails::try_from(simulation).map_err(|error| {
         CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
     })
@@ -360,11 +369,12 @@ pub async fn list_simulations_of_variant(
     id_of_variant: String,
 ) -> Result<Vec<SimulationInVariantList>, CommandErrorOfSimulation> {
     let id_of_variant = parse_id_of_variant(&id_of_variant)?;
-    let simulations = operations::list_simulations_of_variant(&state.database, id_of_variant)
-        .await
-        .map_err(|error| {
-            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
-        })?;
+    let simulations =
+        operations::list_simulations_of_variant(&state.execution_database, id_of_variant)
+            .await
+            .map_err(|error| {
+                CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
+            })?;
     simulations
         .into_iter()
         .map(SimulationInVariantList::try_from)
@@ -378,22 +388,21 @@ pub async fn list_simulations_of_variant(
 pub async fn list_queued_simulations(
     state: State<'_, StateOfApp>,
 ) -> Result<Vec<SimulationInQueue>, CommandErrorOfSimulation> {
-    operations::list_queued_simulations(&state.database)
-        .await
-        .map_err(|error| {
-            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
-        })?
-        .into_iter()
-        .map(|entry| {
-            Ok(SimulationInQueue {
-                queue_position: entry.queue_position,
-                simulation: ResponseOfSimulationDetails::try_from(entry.simulation)?,
-            })
+    operations::list_queued_simulations_in_workspace(
+        &state.execution_database,
+        &state.workspace_database,
+    )
+    .await
+    .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error)))?
+    .into_iter()
+    .map(|entry| {
+        Ok(SimulationInQueue {
+            queue_position: entry.queue_position,
+            simulation: ResponseOfSimulationDetails::try_from(entry.simulation)?,
         })
-        .collect::<Result<Vec<_>, serde_json::Error>>()
-        .map_err(|error| {
-            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
-        })
+    })
+    .collect::<Result<Vec<_>, serde_json::Error>>()
+    .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error)))
 }
 
 #[tauri::command]
@@ -401,7 +410,7 @@ pub async fn get_simulation_queue_status(
     state: State<'_, StateOfApp>,
     coordinator: State<'_, CoordinatorOfSimulations>,
 ) -> Result<ResponseOfSimulationQueueStatus, CommandErrorOfSimulation> {
-    let status = operations::get_simulation_queue_status(&state.database)
+    let status = operations::get_simulation_queue_status(&state.execution_database)
         .await
         .map_err(|error| {
             CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
@@ -419,20 +428,32 @@ pub async fn get_simulation_queue_status(
 pub async fn list_trials_of_simulation(
     state: State<'_, StateOfApp>,
     id_of_simulation: String,
-) -> Result<Vec<TrialInSimulationList>, CommandErrorOfSimulation> {
+    limit: Option<u32>,
+    offset: Option<u32>,
+) -> Result<ResponseOfTrialPage, CommandErrorOfSimulation> {
     let id_of_simulation = parse_id_of_simulation(&id_of_simulation)?;
-    let trials = operations::list_trials_of_simulation(&state.database, id_of_simulation)
+    let page = operations::get_trial_summaries(
+        &state.execution_database,
+        id_of_simulation,
+        limit.unwrap_or(50),
+        offset.unwrap_or(0),
+    )
+    .await
+    .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error)))?;
+    Ok(ResponseOfTrialPage::from(page))
+}
+
+#[tauri::command]
+pub async fn get_trial_result(
+    state: State<'_, StateOfApp>,
+    id_of_trial: String,
+) -> Result<Option<String>, CommandErrorOfSimulation> {
+    let id_of_trial = id_of_trial.parse::<IdOfTrial>().map_err(|_| {
+        ErrorOfSimulationCommand::InvalidRequest("Invalid Trial identifier.".to_owned())
+    })?;
+    operations::get_trial_result_payload(&state.execution_database, id_of_trial)
         .await
-        .map_err(|error| {
-            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
-        })?;
-    trials
-        .into_iter()
-        .map(TrialInSimulationList::try_from)
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| {
-            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
-        })
+        .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error)))
 }
 
 #[tauri::command]
@@ -441,7 +462,7 @@ pub async fn get_simulation_summary(
     id_of_simulation: String,
 ) -> Result<ResponseOfSimulationSummary, CommandErrorOfSimulation> {
     let id_of_simulation = parse_id_of_simulation(&id_of_simulation)?;
-    operations::get_simulation_summary(&state.database, id_of_simulation)
+    operations::get_simulation_summary(&state.execution_database, id_of_simulation)
         .await
         .map(ResponseOfSimulationSummary::from)
         .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error)))
@@ -459,7 +480,7 @@ pub async fn pause_simulation(
         .await
         .map_err(ErrorOfSimulationCommand::Coordinator)
         .map_err(CommandErrorOfSimulation::from)?;
-    let simulation = operations::get_simulation(&state.database, id)
+    let simulation = operations::get_simulation(&state.execution_database, id)
         .await
         .map_err(|error| {
             CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
@@ -481,7 +502,7 @@ pub async fn resume_simulation(
         .await
         .map_err(ErrorOfSimulationCommand::Coordinator)
         .map_err(CommandErrorOfSimulation::from)?;
-    let simulation = operations::get_simulation(&state.database, id)
+    let simulation = operations::get_simulation(&state.execution_database, id)
         .await
         .map_err(|error| {
             CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
@@ -503,7 +524,7 @@ pub async fn cancel_simulation(
         .await
         .map_err(ErrorOfSimulationCommand::Coordinator)
         .map_err(CommandErrorOfSimulation::from)?;
-    let simulation = operations::get_simulation(&state.database, id)
+    let simulation = operations::get_simulation(&state.execution_database, id)
         .await
         .map_err(|error| {
             CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))

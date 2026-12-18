@@ -45,8 +45,6 @@ pub enum ErrorOfVariantPersistence {
     FingerprintCollision,
     #[error("The same variant appears more than once in an activation update.")]
     DuplicateUpdateOfActivation,
-    #[error("The variant has simulations that must be torn down before deletion.")]
-    SimulationsRequireTeardown,
     #[error("Variant annotations are invalid: {0}")]
     InvalidAnnotations(#[from] ErrorOfVariant),
 }

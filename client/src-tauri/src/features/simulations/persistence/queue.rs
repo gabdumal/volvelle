@@ -1,91 +1,69 @@
-use super::mapping::{RowOfSimulationWithAncestry, build_simulation_with_ancestry_from_row};
+use super::mapping::{RowOfSimulation, build_simulation_from_row};
 use super::*;
 
-/// Atomically activates the FIFO head and acquires the database-enforced
-/// simulation execution lease. Returns `None` when another simulation owns the
-/// lease or the queue is empty.
+/// The durable queue is the ordered set of rows with status `queued`. No mirror
+/// queue table or database lease is needed: the writer transaction and the
+/// unique active-Simulation index serialize activation.
 pub async fn activate_next_queued_simulation(
     database: &SqlitePool,
 ) -> Result<Option<IdOfSimulation>, ErrorOfSimulationPersistence> {
     let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
-
-    let id_of_active_simulation = sqlx::query_scalar::<_, String>(
-        "SELECT id_of_simulation FROM simulation_execution_lease WHERE singleton = 1",
+    let active = sqlx::query_scalar::<_, i64>(
+        "SELECT EXISTS(SELECT 1 FROM simulations WHERE status IN ('running','pausing'))",
     )
-    .fetch_optional(&mut *transaction)
+    .fetch_one(&mut *transaction)
     .await?;
-    if id_of_active_simulation.is_some() {
+    if active != 0 {
         transaction.commit().await?;
         return Ok(None);
     }
 
-    let Some(id_of_simulation) = sqlx::query_scalar::<_, String>(
-        "SELECT id_of_simulation FROM simulation_queue ORDER BY queue_sequence LIMIT 1",
-    )
-    .fetch_optional(&mut *transaction)
-    .await?
-    else {
+    let Some(id) = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM simulations WHERE status = 'queued' ORDER BY queued_at, created_at, id LIMIT 1",
+    ).fetch_optional(&mut *transaction).await? else {
         transaction.commit().await?;
         return Ok(None);
     };
-    // Validate the persisted identifier before activating the row. If stored data
-    // is corrupt, dropping the transaction must leave the queue head queued rather
-    // than committing an active lease that Rust cannot address.
-    let id_of_simulation = id_of_simulation
-        .parse::<IdOfSimulation>()
-        .map_err(|error| ErrorOfSimulationPersistence::InvalidStoredData(error.to_string()))?;
-
-    let result = sqlx::query(
+    let id = id.parse::<IdOfSimulation>().map_err(|error| {
+        ErrorOfSimulationPersistence::InvalidStoredData(format!(
+            "invalid queued Simulation identifier: {error}"
+        ))
+    })?;
+    let updated = sqlx::query(
         "UPDATE simulations SET status = 'running', \
-         started_at = COALESCE(started_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), \
-         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
+         started_at = COALESCE(started_at, strftime('%Y-%m-%dT%H:%M:%fZ','now')), \
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') \
          WHERE id = ? AND status = 'queued'",
     )
-    .bind(id_of_simulation.to_string())
+    .bind(id.to_string())
     .execute(&mut *transaction)
     .await?;
-    if result.rows_affected() != 1 {
+    if updated.rows_affected() != 1 {
         return Err(ErrorOfSimulationPersistence::ConcurrentModification);
     }
-
     transaction.commit().await?;
-    Ok(Some(id_of_simulation))
+    Ok(Some(id))
 }
 
 pub async fn list_queued_simulations(
     database: &SqlitePool,
-) -> Result<Vec<(u32, SimulationWithAncestry)>, ErrorOfSimulationPersistence> {
-    let rows = sqlx::query_as::<_, RowOfSimulationWithAncestry>(
-        "SELECT simulations.id, simulations.name, simulations.notes, \
-         simulations.json_of_configuration, simulations.fingerprint_of_configuration, \
-         simulations.status, \
-         simulations.message_of_failure, simulations.created_at, simulations.updated_at, \
-         simulations.started_at, simulations.finished_at, \
-         variants.id AS id_of_variant, variants.id_of_prototype, prototypes.id_of_project \
-         FROM simulation_queue \
-         INNER JOIN simulations \
-           ON simulations.id = simulation_queue.id_of_simulation \
-         INNER JOIN variants_of_prototype AS variants \
-           ON variants.id = simulations.id_of_variant \
-         INNER JOIN prototypes \
-           ON prototypes.id = variants.id_of_prototype \
-         ORDER BY simulation_queue.queue_sequence",
+) -> Result<Vec<(u32, Simulation)>, ErrorOfSimulationPersistence> {
+    let rows = sqlx::query_as::<_, RowOfSimulation>(
+        "SELECT id, name, notes, json_of_configuration, fingerprint_of_configuration, status, \
+         message_of_failure, created_at, updated_at, started_at, finished_at \
+         FROM simulations WHERE status = 'queued' ORDER BY queued_at, created_at, id",
     )
     .fetch_all(database)
     .await?;
-
     rows.into_iter()
         .enumerate()
         .map(|(index, row)| {
-            let queue_position = u32::try_from(index + 1).map_err(|_| {
+            let position = u32::try_from(index + 1).map_err(|_| {
                 ErrorOfSimulationPersistence::InvalidStoredData(
-                    "The simulation queue position exceeds the supported range".to_owned(),
+                    "The Simulation queue position exceeds the supported range".to_owned(),
                 )
             })?;
-            Ok((
-                queue_position,
-                build_simulation_with_ancestry_from_row(row)?,
-            ))
+            Ok((position, build_simulation_from_row(row)?))
         })
         .collect()
 }
@@ -93,28 +71,46 @@ pub async fn list_queued_simulations(
 pub async fn get_simulation_queue_status(
     database: &SqlitePool,
 ) -> Result<StatusOfSimulationQueue, ErrorOfSimulationPersistence> {
-    let (id_of_active_simulation, count_of_queued_simulations) =
-        sqlx::query_as::<_, (Option<String>, i64)>(
-            "SELECT \
-                (SELECT id_of_simulation FROM simulation_execution_lease WHERE singleton = 1), \
-                (SELECT COUNT(*) FROM simulation_queue)",
-        )
-        .fetch_one(database)
-        .await?;
-
-    let id_of_active_simulation = id_of_active_simulation
+    let (active, queued): (Option<String>, i64) = sqlx::query_as(
+        "SELECT \
+          (SELECT id FROM simulations WHERE status IN ('running','pausing') LIMIT 1), \
+          (SELECT COUNT(*) FROM simulations WHERE status = 'queued')",
+    )
+    .fetch_one(database)
+    .await?;
+    let id_of_active_simulation = active
         .map(|id| {
-            id.parse::<IdOfSimulation>()
-                .map_err(|error| ErrorOfSimulationPersistence::InvalidStoredData(error.to_string()))
+            id.parse::<IdOfSimulation>().map_err(|error| {
+                ErrorOfSimulationPersistence::InvalidStoredData(format!(
+                    "invalid active Simulation identifier: {error}"
+                ))
+            })
         })
         .transpose()?;
-
     Ok(StatusOfSimulationQueue {
         id_of_active_simulation,
-        count_of_queued_simulations: u32::try_from(count_of_queued_simulations).map_err(|_| {
+        count_of_queued_simulations: u32::try_from(queued).map_err(|_| {
             ErrorOfSimulationPersistence::InvalidStoredData(
-                "The simulation queue count exceeds the supported range".to_owned(),
+                "The Simulation queue count exceeds the supported range".to_owned(),
             )
         })?,
     })
+}
+
+pub async fn list_queued_simulations_with_workspace(
+    execution_database: &SqlitePool,
+    workspace_database: &SqlitePool,
+) -> Result<Vec<(u32, SimulationWithAncestry)>, ErrorOfSimulationPersistence> {
+    let queued = list_queued_simulations(execution_database).await?;
+    let mut result = Vec::with_capacity(queued.len());
+    for (position, simulation) in queued {
+        let details = super::simulations::get_simulation_with_workspace(
+            execution_database,
+            workspace_database,
+            *simulation.id(),
+        )
+        .await?;
+        result.push((position, details));
+    }
+    Ok(result)
 }

@@ -1,13 +1,9 @@
-//! One lazily-created Ludii runtime and its application-wide trial-slot leases.
+//! One lazily-created Ludii runtime guarded by a single Tokio Semaphore.
 //!
-//! The Tokio semaphore is the only trial admission allocator in Rust. Every lease
-//! references the same worker and therefore the same child-process generation and
-//! JSON-RPC peer. The persistent Simulation FIFO remains the outer scheduling gate.
+//! The semaphore is the sole Trial concurrency limit. Each permit shares the same
+//! supervised worker process and is released automatically when the Trial task ends.
 
-use std::{
-    collections::BTreeSet,
-    sync::{Arc, Mutex},
-};
+use std::sync::Arc;
 
 use tokio::sync::{OnceCell, OwnedSemaphorePermit, Semaphore};
 
@@ -25,29 +21,24 @@ struct InnerOfLudiiRuntimeSupervisor {
     factory: Arc<FactoryOfLudiiRuntime>,
     worker: OnceCell<Worker>,
     trial_slots: Arc<Semaphore>,
-    slot_indices_in_use: Mutex<BTreeSet<u32>>,
     execution_slot_capacity: usize,
 }
 
 pub struct LeaseOfLudiiRuntime {
-    inner: Arc<InnerOfLudiiRuntimeSupervisor>,
     worker: Worker,
     runtime_instance_id: String,
-    slot_index: u32,
-    permit: Option<OwnedSemaphorePermit>,
+    _permit: OwnedSemaphorePermit,
 }
 
 impl SupervisorOfLudiiRuntime {
     pub fn new(factory: Arc<FactoryOfLudiiRuntime>, execution_slot_capacity: usize) -> Self {
-        // The Kotlin runtime receives this capacity as a signed Int, while Attempt
-        // records persist slot indices as u32. Keep the allocator within both contracts.
+        // The worker receives concurrency as a signed JVM Int.
         let execution_slot_capacity = execution_slot_capacity.min(i32::MAX as usize);
         Self {
             inner: Arc::new(InnerOfLudiiRuntimeSupervisor {
                 factory,
                 worker: OnceCell::new(),
                 trial_slots: Arc::new(Semaphore::new(execution_slot_capacity)),
-                slot_indices_in_use: Mutex::new(BTreeSet::new()),
                 execution_slot_capacity,
             }),
         }
@@ -90,27 +81,10 @@ impl SupervisorOfLudiiRuntime {
         let runtime_instance_id = generation.runtime_instance_id().to_owned();
         let worker = generation.worker();
 
-        let slot_index = {
-            let mut slot_indices =
-                self.inner.slot_indices_in_use.lock().map_err(|_| {
-                    "The Ludii runtime slot allocator lock was poisoned.".to_owned()
-                })?;
-            let slot_index = (0..self.inner.execution_slot_capacity)
-                .find(|index| !slot_indices.contains(&(*index as u32)))
-                .ok_or_else(|| {
-                    "The Ludii runtime slot semaphore and slot allocator became inconsistent."
-                        .to_owned()
-                })? as u32;
-            slot_indices.insert(slot_index);
-            slot_index
-        };
-
         Ok(Some(LeaseOfLudiiRuntime {
-            inner: Arc::clone(&self.inner),
             worker,
             runtime_instance_id,
-            slot_index,
-            permit: Some(permit),
+            _permit: permit,
         }))
     }
 
@@ -137,10 +111,8 @@ impl SupervisorOfLudiiRuntime {
 
     pub fn count_of_leased_trial_slots(&self) -> usize {
         self.inner
-            .slot_indices_in_use
-            .lock()
-            .map(|slots| slots.len())
-            .unwrap_or(self.inner.execution_slot_capacity)
+            .execution_slot_capacity
+            .saturating_sub(self.inner.trial_slots.available_permits())
     }
 
     /// Called only after the coordinator has drained and persisted every in-flight
@@ -158,10 +130,6 @@ impl LeaseOfLudiiRuntime {
         &self.runtime_instance_id
     }
 
-    pub fn slot_index(&self) -> u32 {
-        self.slot_index
-    }
-
     pub fn worker(&self) -> Worker {
         Arc::clone(&self.worker)
     }
@@ -170,25 +138,6 @@ impl LeaseOfLudiiRuntime {
     /// Every concurrent request on the same peer will observe the closed connection.
     pub fn retire(&self) {
         self.worker.retire();
-    }
-}
-
-impl Drop for LeaseOfLudiiRuntime {
-    fn drop(&mut self) {
-        if let Ok(mut slot_indices) = self.inner.slot_indices_in_use.lock() {
-            if !slot_indices.remove(&self.slot_index) {
-                tracing::error!(
-                    runtime_instance_id = %self.runtime_instance_id,
-                    slot_index = self.slot_index,
-                    "A Ludii runtime slot was released more than once"
-                );
-            }
-        } else {
-            tracing::error!("Could not lock the Ludii runtime slot allocator during release");
-        }
-        // Releasing the owned semaphore permit after removing the slot index makes
-        // the index available before another acquisition can observe the permit.
-        self.permit.take();
     }
 }
 
@@ -346,14 +295,13 @@ mod tests {
 
         assert_eq!(count_of_creations.load(Ordering::SeqCst), 1);
         assert_eq!(first.id(), second.id());
-        assert_ne!(first.slot_index(), second.slot_index());
         assert_eq!(supervisor.count_of_leased_trial_slots(), 2);
         drop((first, second));
         assert_eq!(supervisor.count_of_leased_trial_slots(), 0);
     }
 
     #[tokio::test]
-    async fn generic_slot_allocator_releases_and_reuses_each_lease_exactly_once_at_8_12_and_16() {
+    async fn semaphore_permits_are_released_and_reused_at_supported_capacities() {
         for capacity in [8, 12, 16] {
             let FixtureOfSupervisorTest { supervisor, .. } = supervisor_with_factory(capacity);
             let mut leases = Vec::new();
@@ -363,47 +311,22 @@ mod tests {
                         .try_acquire()
                         .await
                         .unwrap()
-                        .expect("every configured slot should be available"),
+                        .expect("slot available"),
                 );
             }
-
-            let mut slot_indices = leases
-                .iter()
-                .map(|lease| lease.slot_index())
-                .collect::<Vec<_>>();
-            slot_indices.sort_unstable();
-            assert_eq!(slot_indices, (0..capacity as u32).collect::<Vec<_>>());
             assert_eq!(supervisor.count_of_leased_trial_slots(), capacity);
             assert!(supervisor.try_acquire().await.unwrap().is_none());
-
-            let released_lease = leases.remove(capacity / 2);
-            let released_slot_index = released_lease.slot_index();
-            drop(released_lease);
+            drop(leases.pop());
             assert_eq!(supervisor.count_of_leased_trial_slots(), capacity - 1);
-
-            let reused_lease = supervisor
-                .try_acquire()
-                .await
-                .unwrap()
-                .expect("dropping one lease should return exactly one slot");
-            assert_eq!(reused_lease.slot_index(), released_slot_index);
-            leases.push(reused_lease);
+            leases.push(
+                supervisor
+                    .try_acquire()
+                    .await
+                    .unwrap()
+                    .expect("released permit reused"),
+            );
             assert_eq!(supervisor.count_of_leased_trial_slots(), capacity);
-
             drop(leases);
-            assert_eq!(supervisor.count_of_leased_trial_slots(), 0);
-            let mut reacquired_leases = Vec::new();
-            for _ in 0..capacity {
-                reacquired_leases.push(
-                    supervisor
-                        .try_acquire()
-                        .await
-                        .unwrap()
-                        .expect("every released slot should be reusable"),
-                );
-            }
-            assert_eq!(supervisor.count_of_leased_trial_slots(), capacity);
-            drop(reacquired_leases);
             assert_eq!(supervisor.count_of_leased_trial_slots(), 0);
         }
     }

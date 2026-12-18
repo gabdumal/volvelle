@@ -99,45 +99,8 @@ pub async fn delete_project(
         return Err(ErrorOfProject::ProjectNotFound);
     }
 
-    // The command first asks the coordinator to tear down every nested simulation.
-    // Recheck under the write lock so a concurrent creation cannot leave an active
-    // or paused simulation behind and cause a partial cascade.
-    let has_non_terminal_simulations = sqlx::query_scalar::<_, i64>(
-        "SELECT EXISTS( \
-            SELECT 1 \
-            FROM simulations \
-            INNER JOIN variants_of_prototype ON variants_of_prototype.id = simulations.id_of_variant \
-            INNER JOIN prototypes ON prototypes.id = variants_of_prototype.id_of_prototype \
-            WHERE prototypes.id_of_project = ? \
-              AND simulations.status NOT IN ('completed', 'cancelled', 'failed') \
-        )",
-    )
-    .bind(id_of_project.to_string())
-    .fetch_one(&mut *transaction)
-    .await
-    .map_err(ErrorOfProject::StorageFailure)?;
-
-    if has_non_terminal_simulations != 0 {
-        return Err(ErrorOfProject::SimulationsRequireTeardown);
-    }
-
-    // Simulations deliberately reference variants with ON DELETE RESTRICT.
-    // Remove terminal simulation history explicitly first; each simulation's
-    // trial history is then deleted by its own ON DELETE CASCADE relationship.
-    sqlx::query(
-        "DELETE FROM simulations \
-         WHERE id_of_variant IN ( \
-            SELECT variants_of_prototype.id \
-            FROM variants_of_prototype \
-            INNER JOIN prototypes ON prototypes.id = variants_of_prototype.id_of_prototype \
-            WHERE prototypes.id_of_project = ? \
-         )",
-    )
-    .bind(id_of_project.to_string())
-    .execute(&mut *transaction)
-    .await
-    .map_err(ErrorOfProject::StorageFailure)?;
-
+    // Simulation history lives in a separate database. The command explicitly
+    // cleans up terminal execution records before reaching this workspace write.
     let result = sqlx::query("DELETE FROM projects WHERE id = ?")
         .bind(id_of_project.to_string())
         .execute(&mut *transaction)

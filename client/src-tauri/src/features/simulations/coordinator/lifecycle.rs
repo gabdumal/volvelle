@@ -183,14 +183,19 @@ impl CoordinatorOfSimulations {
     /// parent rows are removed. No live trial worker is forcibly terminated.
     pub async fn teardown_simulations_of_project(
         &self,
+        workspace_database: &sqlx::SqlitePool,
         id_of_project: IdOfProject,
     ) -> Result<(), String> {
         // Keep the scheduler from activating the next FIFO item between queued
         // descendant cancellations. It may still finish the currently active run.
         let activation_guard = self.scheduler.activation_lock.lock().await;
-        let ids = operations::list_ids_of_simulations_of_project(&self.database, id_of_project)
-            .await
-            .map_err(message_of_operation)?;
+        let ids = operations::list_ids_of_simulations_of_project_in_workspace(
+            &self.database,
+            workspace_database,
+            id_of_project,
+        )
+        .await
+        .map_err(message_of_operation)?;
 
         for id_of_simulation in ids {
             self.teardown_and_wait_for_completion(id_of_simulation)

@@ -41,6 +41,30 @@ pub async fn create_simulation(
     assessment: AssessmentOfExecutionEnvironment,
 ) -> Result<Simulation, ErrorOfSimulationOperation> {
     let stored_variant = persistence::get_variant_snapshot(database, request.id_of_variant).await?;
+    create_simulation_from_snapshot(database, request, assessment, stored_variant).await
+}
+
+/// Creates the frozen execution snapshot from workspace data, then commits only
+/// execution-owned rows to the Simulation database. The two operations are
+/// intentionally not a distributed transaction: a failed execution commit is
+/// reported and never exposed as a partially-created Simulation.
+pub async fn create_simulation_in_workspace(
+    workspace_database: &SqlitePool,
+    execution_database: &SqlitePool,
+    request: RequestToCreateSimulation,
+    assessment: AssessmentOfExecutionEnvironment,
+) -> Result<Simulation, ErrorOfSimulationOperation> {
+    let stored_variant =
+        persistence::get_variant_snapshot(workspace_database, request.id_of_variant).await?;
+    create_simulation_from_snapshot(execution_database, request, assessment, stored_variant).await
+}
+
+async fn create_simulation_from_snapshot(
+    execution_database: &SqlitePool,
+    request: RequestToCreateSimulation,
+    assessment: AssessmentOfExecutionEnvironment,
+    stored_variant: persistence::SnapshotOfVariantFromDatabase,
+) -> Result<Simulation, ErrorOfSimulationOperation> {
     let assignments = request
         .assignments
         .into_iter()
@@ -93,6 +117,6 @@ pub async fn create_simulation(
     })?;
 
     let id_of_simulation = *simulation.id();
-    persistence::insert_simulation(database, &simulation).await?;
-    Ok(persistence::get_simulation(database, id_of_simulation).await?)
+    persistence::insert_simulation(execution_database, &simulation).await?;
+    Ok(persistence::get_simulation(execution_database, id_of_simulation).await?)
 }

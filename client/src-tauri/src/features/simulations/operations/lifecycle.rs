@@ -38,15 +38,11 @@ pub async fn claim_next_pending_trial(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
     runtime_instance_id: &str,
-    slot_index: u32,
 ) -> Result<Option<ClaimOfTrial>, ErrorOfSimulationOperation> {
-    Ok(persistence::claim_next_pending_trial(
-        database,
-        id_of_simulation,
-        runtime_instance_id,
-        slot_index,
+    Ok(
+        persistence::claim_next_pending_trial(database, id_of_simulation, runtime_instance_id)
+            .await?,
     )
-    .await?)
 }
 
 pub async fn finish_trial(
@@ -104,7 +100,7 @@ pub async fn claim_trial_for_test(
     expected_number_of_trial: u32,
     runtime_instance_id: &str,
 ) -> Result<IdOfTrialAttempt, ErrorOfSimulationOperation> {
-    let claim = claim_next_pending_trial(database, id_of_simulation, runtime_instance_id, 0)
+    let claim = claim_next_pending_trial(database, id_of_simulation, runtime_instance_id)
         .await?
         .ok_or(ErrorOfSimulationOperation::Persistence(
             persistence::ErrorOfSimulationPersistence::ConcurrentModification,

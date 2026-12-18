@@ -1,8 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { ResponseOfSimulationDetails } from "@/shared/api/generated/simulations/commands";
 
+import { apiOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
 import { useLifecycleMutationOfSimulation } from "@/features/simulations/data-access/mutations-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { stateOfQuery } from "@/shared/query/state-of-query";
@@ -17,8 +18,33 @@ interface ErrorOfLifecycleAction {
 }
 
 const useSimulationDetails = (simulation: ResponseOfSimulationDetails) => {
+  const queryClient = useQueryClient();
   const summaryQuery = useQuery(queriesOfSimulation.summary(simulation.id));
   const trialsQuery = useQuery(queriesOfSimulation.trials(simulation.id));
+  const [isLoadingMoreTrials, setIsLoadingMoreTrials] = useState(false);
+  const [errorOfLoadingMoreTrials, setErrorOfLoadingMoreTrials] = useState<Error | null>(null);
+
+  const loadMoreTrials = async (): Promise<void> => {
+    const nextOffset = trialsQuery.data?.nextOffset;
+    if (nextOffset === null || typeof nextOffset === "undefined" || isLoadingMoreTrials) {
+      return;
+    }
+
+    setIsLoadingMoreTrials(true);
+    setErrorOfLoadingMoreTrials(null);
+    try {
+      const nextPage = await apiOfSimulation.listTrials(simulation.id, nextOffset);
+      queryClient.setQueryData(queriesOfSimulation.trials(simulation.id).queryKey, (previous) => ({
+        items: [...(previous?.items ?? []), ...nextPage.items],
+        nextOffset: nextPage.nextOffset,
+      }));
+    } catch (error) {
+      setErrorOfLoadingMoreTrials(
+        error instanceof Error ? error : new Error("Could not load more Trial records."),
+      );
+    }
+    setIsLoadingMoreTrials(false);
+  };
   const [recordedErrorOfLifecycleAction, setRecordedErrorOfLifecycleAction] =
     useState<ErrorOfLifecycleAction | null>(null);
   const errorOfLifecycleAction =
@@ -69,6 +95,7 @@ const useSimulationDetails = (simulation: ResponseOfSimulationDetails) => {
 
   return {
     errorOfLifecycleAction,
+    errorOfLoadingMoreTrials,
     handleCancel: () => {
       executeLifecycleAction(cancelMutation);
     },
@@ -78,7 +105,9 @@ const useSimulationDetails = (simulation: ResponseOfSimulationDetails) => {
     handleResume: () => {
       executeLifecycleAction(resumeMutation);
     },
+    isLoadingMoreTrials,
     isPendingMutation,
+    loadMoreTrials,
     retrySummary,
     retryTrials,
     stateOfSummary: stateOfQuery(summaryQuery),

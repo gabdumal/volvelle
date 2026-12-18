@@ -56,10 +56,13 @@ const PageToViewSimulationDetails = ({
 }: PropsOfPageToViewSimulationDetails) => {
   const {
     errorOfLifecycleAction,
+    errorOfLoadingMoreTrials,
     handleCancel,
     handlePause,
     handleResume,
+    isLoadingMoreTrials,
     isPendingMutation,
+    loadMoreTrials,
     retrySummary,
     retryTrials,
     stateOfSummary,
@@ -161,7 +164,13 @@ const PageToViewSimulationDetails = ({
 
       <SectionOfSimulationPlayerAssignments configuration={configuration} />
 
-      <SectionOfSimulationTrialHistory onRetry={retryTrials} stateOfTrials={stateOfTrials} />
+      <SectionOfSimulationTrialHistory
+        errorOfLoadingMore={errorOfLoadingMoreTrials}
+        isLoadingMore={isLoadingMoreTrials}
+        onLoadMore={loadMoreTrials}
+        onRetry={retryTrials}
+        stateOfTrials={stateOfTrials}
+      />
     </Page>
   );
 };

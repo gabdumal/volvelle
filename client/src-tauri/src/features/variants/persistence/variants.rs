@@ -189,8 +189,8 @@ pub async fn get_prototype_source(
         .ok_or(ErrorOfVariantPersistence::PrototypeNotFound)
 }
 
-/// Deletes a variant and its terminal simulation history atomically.
-/// Active simulations must be cancelled by the coordinator before this operation.
+/// Deletes a Variant from the workspace database. The command explicitly removes
+/// its terminal execution history from the separate execution database beforehand.
 pub async fn delete_variant(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
@@ -218,30 +218,8 @@ pub async fn delete_variant(
         return Err(ErrorOfVariantPersistence::VariantNotFound);
     }
 
-    // The command first tears down every simulation and waits for worker-control
-    // release. Recheck under the write lock so a concurrent create cannot leave an
-    // active or paused simulation behind and cause a partial cascade.
-    let has_non_terminal_simulations = sqlx::query_scalar::<_, i64>(
-        "SELECT EXISTS( \
-            SELECT 1 FROM simulations \
-            WHERE id_of_variant = ? \
-              AND status NOT IN ('completed', 'cancelled', 'failed') \
-        )",
-    )
-    .bind(id_of_variant.to_string())
-    .fetch_one(&mut *transaction)
-    .await?;
-    if has_non_terminal_simulations != 0 {
-        return Err(ErrorOfVariantPersistence::SimulationsRequireTeardown);
-    }
-
-    // Simulation rows reference variants with ON DELETE RESTRICT. Remove their
-    // terminal history explicitly; each simulation's trial history cascades.
-    sqlx::query("DELETE FROM simulations WHERE id_of_variant = ?")
-        .bind(id_of_variant.to_string())
-        .execute(&mut *transaction)
-        .await?;
-
+    // Simulation history belongs to the separate execution database. The
+    // command tears down workers and deletes terminal history before this write.
     let result =
         sqlx::query("DELETE FROM variants_of_prototype WHERE id = ? AND id_of_prototype = ?")
             .bind(id_of_variant.to_string())

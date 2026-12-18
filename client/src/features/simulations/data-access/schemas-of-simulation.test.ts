@@ -11,6 +11,7 @@ import {
   SCHEMA_OF_SIMULATION_LIFECYCLE,
   SCHEMA_OF_SIMULATION_QUEUE_STATUS,
   SCHEMA_OF_SIMULATION_UPDATE,
+  SCHEMA_OF_TRIAL_PAGE,
   parseConfigurationOfSimulation,
   parseResultOfTrial,
 } from "@/features/simulations/data-access/schemas-of-simulation";
@@ -54,6 +55,7 @@ describe("Simulation creation requirements response schema", () => {
 });
 
 const COUNT_OF_ONE = 1;
+const NUMBER_OF_FIRST_TRIAL = 1;
 const NUMBER_OF_PLAYER_ONE = 1;
 
 const isRecord = function isRecord(value: unknown): value is Record<string, unknown> {
@@ -115,6 +117,37 @@ describe("Simulation API response schemas", () => {
     idOfProject: "project-1",
     idOfPrototype: "prototype-1",
   } as const;
+
+  it("preserves full-range unsigned Trial metrics as decimal strings", () => {
+    const trialPage = {
+      items: [
+        {
+          countOfMoves: "18446744073709551615",
+          createdAt: "2026-12-18T00:00:00Z",
+          durationInMilliseconds: "18446744073709551615",
+          finishedAt: null,
+          id: "trial-1",
+          idOfSimulation: "simulation-1",
+          messageOfFailure: null,
+          number: NUMBER_OF_FIRST_TRIAL,
+          numberOfWinningPlayer: null,
+          startedAt: null,
+          status: "completed",
+          terminationReason: "gameEnded",
+        },
+      ],
+      nextOffset: null,
+    };
+
+    const parsed = SCHEMA_OF_TRIAL_PAGE.parse(trialPage);
+    expect(parsed.items[0]?.durationInMilliseconds).toBe("18446744073709551615");
+    expect(
+      SCHEMA_OF_TRIAL_PAGE.safeParse({
+        ...trialPage,
+        items: [{ ...trialPage.items[0], durationInMilliseconds: Number.MAX_SAFE_INTEGER }],
+      }).success,
+    ).toBe(false);
+  });
 
   it("validates queued simulation entries and positions", () => {
     expect(SCHEMA_OF_SIMULATION_IN_QUEUE.safeParse({ queuePosition: 1, simulation }).success).toBe(

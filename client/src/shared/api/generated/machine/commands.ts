@@ -10,7 +10,7 @@ export const commands = {
 	getMachineSettings: (options?: InvokeOptions) => __TAURI_INVOKE<ResponseOfMachineSettings_Serialize>("get_machine_settings", undefined, options),
 	/**
 	 * Saves the user's optional lower trial-slot ceiling for the next application launch.
-	 * The running JVM allocator is intentionally not resized during the current session.
+	 * The execution semaphore is intentionally not resized during the current session.
 	 */
 	updateTrialSlotPreference: (request: RequestToUpdateTrialSlotPreference, options?: InvokeOptions) => typedError<ResponseOfMachineSettings_Serialize, CommandErrorOfMachineSettings>(__TAURI_INVOKE("update_trial_slot_preference", { request }, options)),
 };
@@ -106,13 +106,13 @@ export type CommandErrorOfMachineSettings = {
 };
 
 /**
- *  The startup memory-admission estimate for the one JVM and its logical trial slots.
+ *  The startup memory-admission estimate for the JVM and generic Trial workload envelope.
  *  Every byte count is serialized as a decimal string to preserve the full `u64` range.
  */
 export type MemoryAdmissionForMachineSettings = MemoryAdmissionForMachineSettings_Serialize | MemoryAdmissionForMachineSettings_Deserialize;
 
 /**
- *  The startup memory-admission estimate for the one JVM and its logical trial slots.
+ *  The startup memory-admission estimate for the JVM and generic Trial workload envelope.
  *  Every byte count is serialized as a decimal string to preserve the full `u64` range.
  */
 export type MemoryAdmissionForMachineSettings_Deserialize = {
@@ -130,7 +130,7 @@ export type MemoryAdmissionForMachineSettings_Deserialize = {
 };
 
 /**
- *  The startup memory-admission estimate for the one JVM and its logical trial slots.
+ *  The startup memory-admission estimate for the JVM and generic Trial workload envelope.
  *  Every byte count is serialized as a decimal string to preserve the full `u64` range.
  */
 export type MemoryAdmissionForMachineSettings_Serialize = {
@@ -150,8 +150,8 @@ export type MemoryAdmissionForMachineSettings_Serialize = {
 /**
  *  Optional user-selected ceiling for concurrently executing trials.
  * 
- *  `AllAvailable` means use the complete hard resource-admitted capacity. `Limited`
- *  expresses the user's own lower ceiling; it is not inferred from CPU or performance.
+ *  `AllAvailable` means use all effective CPU parallelism. `Limited` expresses
+ *  the user's own lower ceiling; it is not inferred from performance.
  */
 export type PreferenceOfTrialSlots = { mode: "all_available" } | { mode: "limited"; limit: number };
 

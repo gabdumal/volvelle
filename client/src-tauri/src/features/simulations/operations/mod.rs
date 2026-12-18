@@ -93,7 +93,10 @@ mod reads;
 #[cfg(test)]
 mod tests;
 
-pub use creation::{create_simulation, delete_simulation, update_annotations_of_simulation};
+pub use creation::{
+    create_simulation, create_simulation_in_workspace, delete_simulation,
+    update_annotations_of_simulation,
+};
 #[cfg(test)]
 pub use lifecycle::claim_trial_for_test;
 pub use lifecycle::{
@@ -102,10 +105,12 @@ pub use lifecycle::{
 };
 pub use queue::{
     QueuedSimulation, activate_next_queued_simulation, get_simulation_queue_status,
-    list_queued_simulations,
+    list_queued_simulations, list_queued_simulations_in_workspace,
 };
 pub use reads::{
-    get_simulation, get_simulation_details, get_simulation_summary,
-    list_ids_of_simulations_of_project, list_ids_of_simulations_of_variant,
-    list_running_trial_attempts, list_simulations_of_variant, list_trials_of_simulation,
+    get_simulation, get_simulation_details_in_workspace, get_simulation_summary,
+    get_trial_result_payload, get_trial_summaries, list_ids_of_simulations_of_project_in_workspace,
+    list_ids_of_simulations_of_variant, list_running_trial_attempts, list_simulations_of_variant,
 };
+#[cfg(test)]
+pub(crate) use reads::{get_simulation_details, list_trials_of_simulation};

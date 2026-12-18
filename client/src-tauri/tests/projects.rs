@@ -1,14 +1,28 @@
 mod support;
 
+use sqlx::SqlitePool;
+use tempfile::TempDir;
 use volvelle_lib::{
     features::projects::{
         errors::ErrorOfProject,
         operations::{create_project, delete_project, get_project, list_projects, update_project},
     },
+    infrastructure::database::{connect_execution_database, connect_workspace_database},
     shared::domain::ids::{
         IdOfOriginDefinition, IdOfPrototype, IdOfSimulation, IdOfTrial, IdOfVariant,
     },
 };
+
+async fn temporary_databases() -> (TempDir, SqlitePool, SqlitePool) {
+    let directory = tempfile::tempdir().expect("temporary database directory should be created");
+    let workspace = connect_workspace_database(directory.path().join("workspace.sqlite3"))
+        .await
+        .expect("temporary workspace database should be initialized");
+    let execution = connect_execution_database(directory.path().join("simulation-runs.sqlite3"))
+        .await
+        .expect("temporary execution database should be initialized");
+    (directory, workspace, execution)
+}
 
 #[tokio::test]
 async fn creates_lists_updates_and_deletes_projects() {
@@ -82,8 +96,8 @@ async fn persists_projects_across_database_reopen() {
         .unwrap();
     database.close().await;
 
-    let reopened = volvelle_lib::infrastructure::database::connect_database(
-        directory.path().join("volvelle.sqlite3"),
+    let reopened = volvelle_lib::infrastructure::database::connect_workspace_database(
+        directory.path().join("workspace.sqlite3"),
     )
     .await
     .unwrap();
@@ -92,104 +106,93 @@ async fn persists_projects_across_database_reopen() {
 }
 
 #[tokio::test]
-async fn deletes_nested_terminal_simulations_and_their_trial_history_atomically() {
-    let (_directory, database) = support::temporary_database().await;
-    let project = create_project(&database, "Nested resources", "")
+async fn deleting_a_workspace_project_does_not_mutate_the_separate_execution_database() {
+    let (_directory, workspace, execution) = temporary_databases().await;
+    let project = create_project(&workspace, "Nested resources", "")
         .await
         .unwrap();
     let id_of_prototype = IdOfPrototype::new_v4();
-    let id_of_variant = IdOfVariant::new_v4();
     let id_of_origin_definition = IdOfOriginDefinition::new_v4();
+    let id_of_variant = IdOfVariant::new_v4();
     let id_of_simulation = IdOfSimulation::new_v4();
     let id_of_trial = IdOfTrial::new_v4();
 
     sqlx::query(
-        "INSERT INTO prototypes          (id, id_of_project, name, key_of_name, notes, name_of_source_file, content)          VALUES (?, ?, 'Prototype', 'prototype', '', 'game.lud', '(game \"test\")')",
+        "INSERT INTO prototypes (id, id_of_project, name, key_of_name, notes, name_of_source_file, content) \
+         VALUES (?, ?, 'Prototype', 'prototype', '', 'game.lud', '(game \"test\")')",
     )
     .bind(id_of_prototype.to_string())
     .bind(project.id().to_string())
-    .execute(&database)
+    .execute(&workspace)
     .await
     .unwrap();
-    sqlx::query("INSERT INTO origin_definitions_of_prototype (id, id_of_prototype, kind, display_name, declaration_order) VALUES (?, ?, 'defaultGame', 'Default game', 0)")
-        .bind(id_of_origin_definition.to_string())
-        .bind(id_of_prototype.to_string())
-        .execute(&database).await.unwrap();
     sqlx::query(
-        "INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint) VALUES (?, ?, NULL, NULL, '', 'sha256:b452ff32de79105070365f5e7632a21f9abd29f57e0522bd488b022625a53e23')",
+        "INSERT INTO origin_definitions_of_prototype \
+         (id, id_of_prototype, kind, display_name, declaration_order) \
+         VALUES (?, ?, 'defaultGame', 'Default game', 0)",
+    )
+    .bind(id_of_origin_definition.to_string())
+    .bind(id_of_prototype.to_string())
+    .execute(&workspace)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint) \
+         VALUES (?, ?, NULL, NULL, '', 'variant-fingerprint')",
     )
     .bind(id_of_variant.to_string())
     .bind(id_of_prototype.to_string())
-    .execute(&database)
+    .execute(&workspace)
     .await
     .unwrap();
-    sqlx::query("UPDATE variants_of_prototype SET is_active = 1 WHERE id = ?")
-        .bind(id_of_variant.to_string())
-        .execute(&database)
-        .await
-        .unwrap();
-    sqlx::query("INSERT INTO origins_of_variant (id_of_variant, id_of_origin_definition, id_of_prototype) VALUES (?, ?, ?)")
-        .bind(id_of_variant.to_string())
-        .bind(id_of_origin_definition.to_string())
-        .bind(id_of_prototype.to_string())
-        .execute(&database).await.unwrap();
     sqlx::query(
-        "INSERT INTO simulations          (id, name, notes, id_of_variant, status, fingerprint_of_configuration, json_of_configuration, count_of_trials_requested)          VALUES (?, 'Simulation', '', ?, 'queued', 'configuration-fingerprint', '{}', 1)",
+        "INSERT INTO origins_of_variant (id_of_variant, id_of_origin_definition, id_of_prototype) \
+         VALUES (?, ?, ?)",
+    )
+    .bind(id_of_variant.to_string())
+    .bind(id_of_origin_definition.to_string())
+    .bind(id_of_prototype.to_string())
+    .execute(&workspace)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO simulations (id, name, notes, id_of_variant, status, fingerprint_of_configuration, \
+         json_of_configuration, count_of_trials_requested) \
+         VALUES (?, 'Simulation', '', ?, 'queued', 'configuration-fingerprint', '{}', 1)",
     )
     .bind(id_of_simulation.to_string())
     .bind(id_of_variant.to_string())
-    .execute(&database)
+    .execute(&execution)
     .await
     .unwrap();
     sqlx::query(
-        "INSERT INTO trials_of_simulation (id, id_of_simulation, number_of_trial, seed_of_game, status)          VALUES (?, ?, 1, 101, 'pending')",
+        "INSERT INTO trials_of_simulation (id, id_of_simulation, number_of_trial, seed_of_game, status) \
+         VALUES (?, ?, 1, 101, 'pending')",
     )
     .bind(id_of_trial.to_string())
     .bind(id_of_simulation.to_string())
-    .execute(&database)
+    .execute(&execution)
     .await
     .unwrap();
 
-    let result = delete_project(&database, *project.id()).await;
+    delete_project(&workspace, *project.id()).await.unwrap();
     assert!(matches!(
-        result,
-        Err(ErrorOfProject::SimulationsRequireTeardown)
-    ));
-
-    let count_of_simulations =
-        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM simulations WHERE id = ?")
-            .bind(id_of_simulation.to_string())
-            .fetch_one(&database)
-            .await
-            .unwrap();
-    assert_eq!(count_of_simulations, 1);
-    assert!(get_project(&database, *project.id()).await.is_ok());
-
-    sqlx::query("UPDATE simulations SET status = 'cancelled' WHERE id = ?")
-        .bind(id_of_simulation.to_string())
-        .execute(&database)
-        .await
-        .unwrap();
-
-    delete_project(&database, *project.id()).await.unwrap();
-
-    let count_of_remaining_simulations =
-        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM simulations WHERE id = ?")
-            .bind(id_of_simulation.to_string())
-            .fetch_one(&database)
-            .await
-            .unwrap();
-    let count_of_remaining_trials =
-        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM trials_of_simulation WHERE id = ?")
-            .bind(id_of_trial.to_string())
-            .fetch_one(&database)
-            .await
-            .unwrap();
-
-    assert_eq!(count_of_remaining_simulations, 0);
-    assert_eq!(count_of_remaining_trials, 0);
-    assert!(matches!(
-        get_project(&database, *project.id()).await,
+        get_project(&workspace, *project.id()).await,
         Err(ErrorOfProject::ProjectNotFound)
     ));
+
+    let remaining_simulations =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM simulations WHERE id = ?")
+            .bind(id_of_simulation.to_string())
+            .fetch_one(&execution)
+            .await
+            .unwrap();
+    let remaining_trials =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM trials_of_simulation WHERE id = ?")
+            .bind(id_of_trial.to_string())
+            .fetch_one(&execution)
+            .await
+            .unwrap();
+    assert_eq!(remaining_simulations, 1);
+    assert_eq!(remaining_trials, 1);
 }

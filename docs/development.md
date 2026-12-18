@@ -44,6 +44,8 @@ Tauri's `beforeDevCommand` prepares the Kotlin `:ludii-worker` distribution, reg
 
 `pnpm dev` starts only the frontend. It does not start Tauri commands, Rust persistence, or the Ludii worker.
 
+On first launch, the desktop app creates a new `volvelle-v2/` directory under Tauri's application-data directory. It stores `workspace.sqlite3`, `simulation-runs.sqlite3`, and machine settings there, and applies the two independent SQLx migrations. The previous `volvelle.sqlite3` database and old settings remain untouched as a reference; this incompatible redesign does not automatically import or migrate old data.
+
 To build a desktop package, run from `client/`:
 
 ```sh

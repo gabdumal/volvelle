@@ -22,6 +22,7 @@ vi.mock("@/features/machine/data-access/api-of-machine", () => ({
 }));
 
 const COUNT_OF_AVAILABLE_PARALLELISM = 8;
+const COUNT_OF_EXPECTED_CONCURRENCY_LABELS = 2;
 const COUNT_OF_PHYSICAL_CORES = 8;
 const COUNT_OF_CUSTOM_TRIAL_SLOTS = 4;
 const COUNT_OF_ESTIMATED_MEMORY_SUPPORTED_SLOTS = 10;
@@ -87,7 +88,9 @@ describe("SectionOfPerformance", () => {
     expect(screen.getByText("13.5 GiB")).toBeInTheDocument();
     expect(screen.getByText("Current session concurrency ceiling")).toBeInTheDocument();
     expect(screen.getByText("Saved maximum concurrent trials after restart")).toBeInTheDocument();
-    expect(screen.getAllByText(`${COUNT_OF_AVAILABLE_PARALLELISM} trial slots`)).toHaveLength(2);
+    expect(screen.getAllByText(`${COUNT_OF_AVAILABLE_PARALLELISM} trial slots`)).toHaveLength(
+      COUNT_OF_EXPECTED_CONCURRENCY_LABELS,
+    );
     expect(
       screen.getByText(`${COUNT_OF_ESTIMATED_MEMORY_SUPPORTED_SLOTS} trial slots`),
     ).toBeInTheDocument();

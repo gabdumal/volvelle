@@ -1,5 +1,6 @@
 use sqlx::FromRow;
 
+#[cfg(test)]
 use crate::shared::domain::ids::{IdOfProject, IdOfPrototype, IdOfVariant};
 
 use super::*;
@@ -19,6 +20,7 @@ pub(super) struct RowOfSimulation {
     finished_at: Option<String>,
 }
 
+#[cfg(test)]
 #[derive(Debug, FromRow)]
 pub(super) struct RowOfSimulationWithAncestry {
     #[sqlx(flatten)]
@@ -43,6 +45,7 @@ pub(super) struct RowOfTrial {
     finished_at: Option<String>,
 }
 
+#[cfg(test)]
 pub(super) fn build_simulation_with_ancestry_from_row(
     row: RowOfSimulationWithAncestry,
 ) -> Result<SimulationWithAncestry, ErrorOfSimulationPersistence> {

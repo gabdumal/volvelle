@@ -2,7 +2,7 @@
 
 Volvelle is a local-first desktop workspace for tabletop-game design and experimentation. Projects organize Ludii game Prototypes; Configurations/Variants capture concrete option selections; Simulations freeze a configuration, agent assignments, execution settings, and a requested number of Trials; Results expose compact Trial summaries and detailed individual outcomes.
 
-The desktop stack is Tauri 2, React 19, TypeScript, TanStack Router/Query, Rust, Tokio, SQLx, SQLite, Kotlin/JVM, and Ludii 1.3.14. Rust owns application state, persistence, Simulation scheduling, concurrency admission, and worker supervision. The Kotlin worker is a thin Ludii adapter: it inspects and compiles games, discovers agents, and executes individual Trial requests. It does not own scheduling or a separate concurrency policy.
+The desktop stack is Tauri 2, React 19, TypeScript, TanStack Router/Query, Rust, Tokio, SQLx, SQLite, Kotlin/JVM, and Ludii 1.3.14. Rust owns application state, the separate workspace and Simulation databases, Simulation scheduling, concurrency admission, and worker supervision. Trial history is paginated and stores full results separately from compact Trial rows. The Kotlin worker is a thin Ludii adapter: it inspects and compiles games, discovers agents, and executes individual Trial requests. It does not own scheduling or a separate concurrency policy.
 
 The Kotlin worker is a single Gradle application module (`:ludii-worker`) with JSON-RPC over stdio. The previous transport/service/runtime Gradle module split, worker-side admission gate, production benchmark instrumentation, and benchmark campaign scripts are not part of the simplified design.
 
@@ -17,11 +17,12 @@ The Kotlin worker is a single Gradle application module (`:ludii-worker`) with J
 
 ```text
 client/src/              React/TypeScript application, routes, features, and shared UI
-client/src-tauri/        Tauri shell, Rust domain/application code, SQLite schema, and tests
+client/src-tauri/        Tauri shell, Rust domain/application code, separate SQLite migrations, and tests
 ludii-service/           Single-module Kotlin/JVM Ludii worker
 ludii-service/ludii-worker/src/main/   Worker implementation
 ludii-service/ludii-worker/src/test/   Worker tests and Ludii fixtures
-database/                SQLite migrations (where present)
+client/src-tauri/migrations/workspace/  Initial schema for workspace-owned data
+client/src-tauri/migrations/execution/  Initial schema for Simulation and Trial data
 docs/                    Architecture, development, testing, and Kotlin guidance
 AGENTS.md                Repository-specific coding-agent workflow
 ```

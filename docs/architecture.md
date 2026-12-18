@@ -58,7 +58,7 @@ Simulation lifecycle, immutable execution snapshots, requested Trial counts, com
 
 The Simulation snapshot must be self-contained. After creation, execution must not read mutable workspace rows, and later Prototype/Variant edits must not change an existing Simulation. The two files have no cross-database foreign keys or distributed transactions. Rust owns both databases; the worker never opens them.
 
-**Migration status:** the current repository has not yet completed this persistence redesign. The current SQLite schema and access path still use the existing single-database model. The split, immutable snapshot boundary, compact Trial/payload separation, pagination, and aggregate SQL queries remain explicit follow-up work; they are not represented as implemented by this simplification patch.
+The repository implements this split with independent SQLx migration sets. A Simulation is validated against workspace data, then stored with a self-contained snapshot in the execution database. Execution does not reread mutable workspace rows. Trial history reads compact, paginated rows; full result JSON is stored in `trial_result_payloads` and fetched only for an individual Trial. Summary and player-outcome views are calculated with SQL aggregates. The previous single-database migration is deleted and replaced by two initial schemas. New data lives under Tauri application data in `volvelle-v2/`; the old `volvelle.sqlite3` and settings remain untouched and are not automatically migrated.
 
 ## Execution target
 
@@ -68,7 +68,7 @@ The maximum concurrency is based on effective CPU availability from the operatin
 
 The Kotlin worker handles an individual Trial and returns its result. It does not allocate execution slots or maintain a second admission policy. It must not access either database. Its request/response methods, framing, serialization boundary, and DTO grouping are documented in [`worker-protocol.md`](../ludii-service/docs/worker-protocol.md).
 
-**Migration status:** this patch removes the Kotlin worker's independent admission gate and keeps Trial scheduling in Rust. Existing Rust runtime-generation, lease, and memory-safety mechanisms are retained where they support the current process and interruption-recovery behavior; they have not all been replaced by the minimal coordinator described above.
+The coordinator derives pending work from durable Simulation/Trial status, admits work through one Tokio Semaphore, supervises one worker process, and persists each completed Trial through one execution-database path. The former Simulation execution-lease table and slot-index allocator are gone. A compact Trial-attempt record remains to fence stale worker responses and identify Trials interrupted by a process crash; it is recovery state, not a second scheduler or slot allocator.
 
 ## UI data and progress
 

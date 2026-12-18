@@ -2,11 +2,12 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::{
-    model::{ConfigurationOfSimulation, Simulation, StatusOfSimulation, Trial},
+    model::{ConfigurationOfSimulation, Simulation, StatusOfSimulation},
     operations::{
         AssignmentRequestedByUser, RequestToCreateSimulation as RequestToCreateSimulationDomain,
         SimulationWithAncestry,
     },
+    persistence::{PageOfTrialSummaries, TrialSummary},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -203,31 +204,56 @@ pub struct TrialInSimulationList {
     pub number: u32,
     pub status: String,
     pub termination_reason: Option<String>,
-    pub result_json: Option<String>,
+    pub number_of_winning_player: Option<u32>,
+    /// Decimal strings preserve the full u64 range across the JavaScript boundary.
+    pub duration_in_milliseconds: Option<String>,
+    pub count_of_moves: Option<String>,
     pub message_of_failure: Option<String>,
     pub created_at: String,
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
 }
 
-impl TryFrom<Trial> for TrialInSimulationList {
-    type Error = serde_json::Error;
-
-    fn try_from(trial: Trial) -> Result<Self, Self::Error> {
-        Ok(Self {
-            id: trial.id().to_string(),
-            id_of_simulation: trial.id_of_simulation().to_string(),
-            number: trial.number(),
-            status: format!("{:?}", trial.status()).to_lower_camel_case(),
+impl From<TrialSummary> for TrialInSimulationList {
+    fn from(trial: TrialSummary) -> Self {
+        Self {
+            id: trial.id.to_string(),
+            id_of_simulation: trial.id_of_simulation.to_string(),
+            number: trial.number,
+            status: format!("{:?}", trial.status).to_lower_camel_case(),
             termination_reason: trial
-                .termination_reason()
+                .termination_reason
                 .map(|reason| format!("{reason:?}").to_lower_camel_case()),
-            result_json: trial.result().map(serde_json::to_string).transpose()?,
-            message_of_failure: trial.message_of_failure().map(str::to_owned),
-            created_at: trial.created_at().to_owned(),
-            started_at: trial.started_at().map(str::to_owned),
-            finished_at: trial.finished_at().map(str::to_owned),
-        })
+            number_of_winning_player: trial.number_of_winning_player,
+            duration_in_milliseconds: trial
+                .duration_in_milliseconds
+                .map(|value| value.to_string()),
+            count_of_moves: trial.count_of_moves.map(|value| value.to_string()),
+            message_of_failure: trial.message_of_failure,
+            created_at: trial.created_at,
+            started_at: trial.started_at,
+            finished_at: trial.finished_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ResponseOfTrialPage {
+    pub items: Vec<TrialInSimulationList>,
+    pub next_offset: Option<u32>,
+}
+
+impl From<PageOfTrialSummaries> for ResponseOfTrialPage {
+    fn from(page: PageOfTrialSummaries) -> Self {
+        Self {
+            items: page
+                .items
+                .into_iter()
+                .map(TrialInSimulationList::from)
+                .collect(),
+            next_offset: page.next_offset,
+        }
     }
 }
 
@@ -313,9 +339,14 @@ impl ToLowerCamelCase for String {
 mod tests {
     use super::{
         AssignmentOfAgentForSimulation, LudiiAgentsForGame, RequestToCreateSimulation,
-        RequestToUpdateSimulationAnnotations, StatusOfSimulation,
+        RequestToUpdateSimulationAnnotations, StatusOfSimulation, TrialInSimulationList,
     };
-    use crate::features::simulations::operations::RequestToCreateSimulation as RequestToCreateSimulationDomain;
+    use crate::features::simulations::{
+        model::{StatusOfTrial, TerminationReasonOfTrial},
+        operations::RequestToCreateSimulation as RequestToCreateSimulationDomain,
+        persistence::TrialSummary,
+    };
+    use crate::shared::domain::ids::{IdOfSimulation, IdOfTrial};
 
     fn request() -> RequestToCreateSimulation {
         RequestToCreateSimulation {
@@ -363,6 +394,34 @@ mod tests {
 
         assert_eq!(request.name, "Updated simulation");
         assert_eq!(request.notes, "Updated notes");
+    }
+
+    #[test]
+    fn trial_history_preserves_unsigned_metrics_as_decimal_strings() {
+        let trial = TrialSummary {
+            id: IdOfTrial::new_v4(),
+            id_of_simulation: IdOfSimulation::new_v4(),
+            number: 1,
+            status: StatusOfTrial::Completed,
+            termination_reason: Some(TerminationReasonOfTrial::GameEnded),
+            number_of_winning_player: Some(1),
+            duration_in_milliseconds: Some(u64::MAX),
+            count_of_moves: Some(u64::MAX),
+            message_of_failure: None,
+            created_at: "2026-12-18T00:00:00Z".to_owned(),
+            started_at: None,
+            finished_at: None,
+        };
+
+        let serialized = serde_json::to_value(TrialInSimulationList::from(trial)).unwrap();
+        assert_eq!(
+            serialized["durationInMilliseconds"],
+            serde_json::json!(u64::MAX.to_string())
+        );
+        assert_eq!(
+            serialized["countOfMoves"],
+            serde_json::json!(u64::MAX.to_string())
+        );
     }
 
     #[test]

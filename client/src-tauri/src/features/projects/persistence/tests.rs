@@ -7,7 +7,7 @@ use crate::{
         model::{AttributesOfProject, Project},
     },
     infrastructure::database::connect_database,
-    shared::domain::ids::{IdOfProject, IdOfSimulation},
+    shared::domain::ids::IdOfProject,
 };
 
 use super::{delete_project, get_project, insert_project, list_projects, update_project};
@@ -143,7 +143,7 @@ async fn returns_not_found_when_updating_a_missing_project() {
 }
 
 #[tokio::test]
-async fn refuses_project_deletion_without_removing_a_queued_descendant_simulation() {
+async fn workspace_project_deletion_does_not_depend_on_execution_database_rows() {
     use crate::features::simulations::test_support::database_with_variant;
 
     let (_directory, database, id_of_variant) = database_with_variant().await;
@@ -159,45 +159,12 @@ async fn refuses_project_deletion_without_removing_a_queued_descendant_simulatio
     .unwrap()
     .parse::<IdOfProject>()
     .unwrap();
-    let id_of_simulation = IdOfSimulation::new_v4();
 
-    sqlx::query(
-        "INSERT INTO simulations \
-         (id, name, notes, id_of_variant, status, fingerprint_of_configuration, \
-          json_of_configuration, count_of_trials_requested) \
-         VALUES (?, 'Queued simulation', '', ?, 'queued', 'fingerprint', '{}', 1)",
-    )
-    .bind(id_of_simulation.to_string())
-    .bind(id_of_variant.to_string())
-    .execute(&database)
-    .await
-    .unwrap();
-
-    assert!(matches!(
-        delete_project(&database, id_of_project).await,
-        Err(ErrorOfProject::SimulationsRequireTeardown)
-    ));
-
+    delete_project(&database, id_of_project).await.unwrap();
     let project_count = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM projects WHERE id = ?")
         .bind(id_of_project.to_string())
         .fetch_one(&database)
         .await
         .unwrap();
-    let simulation_status =
-        sqlx::query_scalar::<_, String>("SELECT status FROM simulations WHERE id = ?")
-            .bind(id_of_simulation.to_string())
-            .fetch_one(&database)
-            .await
-            .unwrap();
-    let queue_count = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM simulation_queue WHERE id_of_simulation = ?",
-    )
-    .bind(id_of_simulation.to_string())
-    .fetch_one(&database)
-    .await
-    .unwrap();
-
-    assert_eq!(project_count, 1);
-    assert_eq!(simulation_status, "queued");
-    assert_eq!(queue_count, 1);
+    assert_eq!(project_count, 0);
 }

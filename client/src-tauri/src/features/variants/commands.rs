@@ -21,8 +21,6 @@ use super::{
     persistence::{ChangeOfVariantActivation, ErrorOfVariantPersistence},
 };
 
-const MAXIMUM_ATTEMPTS_TO_DELETE_VARIANT: usize = 3;
-
 #[tauri::command]
 pub async fn create_variant_in_prototype(
     state: State<'_, StateOfApp>,
@@ -31,7 +29,7 @@ pub async fn create_variant_in_prototype(
 ) -> Result<ResponseOfVariantCreation, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&request.id_of_prototype)?;
     let result = operations::create_variant(
-        &state.database,
+        &state.workspace_database,
         ludii_service.inner().clone(),
         id_of_prototype,
         request.option_selections,
@@ -53,7 +51,7 @@ pub async fn get_configuration_of_prototype(
     id_of_prototype: String,
 ) -> Result<ResponseOfPrototypeConfiguration, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
-    operations::get_configuration_of_prototype(&state.database, id_of_prototype)
+    operations::get_configuration_of_prototype(&state.workspace_database, id_of_prototype)
         .await
         .map(|inspection| {
             ResponseOfPrototypeConfiguration::new(id_of_prototype.to_string(), inspection)
@@ -67,7 +65,7 @@ pub async fn list_variants_in_prototype(
     id_of_prototype: String,
 ) -> Result<Vec<VariantInPrototypeList>, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
-    operations::list_variants_of_prototype(&state.database, id_of_prototype)
+    operations::list_variants_of_prototype(&state.workspace_database, id_of_prototype)
         .await
         .map(|variants| variants.iter().map(VariantInPrototypeList::from).collect())
         .map_err(Into::into)
@@ -82,37 +80,49 @@ pub async fn delete_variant_in_prototype(
 ) -> Result<(), CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
     let id_of_variant = parse_id_of_variant(&id_of_variant)?;
+    let _workspace_execution_guard = state.workspace_execution_lock.lock().await;
 
-    for _ in 0..MAXIMUM_ATTEMPTS_TO_DELETE_VARIANT {
-        coordinator
-            .teardown_simulations_of_variant(id_of_variant)
+    let variants =
+        operations::list_variants_of_prototype(&state.workspace_database, id_of_prototype)
             .await
-            .map_err(CommandErrorOfVariant::simulation_coordinator_failure)?;
-
-        match operations::delete_variant(&state.database, id_of_prototype, id_of_variant).await {
-            Ok(()) => {
-                state.database_changes.publish_simulation_data_after_commit(
-                    EventOfSimulationDataChanged::new(
-                        None,
-                        Some(id_of_variant.to_string()),
-                        [
-                            ScopeOfSimulationDataChange::Queue,
-                            ScopeOfSimulationDataChange::Simulation,
-                            ScopeOfSimulationDataChange::Trials,
-                            ScopeOfSimulationDataChange::Summary,
-                        ],
-                    ),
-                );
-                return Ok(());
-            }
-            Err(ErrorOfVariantPersistence::SimulationsRequireTeardown) => continue,
-            Err(error) => return Err(error.into()),
-        }
+            .map_err(CommandErrorOfVariant::from)?;
+    if !variants
+        .iter()
+        .any(|variant| variant.id() == &id_of_variant)
+    {
+        return Err(CommandErrorOfVariant::from(
+            ErrorOfVariantPersistence::VariantNotFound,
+        ));
     }
 
-    Err(CommandErrorOfVariant::simulation_coordinator_failure(
-        "New simulations continued to appear while the variant was being deleted.",
-    ))
+    coordinator
+        .teardown_simulations_of_variant(id_of_variant)
+        .await
+        .map_err(CommandErrorOfVariant::simulation_coordinator_failure)?;
+
+    crate::features::simulations::persistence::delete_simulations_of_variant(
+        &state.execution_database,
+        id_of_variant,
+    )
+    .await
+    .map_err(CommandErrorOfVariant::simulation_coordinator_failure)?;
+
+    operations::delete_variant(&state.workspace_database, id_of_prototype, id_of_variant)
+        .await
+        .map_err(CommandErrorOfVariant::from)?;
+    state
+        .database_changes
+        .publish_simulation_data_after_commit(EventOfSimulationDataChanged::new(
+            None,
+            Some(id_of_variant.to_string()),
+            [
+                ScopeOfSimulationDataChange::Queue,
+                ScopeOfSimulationDataChange::Simulation,
+                ScopeOfSimulationDataChange::Trials,
+                ScopeOfSimulationDataChange::Summary,
+            ],
+        ));
+    Ok(())
 }
 
 #[tauri::command]
@@ -121,7 +131,7 @@ pub async fn get_requirements_for_variant_creation(
     id_of_prototype: String,
 ) -> Result<ResponseOfVariantCreationRequirements, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
-    operations::get_requirements_for_variant_creation(&state.database, id_of_prototype)
+    operations::get_requirements_for_variant_creation(&state.workspace_database, id_of_prototype)
         .await
         .map(|inspection| {
             ResponseOfVariantCreationRequirements::new(id_of_prototype.to_string(), inspection)
@@ -149,7 +159,7 @@ pub async fn update_activation_of_variants(
     if updates.is_empty() {
         return Ok(());
     }
-    operations::update_activation_of_variants(&state.database, id_of_prototype, updates)
+    operations::update_activation_of_variants(&state.workspace_database, id_of_prototype, updates)
         .await
         .map_err(CommandErrorOfVariant::from)?;
     Ok(())
@@ -164,7 +174,7 @@ pub async fn update_annotations_of_variant(
     let id_of_variant = parse_id_of_variant(&request.id_of_variant)?;
 
     let variant = operations::update_annotations_of_variant(
-        &state.database,
+        &state.workspace_database,
         id_of_prototype,
         id_of_variant,
         AnnotationsOfVariant {

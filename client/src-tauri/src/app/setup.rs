@@ -13,7 +13,7 @@ use crate::{
     app::state::StateOfApp,
     features::{machine, projects, prototypes, simulations, variants},
     infrastructure::{
-        database::connect_database,
+        database::{connect_execution_database, connect_workspace_database},
         database_changes::PublisherOfDatabaseChanges,
         jvm_memory::AdmissionOfLudiiRuntime,
         logging::initialize_logging,
@@ -81,6 +81,7 @@ fn builder_with_simulation_commands() -> BuilderOfSpecta {
         simulations::commands::list_queued_simulations,
         simulations::commands::get_simulation_queue_status,
         simulations::commands::list_trials_of_simulation,
+        simulations::commands::get_trial_result,
         simulations::commands::get_simulation_summary,
         simulations::commands::pause_simulation,
         simulations::commands::resume_simulation,
@@ -121,6 +122,7 @@ fn commands_builder() -> BuilderOfSpecta {
             simulations::commands::list_queued_simulations,
             simulations::commands::get_simulation_queue_status,
             simulations::commands::list_trials_of_simulation,
+            simulations::commands::get_trial_result,
             simulations::commands::get_simulation_summary,
             simulations::commands::pause_simulation,
             simulations::commands::resume_simulation,
@@ -302,9 +304,13 @@ pub fn run() {
 
     let application = builder_of_application
         .setup(|application| {
-            let directory_of_application_data = application.path().app_data_dir()?;
+            let directory_of_application_data =
+                application.path().app_data_dir()?.join("volvelle-v2");
             fs::create_dir_all(&directory_of_application_data)?;
-            let path_of_database = directory_of_application_data.join("volvelle.sqlite3");
+            let path_of_workspace_database =
+                directory_of_application_data.join("workspace.sqlite3");
+            let path_of_execution_database =
+                directory_of_application_data.join("simulation-runs.sqlite3");
             let path_of_machine_settings =
                 directory_of_application_data.join(FILE_NAME_OF_MACHINE_SETTINGS);
 
@@ -339,11 +345,18 @@ pub fn run() {
             application.manage(admission_of_ludii_runtime.clone());
             application.manage(state_of_machine_settings);
 
-            let database = tauri::async_runtime::block_on(connect_database(&path_of_database))?;
+            let workspace_database = tauri::async_runtime::block_on(connect_workspace_database(
+                &path_of_workspace_database,
+            ))?;
+            let execution_database = tauri::async_runtime::block_on(connect_execution_database(
+                &path_of_execution_database,
+            ))?;
             let publisher_of_database_changes =
                 PublisherOfDatabaseChanges::new(application.handle().clone());
             application.manage(StateOfApp {
-                database: database.clone(),
+                workspace_database: workspace_database.clone(),
+                execution_database: execution_database.clone(),
+                workspace_execution_lock: tokio::sync::Mutex::new(()),
                 database_changes: publisher_of_database_changes.clone(),
             });
 
@@ -361,7 +374,7 @@ pub fn run() {
 
             let coordinator = CoordinatorOfSimulations::new(
                 ludii_runtime,
-                database.clone(),
+                execution_database.clone(),
                 publisher_of_database_changes.clone(),
                 execution_slot_capacity,
                 admission_of_ludii_runtime,

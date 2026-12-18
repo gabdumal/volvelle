@@ -110,6 +110,16 @@ pub struct CommandErrorOfPrototype {
 }
 
 impl CommandErrorOfPrototype {
+    pub fn simulation_coordinator_failure(reason: impl std::fmt::Display) -> Self {
+        tracing::error!(%reason, "Could not tear down Simulations before deleting Prototype");
+        Self {
+            code: ERROR_CODES_OF_PROTOTYPE.storage_error.to_owned(),
+            message: "One or more Simulations could not be removed. The Prototype was not deleted."
+                .to_owned(),
+            field: None,
+        }
+    }
+
     pub fn invalid_id_of_project() -> Self {
         Self {
             code: ERROR_CODES_OF_PROTOTYPE.invalid_id_of_project.to_owned(),

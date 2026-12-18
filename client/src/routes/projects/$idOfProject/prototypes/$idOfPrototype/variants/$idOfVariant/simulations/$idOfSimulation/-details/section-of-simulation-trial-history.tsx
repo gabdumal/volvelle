@@ -1,12 +1,16 @@
 import { IconHistory, IconSearch } from "@tabler/icons-react";
 import { createColumnHelper } from "@tanstack/react-table";
+import { useMemo, useState, useTransition } from "react";
 
-import type { TrialInSimulationList } from "@/shared/api/generated/simulations/commands";
+import type {
+  ResponseOfTrialPage,
+  TrialInSimulationList,
+} from "@/shared/api/generated/simulations/commands";
 import type { FeaturesOfDataTable } from "@/shared/components/collections/data-table/core/features-of-data-table";
 import type { OptionOfSelectWithLabel } from "@/shared/components/collections/select-with-label";
 import type { StateOfQuery } from "@/shared/query/state-of-query";
 
-import { parseResultOfTrial } from "@/features/simulations/data-access/schemas-of-simulation";
+import { DialogOfTrialResult } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/dialog-of-trial-result";
 import { DataTableOfRecords } from "@/shared/components/collections/data-table-of-records";
 import { HeaderForSortableColumn } from "@/shared/components/collections/data-table/columns/header-for-sortable-column";
 import { FiltersOfDataTable } from "@/shared/components/collections/data-table/controls/filters-of-data-table";
@@ -17,6 +21,7 @@ import { DataRefreshWarning } from "@/shared/components/feedback/states/data-ref
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Section } from "@/shared/components/layout/section";
 import { Badge } from "@/shared/components/ui/badge";
+import { Button } from "@/shared/components/ui/button";
 import { formatDurationValueInSeconds } from "@/shared/lib/time";
 import { EMPTY } from "@/shared/lib/utils";
 
@@ -79,12 +84,10 @@ const columnForStatus = helperOfTrialColumns.accessor((trial) => trial.status, {
 });
 
 const columnForWinner = helperOfTrialColumns.accessor(
-  (trial) => parseResultOfTrial(trial.resultJson ?? null)?.numberOfWinningPlayer ?? null,
+  (trial) => trial.numberOfWinningPlayer ?? null,
   {
     cell: ({ row }) => {
-      const numberOfWinningPlayer = parseResultOfTrial(
-        row.original.resultJson ?? null,
-      )?.numberOfWinningPlayer;
+      const { numberOfWinningPlayer } = row.original;
       return typeof numberOfWinningPlayer === "number" ? (
         <span>
           Player <span className="tabular-nums">{numberOfWinningPlayer}</span>
@@ -98,39 +101,32 @@ const columnForWinner = helperOfTrialColumns.accessor(
   },
 );
 
-const columnForDuration = helperOfTrialColumns.accessor(
-  (trial) => parseResultOfTrial(trial.resultJson ?? null)?.durationInMilliseconds ?? null,
-  {
-    cell: ({ row }) => {
-      const result = parseResultOfTrial(row.original.resultJson ?? null);
-      return result ? (
-        <>
-          <span className="tabular-nums">
-            {formatDurationValueInSeconds(result.durationInMilliseconds)}
-          </span>{" "}
-          s
-        </>
-      ) : (
-        "—"
-      );
-    },
-    header: "Duration",
-    id: "duration",
+const columnForDuration = helperOfTrialColumns.accessor((trial) => trial.durationInMilliseconds, {
+  cell: ({ row }) => {
+    const duration = row.original.durationInMilliseconds;
+    if (duration === null) {
+      return "—";
+    }
+    const durationAsNumber = Number(duration);
+    return Number.isSafeInteger(durationAsNumber) ? (
+      <>
+        <span className="tabular-nums">{formatDurationValueInSeconds(durationAsNumber)}</span> s
+      </>
+    ) : (
+      <span className="tabular-nums">{duration} ms</span>
+    );
   },
-);
+  header: "Duration",
+  id: "duration",
+  sortFn: "alphanumeric",
+});
 
 const columnForDetails = helperOfTrialColumns.accessor(
-  (trial) => {
-    const result = parseResultOfTrial(trial.resultJson ?? null);
-    return trial.messageOfFailure ?? result?.terminationReason ?? trial.terminationReason ?? "—";
-  },
+  (trial) => trial.messageOfFailure ?? trial.terminationReason ?? "—",
   {
     cell: ({ row }) => (
       <span className="whitespace-normal">
-        {row.original.messageOfFailure ??
-          parseResultOfTrial(row.original.resultJson ?? null)?.terminationReason ??
-          row.original.terminationReason ??
-          "—"}
+        {row.original.messageOfFailure ?? row.original.terminationReason ?? "—"}
       </span>
     ),
     enableSorting: false,
@@ -148,22 +144,18 @@ const columnForStatusFilter = helperOfTrialColumns.accessor((trial) => trial.sta
 });
 
 const columnForSearch = helperOfTrialColumns.accessor(
-  (trial) => {
-    const result = parseResultOfTrial(trial.resultJson ?? null);
-    return [
+  (trial) =>
+    [
       trial.number,
       trial.status,
-      result?.numberOfWinningPlayer === null || typeof result?.numberOfWinningPlayer === "undefined"
-        ? null
-        : `Player ${result.numberOfWinningPlayer}`,
-      result?.durationInMilliseconds,
+      trial.numberOfWinningPlayer === null ? null : `Player ${trial.numberOfWinningPlayer}`,
+      trial.durationInMilliseconds,
+      trial.countOfMoves,
       trial.messageOfFailure,
-      result?.terminationReason,
       trial.terminationReason,
     ]
       .filter((value) => value !== null && typeof value !== "undefined")
-      .join(" ");
-  },
+      .join(" "),
   {
     enableSorting: false,
     filterFn: "includesString",
@@ -172,20 +164,39 @@ const columnForSearch = helperOfTrialColumns.accessor(
   },
 );
 
-const COLUMNS_OF_TRIAL = helperOfTrialColumns.columns([
-  columnForNumber,
-  columnForStatus,
-  columnForWinner,
-  columnForDuration,
-  columnForDetails,
-  columnForStatusFilter,
-  columnForSearch,
-]);
+const createColumnsOfTrial = (onOpenResult: (trial: TrialInSimulationList) => void) =>
+  helperOfTrialColumns.columns([
+    columnForNumber,
+    columnForStatus,
+    columnForWinner,
+    columnForDuration,
+    columnForDetails,
+    helperOfTrialColumns.accessor((trial) => trial.id, {
+      cell: ({ row }) => (
+        <Button
+          disabled={row.original.status === "pending" || row.original.status === "running"}
+          onClick={() => {
+            onOpenResult(row.original);
+          }}
+          size="sm"
+          variant="outline"
+        >
+          View
+        </Button>
+      ),
+      enableSorting: false,
+      header: "Result",
+      id: "result",
+    }),
+    columnForStatusFilter,
+    columnForSearch,
+  ]);
 
 const CLASS_OF_TRIAL_COLUMN: Readonly<Record<string, string>> = {
   details: "min-w-72 whitespace-normal",
   duration: "w-32 whitespace-nowrap text-right",
   number: "w-24 whitespace-nowrap",
+  result: "w-24",
   status: "w-32",
   winner: "w-36 whitespace-nowrap",
 };
@@ -202,14 +213,28 @@ const OPTIONS_OF_TRIAL_STATUS_FILTER: readonly OptionOfSelectWithLabel[] = [
 ];
 
 interface PropsOfSectionOfSimulationTrialHistory {
+  errorOfLoadingMore: Error | null;
+  isLoadingMore: boolean;
+  onLoadMore: () => Promise<void>;
   onRetry: () => Promise<void>;
-  stateOfTrials: StateOfQuery<TrialInSimulationList[]>;
+  stateOfTrials: StateOfQuery<ResponseOfTrialPage>;
 }
 
 const SectionOfSimulationTrialHistory = ({
+  errorOfLoadingMore,
+  isLoadingMore,
+  onLoadMore,
   onRetry,
   stateOfTrials,
 }: PropsOfSectionOfSimulationTrialHistory) => {
+  const [selectedTrial, setSelectedTrial] = useState<TrialInSimulationList | null>(null);
+  const [, startTransition] = useTransition();
+  const columnsOfTrial = useMemo(() => createColumnsOfTrial(setSelectedTrial), [setSelectedTrial]);
+  const handleLoadMore = (): void => {
+    startTransition(async () => {
+      await onLoadMore();
+    });
+  };
   const contentOfTrials = (() => {
     switch (stateOfTrials.kind) {
       case "error":
@@ -227,7 +252,7 @@ const SectionOfSimulationTrialHistory = ({
         return (
           <DataTableOfRecords<TrialInSimulationList>
             ariaLabelOfTable="Trial history"
-            columns={COLUMNS_OF_TRIAL}
+            columns={columnsOfTrial}
             countOfColumnsForSkeleton={5}
             countOfFiltersForSkeleton={1}
             data={[]}
@@ -252,7 +277,7 @@ const SectionOfSimulationTrialHistory = ({
               />
             )}
 
-            {stateOfTrials.data.length === EMPTY ? (
+            {stateOfTrials.data.items.length === EMPTY ? (
               <Feedback
                 assertive={false}
                 border="dashed"
@@ -266,8 +291,8 @@ const SectionOfSimulationTrialHistory = ({
               <DataTableOfRecords<TrialInSimulationList>
                 ariaLabelOfTable="Trial history"
                 classNameOfColumn={(idOfColumn) => CLASS_OF_TRIAL_COLUMN[idOfColumn] ?? ""}
-                columns={COLUMNS_OF_TRIAL}
-                data={stateOfTrials.data}
+                columns={columnsOfTrial}
+                data={stateOfTrials.data.items}
                 getRowId={(trial) => trial.id}
                 idsOfHiddenColumns={["search", "filterForStatus"]}
                 labelForSearch="Search trial history"
@@ -323,6 +348,26 @@ const SectionOfSimulationTrialHistory = ({
                 sortingOfInitialState={[{ desc: true, id: "number" }]}
               />
             )}
+            {errorOfLoadingMore === null ? null : (
+              <DataRefreshWarning
+                description="Additional Trial records could not be loaded. Your existing history is still available."
+                error={errorOfLoadingMore}
+                headingLevel="h3"
+                onRetry={onLoadMore}
+              />
+            )}
+            {stateOfTrials.data.nextOffset === null ? null : (
+              <div className="flex justify-center">
+                <Button
+                  disabled={isLoadingMore}
+                  onClick={handleLoadMore}
+                  size="sm"
+                  variant="outline"
+                >
+                  {isLoadingMore ? "Loading…" : "Load more trials"}
+                </Button>
+              </div>
+            )}
           </div>
         );
 
@@ -335,6 +380,15 @@ const SectionOfSimulationTrialHistory = ({
   return (
     <Section display="inline" headingLevel="h2" title="Trial history">
       {contentOfTrials}
+      <DialogOfTrialResult
+        idOfTrial={selectedTrial?.id ?? null}
+        numberOfTrial={selectedTrial?.number ?? null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelectedTrial(null);
+          }
+        }}
+      />
     </Section>
   );
 };

@@ -12,7 +12,7 @@ import {
   SCHEMA_OF_SIMULATION_QUEUE_STATUS,
   SCHEMA_OF_SIMULATION_SUMMARY,
   SCHEMA_OF_SIMULATION_UPDATE,
-  SCHEMA_OF_TRIAL_IN_SIMULATION_LIST,
+  SCHEMA_OF_TRIAL_PAGE,
 } from "@/features/simulations/data-access/schemas-of-simulation";
 import {
   ErrorFromCommandApi,
@@ -35,6 +35,8 @@ class ErrorFromSimulationApi extends ErrorFromCommandApi<CommandErrorOfSimulatio
     super(error, "ErrorFromSimulationApi");
   }
 }
+
+const COUNT_OF_TRIALS_PER_PAGE = 50;
 
 const executeSimulationCommand = createValidatedCommandExecutor<CommandErrorOfSimulation>(
   "simulations",
@@ -102,6 +104,14 @@ const apiOfSimulation = {
       nameOfResource: "simulation summary",
       schema: SCHEMA_OF_SIMULATION_SUMMARY,
     }),
+  getTrialResult: async (idOfTrial: string) =>
+    await executeSimulationCommand({
+      command: async () => await commands.getTrialResult(idOfTrial),
+      commandIdentifier: "get_trial_result",
+      commandName: "load complete Trial result",
+      nameOfResource: "Trial result",
+      schema: z.string().nullable(),
+    }),
   inspectAgents: async (idOfVariant: string, registeredNames: string[]) =>
     await executeSimulationCommand({
       command: async () =>
@@ -127,13 +137,14 @@ const apiOfSimulation = {
       nameOfResource: "simulation queue",
       schema: SCHEMA_OF_SIMULATION_IN_QUEUE.array(),
     }),
-  listTrials: async (idOfSimulation: string) =>
+  listTrials: async (idOfSimulation: string, offset = 0) =>
     await executeSimulationCommand({
-      command: async () => await commands.listTrialsOfSimulation(idOfSimulation),
+      command: async () =>
+        await commands.listTrialsOfSimulation(idOfSimulation, COUNT_OF_TRIALS_PER_PAGE, offset),
       commandIdentifier: "list_trials_of_simulation",
-      commandName: "load simulation trials",
-      nameOfResource: "simulation trials",
-      schema: SCHEMA_OF_TRIAL_IN_SIMULATION_LIST.array(),
+      commandName: "load simulation trial page",
+      nameOfResource: "simulation trial page",
+      schema: SCHEMA_OF_TRIAL_PAGE,
     }),
   pause: async (idOfSimulation: string) =>
     await executeSimulationCommand({

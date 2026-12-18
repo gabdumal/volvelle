@@ -168,11 +168,6 @@ impl From<super::persistence::ErrorOfVariantPersistence> for CommandErrorOfVaria
                 "An activation update contains the same variant more than once.",
                 None,
             ),
-            ErrorOfVariantPersistence::SimulationsRequireTeardown => Self::new(
-                ERROR_CODES_OF_VARIANT.simulation_coordinator_error,
-                "One or more simulations must finish teardown before deleting this variant.",
-                None,
-            ),
             ErrorOfVariantPersistence::InvalidAnnotations(error) => match error {
                 ErrorOfVariant::RequiredName => Self::new(
                     ERROR_CODES_OF_VARIANT.name_is_required,

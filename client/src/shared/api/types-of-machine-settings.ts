@@ -3,10 +3,7 @@ import type {
   ResponseOfMachineSettings_Serialize,
 } from "@/shared/api/generated/machine/commands";
 
-type SourceOfJvmMemoryLimit =
-  | "cgroup"
-  | "host_available_memory"
-  | "conservative_fallback";
+type SourceOfJvmMemoryLimit = "cgroup" | "host_available_memory" | "conservative_fallback";
 type SourceOfJvmHeapConfiguration = "environment" | "default";
 
 interface MemoryAdmissionForMachineSettings {

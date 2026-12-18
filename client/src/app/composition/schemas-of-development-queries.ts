@@ -19,7 +19,7 @@ import {
   SCHEMA_OF_SIMULATION_IN_VARIANT_LIST,
   SCHEMA_OF_SIMULATION_QUEUE_STATUS,
   SCHEMA_OF_SIMULATION_SUMMARY,
-  SCHEMA_OF_TRIAL_IN_SIMULATION_LIST,
+  SCHEMA_OF_TRIAL_PAGE,
 } from "@/features/simulations/data-access/schemas-of-simulation";
 import {
   SCHEMA_OF_PROTOTYPE_CONFIGURATION,
@@ -40,7 +40,7 @@ const SCHEMAS_OF_DEVELOPMENT_QUERIES = {
   "simulations:queue": z.array(SCHEMA_OF_SIMULATION_IN_QUEUE),
   "simulations:queue-status": SCHEMA_OF_SIMULATION_QUEUE_STATUS,
   "simulations:summary": SCHEMA_OF_SIMULATION_SUMMARY,
-  "simulations:trials": z.array(SCHEMA_OF_TRIAL_IN_SIMULATION_LIST),
+  "simulations:trials": SCHEMA_OF_TRIAL_PAGE,
   "variants:creation-requirements": SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS,
   "variants:list": z.array(SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST),
   "variants:prototype-configuration": SCHEMA_OF_PROTOTYPE_CONFIGURATION,

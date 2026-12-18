@@ -511,7 +511,7 @@ async fn tears_down_every_simulation_nested_under_a_project() {
     let coordinator = coordinator_with_worker(database.clone(), worker);
 
     coordinator
-        .teardown_simulations_of_project(id_of_project)
+        .teardown_simulations_of_project(&database, id_of_project)
         .await
         .unwrap();
 
@@ -934,14 +934,6 @@ async fn dispatcher_multiplexes_trials_on_one_runtime_and_replenishes_slots() {
         Some(runtime_instance_id.as_str()),
         "both requests must use the same runtime generation",
     );
-    let slot_indices = sqlx::query_scalar::<_, i64>(
-        "SELECT slot_index FROM trial_attempts WHERE runtime_instance_id = ? AND status = 'running' ORDER BY slot_index",
-    )
-    .bind(&runtime_instance_id)
-    .fetch_all(&database)
-    .await
-    .unwrap();
-    assert_eq!(slot_indices, vec![0, 1]);
     assert_eq!(workers.lock().unwrap().len(), 1);
 
     // Complete trial 2 first. Its slot is reusable while trial 1 remains in flight.
@@ -2092,15 +2084,6 @@ async fn dispatcher_uses_eight_resource_admitted_slots_on_one_runtime() {
         runtime_ids.as_slice(),
         std::slice::from_ref(&id_of_runtime_instance),
     );
-    let slot_indices = sqlx::query_scalar::<_, i64>(
-        "SELECT slot_index FROM trial_attempts \
-         WHERE runtime_instance_id = ? AND status = 'running' ORDER BY slot_index",
-    )
-    .bind(&id_of_runtime_instance)
-    .fetch_all(&database)
-    .await
-    .unwrap();
-    assert_eq!(slot_indices, (0..8).collect::<Vec<_>>());
     assert_eq!(coordinator.trial_slot_occupancy(), (8, 8));
 
     worker.release_calls(8);
@@ -2165,15 +2148,6 @@ async fn dispatcher_runs_shareable_trials_on_two_slots_of_one_runtime() {
     );
     assert_eq!(coordinator.execution_slot_capacity(), 2);
     assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 2);
-    let slot_indices = sqlx::query_scalar::<_, i64>(
-        "SELECT slot_index FROM trial_attempts \
-         WHERE runtime_instance_id = ? AND status = 'running' ORDER BY slot_index",
-    )
-    .bind(&id_of_runtime_instance)
-    .fetch_all(&database)
-    .await
-    .unwrap();
-    assert_eq!(slot_indices, vec![0, 1]);
 
     for expected_completed_trials in 1..=3 {
         worker.release();

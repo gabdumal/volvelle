@@ -78,7 +78,6 @@ impl CoordinatorOfSimulations {
                     }
                 };
                 let id_of_runtime_instance = lease.id().to_owned();
-                let slot_index = lease.slot_index();
                 let worker = lease.worker();
                 // Worker startup can take time. Recheck the lifecycle after acquiring
                 // the process so a pause request does not claim additional work.
@@ -105,7 +104,6 @@ impl CoordinatorOfSimulations {
                         id,
                         configuration.variant.id,
                         &id_of_runtime_instance,
-                        lease.slot_index(),
                     )
                     .await
                 {
@@ -146,7 +144,6 @@ impl CoordinatorOfSimulations {
                         id_of_trial,
                         id_of_attempt,
                         id_of_runtime_instance,
-                        slot_index,
                         response,
                         execution_duration,
                         lease,
@@ -201,7 +198,6 @@ impl CoordinatorOfSimulations {
                             id_of_trial,
                             id_of_attempt,
                             _id_of_runtime_instance,
-                            _slot_index,
                             response,
                             execution_duration,
                             lease,

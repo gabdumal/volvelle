@@ -239,6 +239,54 @@ mod persistence_tests {
     }
 
     #[tokio::test]
+    async fn creates_the_execution_snapshot_in_a_separate_database() {
+        let (workspace_directory, workspace_database, id_of_variant) =
+            database_with_variant().await;
+        let execution_database = crate::infrastructure::database::connect_execution_database(
+            workspace_directory.path().join("simulation-runs.sqlite3"),
+        )
+        .await
+        .unwrap();
+
+        let simulation = create_simulation_in_workspace(
+            &workspace_database,
+            &execution_database,
+            request(id_of_variant, "ControlledAgent"),
+            assessment(SeedabilityOfRandomSource::Guaranteed),
+        )
+        .await
+        .unwrap();
+        let trial_page = get_trial_summaries(&execution_database, *simulation.id(), 50, 0)
+            .await
+            .unwrap();
+
+        assert_eq!(trial_page.items.len(), 3);
+        assert_eq!(trial_page.next_offset, None);
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM simulations")
+                .fetch_one(&workspace_database)
+                .await
+                .unwrap(),
+            0,
+            "Simulation rows must be written only to the execution database",
+        );
+
+        sqlx::query("DELETE FROM variants_of_prototype WHERE id = ?")
+            .bind(id_of_variant.to_string())
+            .execute(&workspace_database)
+            .await
+            .unwrap();
+        let reloaded = get_simulation(&execution_database, *simulation.id())
+            .await
+            .unwrap();
+        assert_eq!(
+            reloaded.configuration().variant.content_of_source,
+            "(game \"test\")",
+            "execution must remain self-contained after the workspace Variant is deleted",
+        );
+    }
+
+    #[tokio::test]
     async fn explicit_agent_overrides_remain_distinct_from_captured_defaults_after_reload() {
         let (_directory, database, id_of_variant) = database_with_variant().await;
         let mut request = request(id_of_variant, "ControlledAgent");
@@ -437,7 +485,7 @@ mod persistence_tests {
             .await
             .unwrap();
         let exhausted_claim =
-            claim_next_pending_trial(&database, *simulation.id(), "runtime-4", 0).await;
+            claim_next_pending_trial(&database, *simulation.id(), "runtime-4").await;
         assert!(matches!(exhausted_claim, Ok(None)));
 
         let trials_after_all_claims = list_trials_of_simulation(&database, *simulation.id())
@@ -566,17 +614,16 @@ mod persistence_tests {
         );
 
         let (first, second) = tokio::join!(
-            claim_next_pending_trial(&database, *simulation.id(), "runtime-generation-1", 0),
-            claim_next_pending_trial(&database, *simulation.id(), "runtime-generation-1", 1),
+            claim_next_pending_trial(&database, *simulation.id(), "runtime-generation-1"),
+            claim_next_pending_trial(&database, *simulation.id(), "runtime-generation-1"),
         );
         let first = first.unwrap().unwrap();
         let second = second.unwrap().unwrap();
-        let third =
-            claim_next_pending_trial(&database, *simulation.id(), "runtime-generation-1", 2)
-                .await
-                .unwrap()
-                .unwrap();
-        let exhausted = claim_next_pending_trial(&database, *simulation.id(), "runtime-4", 0)
+        let third = claim_next_pending_trial(&database, *simulation.id(), "runtime-generation-1")
+            .await
+            .unwrap()
+            .unwrap();
+        let exhausted = claim_next_pending_trial(&database, *simulation.id(), "runtime-4")
             .await
             .unwrap();
 
@@ -612,25 +659,6 @@ mod persistence_tests {
                 .await
                 .unwrap()
         );
-        let attempt_slots = sqlx::query_as::<_, (String, i64)>(
-            "SELECT runtime_instance_id, slot_index FROM trial_attempts \
-             WHERE id_of_trial IN (SELECT id FROM trials_of_simulation WHERE id_of_simulation = ?) \
-             ORDER BY attempt_number, id",
-        )
-        .bind(simulation.id().to_string())
-        .fetch_all(&database)
-        .await
-        .unwrap();
-        let slots_of_runtime_generation = attempt_slots
-            .iter()
-            .filter(|(runtime_generation, _)| runtime_generation == "runtime-generation-1")
-            .map(|(_, slot)| *slot)
-            .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(
-            slots_of_runtime_generation,
-            std::collections::BTreeSet::from([0_i64, 1_i64, 2_i64]),
-        );
-
         let trials = list_trials_of_simulation(&database, *simulation.id())
             .await
             .unwrap();

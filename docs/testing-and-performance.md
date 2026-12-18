@@ -5,7 +5,7 @@ Tests should protect user-visible behavior, data integrity, and real process bou
 ## Product tests
 
 - **Domain:** valid Configurations and self-contained Simulation snapshots.
-- **Persistence:** real SQLite migrations, short transactions, pagination, indexes, aggregate queries, and concurrent read/write behavior.
+- **Persistence:** the independent workspace and execution SQLite migrations, no cross-database foreign keys, short transactions, frozen Simulation snapshots, compact paginated Trial reads, separate result payloads, SQL aggregates, and concurrent read/write behavior.
 - **Worker:** inspection, option configuration, agent discovery, Trial execution, cancellation, and error reporting against the pinned Ludii distribution.
 - **Execution:** concurrency limits, durable per-Trial completion, pause, cancellation, worker failure, shutdown, and restart recovery.
 - **Frontend:** important route interactions and user-visible workflows.
