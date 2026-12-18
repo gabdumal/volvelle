@@ -6,6 +6,7 @@ import { describeUnknownValue } from "@/shared/lib/describe-unknown-value";
 
 type BoundaryOfErrorReport =
   | "api-response-validation"
+  | "dev-invoke-transport"
   | "feedback"
   | "route"
   | "tauri-command"

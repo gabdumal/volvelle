@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { ProviderForSimulationDataChanges } from "@/app/composition/provider-for-simulation-data-changes";
@@ -20,6 +21,10 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: listenMock,
 }));
 
+vi.mock("@/shared/diagnostics/report-error", () => ({
+  reportError: vi.fn(),
+}));
+
 vi.mock("@/features/simulations/data-access/refresh-loaded-trial-pages", () => ({
   refreshLoadedTrialPages: vi.fn(),
 }));
@@ -32,12 +37,17 @@ interface ReferenceOfProgressHandler {
 }
 
 const COUNT_OF_GLOBAL_EVENT_LISTENERS = 2;
+const COUNT_OF_FIRST_LISTENER_REGISTRATION = 1;
+const COUNT_OF_SECOND_LISTENER_REGISTRATION = 2;
+const COUNT_OF_EVENT_LISTENER_REGISTRATIONS_AFTER_RETRY =
+  COUNT_OF_GLOBAL_EVENT_LISTENERS * COUNT_OF_SECOND_LISTENER_REGISTRATION;
 const COUNT_OF_NO_TRIALS = 0;
 const COUNT_OF_ONE_TRIAL = 1;
 const COUNT_OF_TWO_TRIALS = 2;
 const COUNT_OF_THREE_TRIALS = 3;
 const COUNT_OF_FIRST_EXPECTED_REFRESH = 1;
 const COUNT_OF_SECOND_EXPECTED_REFRESH = 2;
+const MILLISECONDS_BEFORE_FIRST_LISTENER_RETRY = 250;
 const MILLISECONDS_BETWEEN_PROGRESS_REFRESHES = 1_500;
 const ID_OF_SIMULATION_WITH_PROGRESS = "simulation-progress";
 
@@ -130,11 +140,13 @@ const renderProvider = (queryClient = new QueryClient()) => {
   queryClients.push(queryClient);
 
   const view = render(
-    <QueryClientProvider client={queryClient}>
-      <ProviderForSimulationDataChanges>
-        <div>Application content</div>
-      </ProviderForSimulationDataChanges>
-    </QueryClientProvider>,
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <ProviderForSimulationDataChanges>
+          <div>Application content</div>
+        </ProviderForSimulationDataChanges>
+      </QueryClientProvider>
+    </StrictMode>,
   );
 
   return { queryClient, ...view };
@@ -198,6 +210,94 @@ describe("ProviderForSimulationDataChanges", () => {
     });
 
     unmount();
+  });
+
+  it("retries a partially failed listener pair without leaving duplicates", async () => {
+    vi.useFakeTimers();
+    const stopDataListenerFromFailedAttempt = vi.fn<() => void>();
+    const stopDataListenerAfterRetry = vi.fn<() => void>();
+    const stopProgressListenerAfterRetry = vi.fn<() => void>();
+    let countOfDataListenerRegistrations = 0;
+    let countOfProgressListenerRegistrations = 0;
+
+    listenMock.mockImplementation(async (event: string) => {
+      if (event === EVENT_OF_SIMULATION_DATA_CHANGED) {
+        countOfDataListenerRegistrations += 1;
+        return countOfDataListenerRegistrations === 1
+          ? stopDataListenerFromFailedAttempt
+          : stopDataListenerAfterRetry;
+      }
+
+      countOfProgressListenerRegistrations += 1;
+      if (countOfProgressListenerRegistrations === 1) {
+        throw new Error("The progress listener is not ready yet.");
+      }
+      return stopProgressListenerAfterRetry;
+    });
+
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(keysOfSimulation.queue(), []);
+    const { unmount } = renderProvider(queryClient);
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(listenMock).toHaveBeenCalledTimes(COUNT_OF_GLOBAL_EVENT_LISTENERS);
+    expect(stopDataListenerFromFailedAttempt).toHaveBeenCalledTimes(
+      COUNT_OF_FIRST_LISTENER_REGISTRATION,
+    );
+    expect(queryClient.getQueryState(keysOfSimulation.queue())?.isInvalidated).toBe(false);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(MILLISECONDS_BEFORE_FIRST_LISTENER_RETRY);
+    });
+
+    expect(countOfDataListenerRegistrations).toBe(COUNT_OF_SECOND_LISTENER_REGISTRATION);
+    expect(countOfProgressListenerRegistrations).toBe(COUNT_OF_SECOND_LISTENER_REGISTRATION);
+    expect(listenMock).toHaveBeenCalledTimes(COUNT_OF_EVENT_LISTENER_REGISTRATIONS_AFTER_RETRY);
+    await waitFor(() => {
+      expect(queryClient.getQueryState(keysOfSimulation.queue())?.isInvalidated).toBe(true);
+    });
+
+    unmount();
+    expect(stopDataListenerAfterRetry).toHaveBeenCalledTimes(COUNT_OF_FIRST_LISTENER_REGISTRATION);
+    expect(stopProgressListenerAfterRetry).toHaveBeenCalledTimes(
+      COUNT_OF_FIRST_LISTENER_REGISTRATION,
+    );
+  });
+
+  it("stops each listener as soon as its registration resolves after unmount", async () => {
+    const stopDataListener = vi.fn<() => void>();
+    const stopProgressListener = vi.fn<() => void>();
+    let resolveProgressListener: ((unlisten: () => void) => void) | null = null;
+
+    listenMock.mockImplementation(async (event: string) => {
+      if (event === EVENT_OF_SIMULATION_DATA_CHANGED) {
+        return stopDataListener;
+      }
+      return await new Promise<() => void>((resolve) => {
+        resolveProgressListener = resolve;
+      });
+    });
+
+    const { unmount } = renderProvider();
+    await waitFor(() => {
+      expect(listenMock).toHaveBeenCalledTimes(COUNT_OF_GLOBAL_EVENT_LISTENERS);
+    });
+
+    unmount();
+    expect(stopDataListener).toHaveBeenCalledTimes(COUNT_OF_FIRST_LISTENER_REGISTRATION);
+
+    await act(async () => {
+      resolveProgressListener?.(stopProgressListener);
+      await Promise.resolve();
+    });
+
+    expect(stopProgressListener).toHaveBeenCalledTimes(COUNT_OF_FIRST_LISTENER_REGISTRATION);
   });
 
   it("routes event payloads into scoped query invalidation", async () => {

@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type UnlistenFn, listen } from "@tauri-apps/api/event";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect } from "react";
 
 import type { ResponseOfSimulationSummary } from "@/shared/api/generated/simulations/commands";
 
@@ -23,6 +23,7 @@ const INDEX_OF_FIRST_PENDING_EVENT = 0;
 const COUNT_OF_NO_PENDING_EVENTS = 0;
 const COUNT_OF_NO_TRIALS = 0;
 const MILLISECONDS_BETWEEN_PROGRESS_REFRESHES = 1_500;
+const RETRY_DELAYS_IN_MILLISECONDS = [250, 500, 1_000, 2_000, 5_000] as const;
 const SCOPES_OF_ALL_SIMULATION_DATA: EventOfSimulationDataChanged["scopes"] = [
   "queue",
   "simulation",
@@ -113,13 +114,18 @@ const ProviderForSimulationDataChanges = ({
   children,
 }: PropsOfProviderForSimulationDataChanges): ReactNode => {
   const queryClient = useQueryClient();
-  const unlistenRef = useRef<UnlistenFn | null>(null);
-  const unlistenProgressRef = useRef<UnlistenFn | null>(null);
 
   useEffect(() => {
     let isUnmounted = false;
     let isFlushScheduled = false;
     let isInvalidationInProgress = false;
+    let isRegisteringEventListeners = false;
+    let areEventListenersRegistered = false;
+    let hasReportedSubscriptionFailure = false;
+    let countOfRegistrationFailures = 0;
+    let registrationRetryTimer: ReturnType<typeof setTimeout> | null = null;
+    const unlistenFunctions: UnlistenFn[] = [];
+    const pendingRegistrationListeners: UnlistenFn[] = [];
     const pendingEvents: EventOfSimulationDataChanged[] = [];
 
     const reportInvalidationError = (error: unknown): void => {
@@ -216,32 +222,6 @@ const ProviderForSimulationDataChanges = ({
       }
     };
 
-    const subscribeToProgress = async (): Promise<void> => {
-      try {
-        const stopListening = await listen<EventOfSimulationProgress>(
-          EVENT_OF_SIMULATION_PROGRESS,
-          handleSimulationProgress,
-        );
-        if (isUnmounted) {
-          stopListening();
-        } else {
-          unlistenProgressRef.current = stopListening;
-        }
-      } catch (error) {
-        if (!isUnmounted) {
-          reportError(error, {
-            boundary: "tauri-event",
-            component: "ProviderForSimulationDataChanges",
-            feature: "simulations",
-            operation: "listen",
-            resource: EVENT_OF_SIMULATION_PROGRESS,
-          });
-        }
-      }
-    };
-
-    subscribeToProgress().catch(reportProgressRefreshError);
-
     const flushPendingEvents = (): void => {
       isFlushScheduled = false;
       if (
@@ -285,43 +265,141 @@ const ProviderForSimulationDataChanges = ({
       scheduleFlush();
     };
 
-    const subscribe = async (): Promise<void> => {
-      try {
-        const stopListening = await listen<EventOfSimulationDataChanged>(
+    const listenToDataChanges = async (): Promise<UnlistenFn | null> =>
+      await Promise.resolve().then(() => {
+        if (isUnmounted) {
+          return null;
+        }
+        return listen<EventOfSimulationDataChanged>(
           EVENT_OF_SIMULATION_DATA_CHANGED,
           handleSimulationDataChanged,
         );
+      });
 
+    const listenToProgress = async (): Promise<UnlistenFn | null> =>
+      await Promise.resolve().then(() => {
         if (isUnmounted) {
-          stopListening();
-        } else {
-          unlistenRef.current = stopListening;
-          // Reconcile changes committed before the asynchronous listener was ready.
-          pendingEvents.push({ scopes: SCOPES_OF_ALL_SIMULATION_DATA });
-          scheduleFlush();
+          return null;
         }
-      } catch (error) {
-        if (!isUnmounted) {
+        return listen<EventOfSimulationProgress>(
+          EVENT_OF_SIMULATION_PROGRESS,
+          handleSimulationProgress,
+        );
+      });
+
+    const stopListeners = (listeners: readonly UnlistenFn[]): void => {
+      for (const stopListening of listeners) {
+        try {
+          stopListening();
+        } catch (error) {
           reportError(error, {
             boundary: "tauri-event",
             component: "ProviderForSimulationDataChanges",
             feature: "simulations",
-            operation: "listen",
-            resource: EVENT_OF_SIMULATION_DATA_CHANGED,
+            operation: "unlisten",
+            resource: "simulation-global-events",
           });
         }
       }
     };
 
-    subscribe().catch((error: unknown) => {
-      reportError(error, {
-        boundary: "tauri-event",
-        component: "ProviderForSimulationDataChanges",
-        feature: "simulations",
-        operation: "subscribe",
-        resource: EVENT_OF_SIMULATION_DATA_CHANGED,
+    let registerEventListeners: () => Promise<void>;
+    let startEventListenerRegistration: () => void;
+
+    const scheduleRegistrationRetry = (): void => {
+      if (isUnmounted || registrationRetryTimer !== null) {
+        return;
+      }
+
+      const retryDelay =
+        RETRY_DELAYS_IN_MILLISECONDS[
+          Math.min(countOfRegistrationFailures, RETRY_DELAYS_IN_MILLISECONDS.length - 1)
+        ];
+      countOfRegistrationFailures += 1;
+      registrationRetryTimer = setTimeout(() => {
+        registrationRetryTimer = null;
+        startEventListenerRegistration();
+      }, retryDelay);
+    };
+
+    registerEventListeners = async (): Promise<void> => {
+      if (isUnmounted || isRegisteringEventListeners || areEventListenersRegistered) {
+        return;
+      }
+
+      isRegisteringEventListeners = true;
+      let didRegistrationFail = false;
+      const registerListener = async (
+        register: () => Promise<UnlistenFn | null>,
+      ): Promise<void> => {
+        try {
+          const stopListening = await register();
+          if (stopListening === null) {
+            return;
+          }
+          if (isUnmounted || didRegistrationFail) {
+            stopListeners([stopListening]);
+            return;
+          }
+          pendingRegistrationListeners.push(stopListening);
+        } catch (error) {
+          didRegistrationFail = true;
+          stopListeners(pendingRegistrationListeners.splice(INDEX_OF_FIRST_PENDING_EVENT));
+          throw error;
+        }
+      };
+      const registrations = await Promise.allSettled([
+        registerListener(listenToDataChanges),
+        registerListener(listenToProgress),
+      ]);
+      isRegisteringEventListeners = false;
+
+      if (isUnmounted) {
+        stopListeners(pendingRegistrationListeners.splice(INDEX_OF_FIRST_PENDING_EVENT));
+        return;
+      }
+
+      const failedRegistration = registrations.find(
+        (registration) => registration.status === "rejected",
+      );
+      if (failedRegistration?.status === "rejected") {
+        stopListeners(pendingRegistrationListeners.splice(INDEX_OF_FIRST_PENDING_EVENT));
+        if (!hasReportedSubscriptionFailure) {
+          reportError(failedRegistration.reason, {
+            boundary: "tauri-event",
+            component: "ProviderForSimulationDataChanges",
+            feature: "simulations",
+            operation: "listen",
+            resource: "simulation-global-events",
+          });
+          hasReportedSubscriptionFailure = true;
+        }
+        scheduleRegistrationRetry();
+        return;
+      }
+
+      unlistenFunctions.push(...pendingRegistrationListeners.splice(INDEX_OF_FIRST_PENDING_EVENT));
+      areEventListenersRegistered = true;
+      hasReportedSubscriptionFailure = false;
+      countOfRegistrationFailures = 0;
+
+      // Reconcile committed changes that occurred before both listeners became live.
+      pendingEvents.push({ scopes: SCOPES_OF_ALL_SIMULATION_DATA });
+      scheduleFlush();
+    };
+
+    startEventListenerRegistration = () => {
+      registerEventListeners().catch((error: unknown) => {
+        reportError(error, {
+          boundary: "tauri-event",
+          component: "ProviderForSimulationDataChanges",
+          feature: "simulations",
+          operation: "registerListeners",
+          resource: "simulation-global-events",
+        });
       });
-    });
+    };
+    startEventListenerRegistration();
 
     return () => {
       isUnmounted = true;
@@ -332,16 +410,15 @@ const ProviderForSimulationDataChanges = ({
         clearTimeout(progressRefreshTimer);
         progressRefreshTimer = null;
       }
-      const stopListening = unlistenRef.current;
-      const stopListeningForProgress = unlistenProgressRef.current;
-      unlistenRef.current = null;
-      unlistenProgressRef.current = null;
-      stopListening?.();
-      stopListeningForProgress?.();
+      if (registrationRetryTimer !== null) {
+        clearTimeout(registrationRetryTimer);
+        registrationRetryTimer = null;
+      }
+      stopListeners(unlistenFunctions.splice(INDEX_OF_FIRST_PENDING_EVENT));
+      stopListeners(pendingRegistrationListeners.splice(INDEX_OF_FIRST_PENDING_EVENT));
     };
   }, [queryClient]);
 
   return children;
 };
-
 export { ProviderForSimulationDataChanges };

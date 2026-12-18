@@ -48,7 +48,20 @@ pnpm tauri dev
 
 Tauri's `beforeDevCommand` prepares the Kotlin `:ludii-worker` distribution, regenerates Rust-owned Specta TypeScript bindings, and starts the frontend development server before launching the desktop application. Debug builds resolve the worker from the freshly staged `client/src-tauri/resources/ludii-service/runtime/lib` directory before considering bundled resources, so an older packaged worker cannot shadow the current development build.
 
-`pnpm dev` starts only the frontend. It does not start Tauri commands, Rust persistence, or the Ludii worker.
+`pnpm dev` starts only the frontend. It does not start Tauri commands, Rust persistence, or the Ludii worker, and it does not enable the dev-invoke transport gate. The Tauri CLI scripts set `VITE_DEV_INVOKE_ENABLED=1` for an external-browser session; native Tauri WebView mode bypasses the gate.
+
+### Headless browser development
+
+To use the frontend from an external browser, start the Tauri application with the headless dev-invoke mode and open the Vite URL (`http://localhost:1420`). The Tauri window remains running as the relay for Rust-to-browser events, although the window is hidden:
+
+```sh
+cd client
+pnpm tauri:headless dev
+```
+
+The frontend waits for the dev-invoke server's `GET /metadata` endpoint (port `3030` by default) and confirms the metadata-selected webview exists before mounting the router or Simulation event subscriptions. The HTTP listener can start before the Tauri window, so an HTTP 200 alone is not sufficient. It shows a connecting/reconnecting screen while the bridge is unavailable, checks readiness periodically, and restores listeners plus a scoped data reconciliation after reconnection. Native Tauri WebView mode bypasses this headless-browser gate and continues to use native IPC directly.
+
+For a non-default bridge URL, set `VITE_DEV_INVOKE_URL` in the frontend environment, for example `VITE_DEV_INVOKE_URL=http://localhost:3031`. It must match `DEV_INVOKE_PORT`; the same URL is used for the metadata readiness check and `setupDevInvoke`. When launching the browser transport outside the Tauri CLI scripts, also set `VITE_DEV_INVOKE_ENABLED=1`. The bridge is a development-only command transport and must remain bound to loopback.
 
 On first launch, the desktop app acquires single-instance ownership and creates a new `volvelle-v1/` directory under Tauri's application-data directory. It stores `workspace.sqlite3`, `simulation-runs.sqlite3`, and machine settings there, and applies the two independent SQLx migrations. A second launch focuses the existing window. The previous `volvelle.sqlite3` database and old settings remain untouched as a reference; this incompatible redesign does not automatically import or migrate old data.
 

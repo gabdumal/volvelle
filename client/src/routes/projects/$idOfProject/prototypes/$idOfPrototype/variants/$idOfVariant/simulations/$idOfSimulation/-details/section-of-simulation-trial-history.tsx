@@ -16,12 +16,12 @@ import { SelectForDataTableFilter } from "@/shared/components/collections/data-t
 import { Feedback } from "@/shared/components/feedback/feedback";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
+import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 import { Section } from "@/shared/components/layout/section";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import { formatDurationValueInSeconds } from "@/shared/lib/time";
 import { EMPTY } from "@/shared/lib/utils";
-import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 
 const LABELS_OF_TRIAL_STATUS: Partial<Record<string, string>> = {
   cancelled: "Cancelled",

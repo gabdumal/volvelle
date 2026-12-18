@@ -15,8 +15,8 @@
     "check": "vp check && pnpm check:filenames",
     "check:filenames": "oxlint --config config/oxlint.filename.config.ts",
     "check:fix": "vp check --fix && pnpm check:filenames",
-    "tauri": "tauri",
-    "tauri:headless": "DEV_INVOKE_HEADLESS=1 tauri",
+    "tauri": "VITE_DEV_INVOKE_ENABLED=1 tauri",
+    "tauri:headless": "VITE_DEV_INVOKE_ENABLED=1 DEV_INVOKE_HEADLESS=1 tauri",
     "test": "vp test",
     "test:watch": "vp test watch"
   },

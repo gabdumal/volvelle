@@ -935,9 +935,8 @@ fn stop_ludii_service_process(shared_process_of_ludii_service: &SharedProcessOfL
 #[cfg(test)]
 mod tests {
     use super::{
-        DiscoveryOfLudiiAgentsForGame, hex_bytes_around_json_error,
+        DiscoveryOfLudiiAgentsForGame, NAME_OF_LUDII_JAR, hex_bytes_around_json_error,
         parse_java_major_version, select_ludii_service_library_directory,
-        NAME_OF_LUDII_JAR,
     };
 
     #[test]
