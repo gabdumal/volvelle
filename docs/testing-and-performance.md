@@ -6,6 +6,8 @@ Tests should protect user-visible behavior, data integrity, and real process bou
 
 - **Domain:** valid Configurations and self-contained Simulation snapshots.
 - **Persistence:** the independent workspace and execution SQLite migrations, no cross-database foreign keys, short transactions, frozen Simulation snapshots, compact paginated Trial reads, separate result payloads, SQL aggregates, and concurrent read/write behavior.
+- **Application data safety:** cross-database cleanup through the application coordinator, cleanup failure preserving workspace records, consistent `VACUUM INTO` backups, manifest/hash validation, SQLite integrity/schema validation, staged restore, interrupted-restore retry, and restoration of machine settings.
+- **Desktop smoke check:** launch Volvelle twice and verify that the second launch focuses the existing window without opening another database owner. The Tauri single-instance plugin supplies the process-level lock; this is not an automated in-process unit test.
 - **Worker:** inspection, option configuration, agent discovery, Trial execution, cancellation, and error reporting against the pinned Ludii distribution.
 - **Execution:** concurrency limits, durable per-Trial completion, pause, cancellation, worker failure, shutdown, and restart recovery.
 - **Frontend:** important route interactions and user-visible workflows.

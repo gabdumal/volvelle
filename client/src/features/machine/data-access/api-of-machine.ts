@@ -1,11 +1,15 @@
+import { z } from "zod";
+
 import {
   type MachineSettings,
+  SCHEMA_OF_BACKUP_CREATION,
   SCHEMA_OF_MACHINE_SETTINGS,
 } from "@/features/machine/data-access/schemas-of-machine-settings";
 import { ErrorFromCommandApi, createValidatedCommandExecutor } from "@/shared/api/api-for-commands";
 import {
   type CommandErrorOfMachineSettings,
   type PreferenceOfTrialSlots,
+  type ResponseOfBackupCreation,
   type ResponseOfMachineSettings_Serialize,
   commands,
 } from "@/shared/api/generated/machine/commands";
@@ -22,6 +26,14 @@ const executeMachineCommand = createValidatedCommandExecutor<CommandErrorOfMachi
 );
 
 const apiOfMachine = {
+  createBackup: async (pathOfParentDirectory: string): Promise<ResponseOfBackupCreation> =>
+    await executeMachineCommand<ResponseOfBackupCreation>({
+      command: async () => await commands.createBackup(pathOfParentDirectory),
+      commandIdentifier: "create_backup",
+      commandName: "create backup",
+      nameOfResource: "backup",
+      schema: SCHEMA_OF_BACKUP_CREATION,
+    }),
   getSettings: async (): Promise<MachineSettings> => {
     const response = await executeMachineCommand<ResponseOfMachineSettings_Serialize>({
       command: async () => ({
@@ -35,6 +47,15 @@ const apiOfMachine = {
     });
 
     return SCHEMA_OF_MACHINE_SETTINGS.parse(response);
+  },
+  restoreBackup: async (pathOfBackupDirectory: string): Promise<void> => {
+    await executeMachineCommand<null>({
+      command: async () => await commands.restoreBackup(pathOfBackupDirectory),
+      commandIdentifier: "restore_backup",
+      commandName: "restore backup",
+      nameOfResource: "backup",
+      schema: z.null(),
+    });
   },
   updateTrialSlotPreference: async (
     preference: PreferenceOfTrialSlots,

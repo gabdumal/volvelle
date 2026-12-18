@@ -136,6 +136,24 @@ impl StateOfMachineSettings {
     }
 }
 
+pub(crate) fn serialize_backup(preference: PreferenceOfTrialSlots) -> Result<Vec<u8>, String> {
+    serde_json::to_vec_pretty(&FileOfMachineSettings {
+        trial_slots: preference,
+    })
+    .map_err(|error| format!("Could not serialize machine settings for backup: {error}"))
+}
+
+pub(crate) fn validate_backup(contents: &[u8]) -> Result<(), String> {
+    let file = serde_json::from_slice::<FileOfMachineSettings>(contents)
+        .map_err(|error| format!("The machine-settings backup is invalid: {error}"))?;
+    if !file.trial_slots.is_valid() {
+        return Err(
+            "The machine-settings backup contains an invalid Trial-slot preference.".to_owned(),
+        );
+    }
+    Ok(())
+}
+
 fn load_preference(path: &Path) -> PreferenceOfTrialSlots {
     let contents = match fs::read(path) {
         Ok(contents) => contents,

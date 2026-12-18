@@ -12,9 +12,13 @@ use std::{
 };
 
 use sqlx::SqlitePool;
-use tokio::sync::watch;
+use tokio::sync::{Mutex as AsyncMutex, oneshot, watch};
 
 use crate::{
+    app::{
+        state::StateOfApp,
+        workspace_execution_cleanup::{self, ErrorOfWorkspaceExecutionCleanup},
+    },
     features::simulations::{
         memory_safety_admission::PolicyOfMemorySafetyAdmission,
         model::{
@@ -28,11 +32,12 @@ use crate::{
             RequestToCreateSimulation,
         },
     },
+    infrastructure::database_changes::PublisherOfDatabaseChanges,
     integrations::ludii_simulation::{
         GenerationOfLudiiTrialExecution, OutcomeOfLudiiTrialExecution, RequestToExecuteLudiiTrial,
         ResponseOfLudiiTrialExecution, ServiceForLudiiTrialExecution, WorkerOfLudiiTrialExecution,
     },
-    shared::domain::ids::{IdOfProject, IdOfSimulation, IdOfVariant},
+    shared::domain::ids::{IdOfProject, IdOfPrototype, IdOfSimulation, IdOfVariant},
 };
 
 use super::{
@@ -48,6 +53,23 @@ const SOURCE_OF_REVIEWED_TIC_TAC_TOE: &str = include_str!(concat!(
     "/../../ludii-service/ludii-worker/src/test/resources/games/Tic-Tac-Toe.lud"
 ));
 const MAX_TURNS_OF_TIC_TAC_TOE_FOR_TESTS: i32 = 5;
+
+fn state_of_app_for_cleanup(database: &DatabaseFixture) -> StateOfApp {
+    StateOfApp {
+        workspace_database: database.workspace_database.clone(),
+        execution_database: database.execution_database.clone(),
+        workspace_execution_lock: AsyncMutex::new(()),
+        database_changes: PublisherOfDatabaseChanges::without_application(),
+    }
+}
+
+async fn prototype_id_for_cleanup(database: &SqlitePool) -> IdOfPrototype {
+    let id_of_prototype = sqlx::query_scalar::<_, String>("SELECT id FROM prototypes LIMIT 1")
+        .fetch_one(database)
+        .await
+        .unwrap();
+    id_of_prototype.parse().unwrap()
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BehaviorOfTestWorker {
@@ -2474,4 +2496,268 @@ async fn dispatcher_drains_active_trials_and_waits_for_memory_recovery_before_ne
     );
     assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 3);
     coordinator.shutdown_all().await;
+}
+
+#[tokio::test]
+async fn application_project_cleanup_removes_workspace_and_execution_records() {
+    let (_directory, database, id_of_variant) = database_with_variant().await;
+    let id_of_project = "00000000-0000-4000-8000-000000000001"
+        .parse::<IdOfProject>()
+        .unwrap();
+    let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+    let coordinator = coordinator_with_worker(
+        &database,
+        Arc::new(WorkerForCoordinatorTest::new(
+            BehaviorOfTestWorker::Complete,
+        )),
+    );
+    let state = state_of_app_for_cleanup(&database);
+    workspace_execution_cleanup::delete_project(&state, &coordinator, id_of_project)
+        .await
+        .unwrap();
+    // A repeated request is rejected as not-found and must not recreate or alter execution data.
+    assert!(
+        workspace_execution_cleanup::delete_project(&state, &coordinator, id_of_project)
+            .await
+            .is_err()
+    );
+
+    let count_of_projects =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM projects WHERE id = ?")
+            .bind(id_of_project.to_string())
+            .fetch_one(&database.workspace_database)
+            .await
+            .unwrap();
+    let count_of_simulations =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM simulations WHERE id = ?")
+            .bind(id_of_simulation.to_string())
+            .fetch_one(&database.execution_database)
+            .await
+            .unwrap();
+
+    assert_eq!(count_of_projects, 0);
+    assert_eq!(count_of_simulations, 0);
+}
+
+#[tokio::test]
+async fn application_project_cleanup_drains_active_trials_before_deleting_workspace() {
+    let (_directory, database, _id_of_variant) = database_with_variant().await;
+    let id_of_project = "00000000-0000-4000-8000-000000000001"
+        .parse::<IdOfProject>()
+        .unwrap();
+    let id_of_simulation = create_queued_simulation(&database, _id_of_variant).await;
+    let worker = Arc::new(WorkerForCoordinatorTest::new(
+        BehaviorOfTestWorker::GateFirstTrial,
+    ));
+    let coordinator = coordinator_with_worker(&database, Arc::clone(&worker));
+    coordinator.start_scheduler();
+    worker.wait_for_call(1).await;
+
+    let state = state_of_app_for_cleanup(&database);
+    let coordinator_for_cleanup = coordinator.clone();
+    let cleanup = tokio::spawn(async move {
+        workspace_execution_cleanup::delete_project(&state, &coordinator_for_cleanup, id_of_project)
+            .await
+    });
+
+    wait_for_status(
+        &database.execution_database,
+        id_of_simulation,
+        StatusOfSimulation::Pausing,
+    )
+    .await;
+    worker.release();
+    tokio::time::timeout(Duration::from_secs(5), cleanup)
+        .await
+        .expect("application cleanup did not finish after the active Trial drained")
+        .unwrap()
+        .unwrap();
+
+    let count_of_projects =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM projects WHERE id = ?")
+            .bind(id_of_project.to_string())
+            .fetch_one(&database.workspace_database)
+            .await
+            .unwrap();
+    let count_of_simulations =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM simulations WHERE id = ?")
+            .bind(id_of_simulation.to_string())
+            .fetch_one(&database.execution_database)
+            .await
+            .unwrap();
+    assert_eq!(count_of_projects, 0);
+    assert_eq!(count_of_simulations, 0);
+    assert_eq!(worker.count_of_calls.load(Ordering::SeqCst), 1);
+    coordinator.shutdown_all().await;
+}
+
+#[tokio::test]
+async fn application_project_cleanup_preserves_workspace_when_execution_cleanup_fails() {
+    let (_directory, database, _id_of_variant) = database_with_variant().await;
+    let id_of_project = "00000000-0000-4000-8000-000000000001"
+        .parse::<IdOfProject>()
+        .unwrap();
+    let coordinator = coordinator_with_worker(
+        &database,
+        Arc::new(WorkerForCoordinatorTest::new(
+            BehaviorOfTestWorker::Complete,
+        )),
+    );
+    let state = state_of_app_for_cleanup(&database);
+    // Closing the execution pool makes the coordinator's first cleanup query fail while the
+    // workspace database remains available for checking that its Project was not deleted.
+    database.execution_database.close().await;
+    let result =
+        workspace_execution_cleanup::delete_project(&state, &coordinator, id_of_project).await;
+    assert!(matches!(
+        result,
+        Err(ErrorOfWorkspaceExecutionCleanup::Execution(_))
+    ));
+
+    let count_of_projects =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM projects WHERE id = ?")
+            .bind(id_of_project.to_string())
+            .fetch_one(&database.workspace_database)
+            .await
+            .unwrap();
+    assert_eq!(count_of_projects, 1);
+}
+
+#[tokio::test]
+async fn application_prototype_cleanup_removes_variant_and_execution_history() {
+    let (_directory, database, id_of_variant) = database_with_variant().await;
+    let id_of_project = "00000000-0000-4000-8000-000000000001"
+        .parse::<IdOfProject>()
+        .unwrap();
+    let id_of_prototype = prototype_id_for_cleanup(&database.workspace_database).await;
+    let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+    let coordinator = coordinator_with_worker(
+        &database,
+        Arc::new(WorkerForCoordinatorTest::new(
+            BehaviorOfTestWorker::Complete,
+        )),
+    );
+    let state = state_of_app_for_cleanup(&database);
+
+    workspace_execution_cleanup::delete_prototype(
+        &state,
+        &coordinator,
+        id_of_project,
+        id_of_prototype,
+    )
+    .await
+    .unwrap();
+
+    let count_of_prototypes =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM prototypes WHERE id = ?")
+            .bind(id_of_prototype.to_string())
+            .fetch_one(&database.workspace_database)
+            .await
+            .unwrap();
+    let count_of_variants =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM variants_of_prototype WHERE id = ?")
+            .bind(id_of_variant.to_string())
+            .fetch_one(&database.workspace_database)
+            .await
+            .unwrap();
+    let count_of_simulations =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM simulations WHERE id = ?")
+            .bind(id_of_simulation.to_string())
+            .fetch_one(&database.execution_database)
+            .await
+            .unwrap();
+
+    assert_eq!(count_of_prototypes, 0);
+    assert_eq!(count_of_variants, 0);
+    assert_eq!(count_of_simulations, 0);
+}
+
+#[tokio::test]
+async fn application_variant_cleanup_removes_its_execution_history() {
+    let (_directory, database, id_of_variant) = database_with_variant().await;
+    let id_of_prototype = prototype_id_for_cleanup(&database.workspace_database).await;
+    let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+    let coordinator = coordinator_with_worker(
+        &database,
+        Arc::new(WorkerForCoordinatorTest::new(
+            BehaviorOfTestWorker::Complete,
+        )),
+    );
+    let state = state_of_app_for_cleanup(&database);
+
+    workspace_execution_cleanup::delete_variant(
+        &state,
+        &coordinator,
+        id_of_prototype,
+        id_of_variant,
+    )
+    .await
+    .unwrap();
+
+    let count_of_variants =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM variants_of_prototype WHERE id = ?")
+            .bind(id_of_variant.to_string())
+            .fetch_one(&database.workspace_database)
+            .await
+            .unwrap();
+    let count_of_simulations =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM simulations WHERE id = ?")
+            .bind(id_of_simulation.to_string())
+            .fetch_one(&database.execution_database)
+            .await
+            .unwrap();
+
+    assert_eq!(count_of_variants, 0);
+    assert_eq!(count_of_simulations, 0);
+}
+
+#[tokio::test]
+async fn application_cleanup_waits_for_the_shared_snapshot_lock() {
+    let (_directory, database, id_of_variant) = database_with_variant().await;
+    let id_of_project = "00000000-0000-4000-8000-000000000001"
+        .parse::<IdOfProject>()
+        .unwrap();
+    let id_of_simulation = create_queued_simulation(&database, id_of_variant).await;
+    let coordinator = coordinator_with_worker(
+        &database,
+        Arc::new(WorkerForCoordinatorTest::new(
+            BehaviorOfTestWorker::Complete,
+        )),
+    );
+    let state = Arc::new(state_of_app_for_cleanup(&database));
+    let guard = state.workspace_execution_lock.lock().await;
+    let state_for_cleanup = Arc::clone(&state);
+    let coordinator_for_cleanup = coordinator.clone();
+    let (started, has_started) = oneshot::channel();
+    let mut cleanup = tokio::spawn(async move {
+        let _ = started.send(());
+        workspace_execution_cleanup::delete_project(
+            &state_for_cleanup,
+            &coordinator_for_cleanup,
+            id_of_project,
+        )
+        .await
+    });
+
+    has_started.await.unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_millis(25), &mut cleanup)
+            .await
+            .is_err(),
+        "cleanup must wait while Simulation snapshot creation or backup holds the shared lock"
+    );
+    drop(guard);
+    tokio::time::timeout(Duration::from_secs(5), cleanup)
+        .await
+        .expect("cleanup did not continue after the shared lock was released")
+        .unwrap()
+        .unwrap();
+
+    let count_of_simulations =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM simulations WHERE id = ?")
+            .bind(id_of_simulation.to_string())
+            .fetch_one(&database.execution_database)
+            .await
+            .unwrap();
+    assert_eq!(count_of_simulations, 0);
 }

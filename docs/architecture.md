@@ -19,7 +19,7 @@ These are ownership boundaries, not a requirement for one abstraction, repositor
 
 | Area | Responsibility |
 |---|---|
-| Tauri 2 | Desktop lifecycle, native commands/events, and worker-process supervision |
+| Tauri 2 | Desktop lifecycle, single-instance ownership, native dialogs, commands/events, and worker-process supervision |
 | React 19 + TypeScript | UI, route composition, and transient editor state |
 | TanStack Router | Route organization |
 | TanStack Query | Loading, caching, mutations, and invalidation for Rust-owned data |
@@ -58,7 +58,9 @@ Simulation lifecycle, immutable execution snapshots, requested Trial counts, com
 
 The Simulation snapshot must be self-contained. After creation, execution must not read mutable workspace rows, and later Prototype/Variant edits must not change an existing Simulation. The two files have no cross-database foreign keys or distributed transactions. Rust owns both databases; the worker never opens them.
 
-The repository implements this split with independent SQLx migration sets. A Simulation is validated against workspace data, then stored with a self-contained snapshot in the execution database. Execution does not reread mutable workspace rows. Trial history reads compact, paginated rows; full result JSON is stored in `trial_result_payloads` and fetched only for an individual Trial. Summary and player-outcome views are calculated with SQL aggregates. The previous single-database migration is deleted and replaced by two initial schemas. New data lives under Tauri application data in `volvelle-v2/`; the old `volvelle.sqlite3` and settings remain untouched and are not automatically migrated.
+The repository implements this split with independent SQLx migration sets. A Simulation is validated against workspace data, then stored with a self-contained snapshot in the execution database. Execution does not reread mutable workspace rows. Trial history reads compact, paginated rows; full result JSON is stored in `trial_result_payloads` and fetched only for an individual Trial. Summary and player-outcome views are calculated with SQL aggregates. The previous single-database migration is deleted and replaced by two initial schemas. New data lives under Tauri application data in `volvelle-v1/`; the old `volvelle.sqlite3` and settings remain untouched and are not automatically migrated.
+
+Volvelle acquires Tauri's single-instance plugin before registering other plugins or opening application data. A second launch is forwarded to the existing window rather than opening a second set of SQLite pools. The existing in-process `workspace_execution_lock` remains responsible for serializing Simulation snapshot creation, cross-database deletion, and backup snapshots; it is not a substitute for process ownership.
 
 ## Execution target
 
@@ -75,6 +77,12 @@ The coordinator derives pending work from durable Simulation/Trial status, admit
 Durable data is requested through Tauri commands and cached by TanStack Query. Application operations invalidate only affected query keys. Live execution progress is emitted as compact events, coalesced while work is active; events must not carry full result payloads. Each completed Trial is persisted immediately. Fetch the detailed payload only when an individual Trial is opened.
 
 The generic SQLite filesystem watcher has been removed. The application owns all database writes, so its own commits do not need to be rediscovered by watching WAL/database files. Keep explicit simulation-scoped events and coordinator-local queue/lifecycle notifications. If independent external writers are introduced later, add a narrowly scoped external-change mechanism with explicit ownership.
+
+## Backup and restoration
+
+The Settings page provides user-selected backup and restore operations. A backup is a new directory containing `manifest.json`, `workspace.sqlite3`, `simulation-runs.sqlite3`, and `machine-settings.json`. SQLx executes SQLite `VACUUM INTO` for each live database, so each file is a consistent SQLite snapshot that includes committed WAL content; no live database file is copied directly. Both database snapshots are taken while holding the existing workspace/execution coordination lock, preventing Simulation creation or destructive cleanup from crossing the backup boundary. The manifest records the format/application version, successful migration versions, file sizes, and SHA-256 hashes. Backups are not encrypted; hashes detect accidental corruption, not malicious modification.
+
+Restore validates the manifest and hashes, machine settings, SQLite `integrity_check`, database ownership, and schema versions before staging anything. It then copies the validated backup into the application's data directory and restarts the app. Startup applies staged files before opening either SQLite pool. A small rollback directory with a prepared marker makes installation restartable if the process is interrupted; the staged backup is retained until both installed databases and settings pass validation. On startup, the existing interrupted-Trial recovery policy reconciles execution that was in progress when the restore was requested. Restore intentionally requires the same database schema version; it is not a migration mechanism.
 
 ## Tests and performance work
 

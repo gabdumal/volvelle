@@ -13,6 +13,7 @@ use crate::{
     app::state::StateOfApp,
     features::{machine, projects, prototypes, simulations, variants},
     infrastructure::{
+        backup::apply_pending_restore,
         database::{connect_execution_database, connect_workspace_database},
         database_changes::PublisherOfDatabaseChanges,
         jvm_memory::AdmissionOfLudiiRuntime,
@@ -66,6 +67,8 @@ fn builder_with_machine_commands() -> BuilderOfSpecta {
     Builder::<tauri::Wry>::new().commands(collect_commands![
         machine::commands::get_machine_settings,
         machine::commands::update_trial_slot_preference,
+        machine::commands::create_backup,
+        machine::commands::restore_backup,
     ])
 }
 
@@ -129,6 +132,8 @@ fn commands_builder() -> BuilderOfSpecta {
             simulations::commands::cancel_simulation,
             machine::commands::get_machine_settings,
             machine::commands::update_trial_slot_preference,
+            machine::commands::create_backup,
+            machine::commands::restore_backup,
         ])
         .error_handling(ErrorHandlingMode::Result)
 }
@@ -296,7 +301,21 @@ pub fn run() {
 
     let builder_of_commands = commands_builder();
 
-    let builder_of_application = tauri::Builder::default().plugin(tauri_plugin_shell::init());
+    // Acquire process ownership before any plugin or setup code can open the databases.
+    let builder_of_application = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder_of_application = builder_of_application.plugin(tauri_plugin_single_instance::init(
+        |application, _arguments, _working_directory| {
+            if let Some(window) = application.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        },
+    ));
+    let builder_of_application = builder_of_application
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_shell::init());
 
     // Dev Invoke is intentionally restricted to debug builds.
     #[cfg(debug_assertions)]
@@ -304,8 +323,13 @@ pub fn run() {
 
     let application = builder_of_application
         .setup(|application| {
+            let parent_directory_of_application_data = application.path().app_data_dir()?;
+            fs::create_dir_all(&parent_directory_of_application_data)?;
+            tauri::async_runtime::block_on(apply_pending_restore(
+                &parent_directory_of_application_data,
+            ))?;
             let directory_of_application_data =
-                application.path().app_data_dir()?.join("volvelle-v2");
+                parent_directory_of_application_data.join("volvelle-v1");
             fs::create_dir_all(&directory_of_application_data)?;
             let path_of_workspace_database =
                 directory_of_application_data.join("workspace.sqlite3");
@@ -437,6 +461,12 @@ pub fn run() {
             if let Some(ludii_runtime) = application_handle.try_state::<RuntimeOfLudii>() {
                 ludii_runtime.shutdown_and_wait();
             }
+            if let Some(state) = application_handle.try_state::<StateOfApp>() {
+                tauri::async_runtime::block_on(async {
+                    state.workspace_database.close().await;
+                    state.execution_database.close().await;
+                });
+            }
         }
     });
 }
@@ -492,6 +522,8 @@ mod tests {
             "pauseSimulation:",
             "resumeSimulation:",
             "cancelSimulation:",
+            "createBackup:",
+            "restoreBackup:",
         ] {
             assert!(
                 bindings.contains(command_accessor),

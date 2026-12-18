@@ -23,7 +23,7 @@ const queryFunctionWithDevelopmentState =
   <TIdOfQuery extends IdOfDevelopmentQuery, TPageParam extends number = never>(
     idOfQuery: TIdOfQuery,
     executeQuery: (context?: {
-      pageParam?: TPageParam;
+      pageParam?: number;
     }) => Promise<NoInfer<DataOfDevelopmentQuery<TIdOfQuery>>>,
   ): QueryFunction<DataOfDevelopmentQuery<TIdOfQuery>, QueryKey, TPageParam> =>
   async ({ client, pageParam, queryKey, signal }) => {
@@ -31,7 +31,7 @@ const queryFunctionWithDevelopmentState =
       throw createErrorOfAbortedQuery(signal);
     }
 
-    const context: { pageParam?: TPageParam } = {};
+    const context: { pageParam?: number } = {};
     if (typeof pageParam === "number") {
       context.pageParam = pageParam;
     }

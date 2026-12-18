@@ -8,7 +8,7 @@ Commands are shown relative to the repository root unless a section explicitly c
 | --- | --- | --- |
 | Node.js | `^22.18.0`, `^24.11.0`, or `>=26.0.0` | `client/package.json` |
 | pnpm | Version in `client/package.json` | `packageManager` |
-| Rust | Stable toolchain | `client/src-tauri/rust-toolchain.toml` |
+| Rust | Stable toolchain (1.94 or newer; required by the Tauri single-instance and dialog plugins) | `client/src-tauri/rust-toolchain.toml` |
 | Java | JDK 25 or newer, including `java` and `jar` | `ludii-service/build.gradle.kts` |
 | Gradle | Wrapper-managed version | `ludii-service/gradle/wrapper/gradle-wrapper.properties` |
 | Ludii | `Ludii-1.3.14.jar` | `ludii-service/ludii-worker/libs/` |
@@ -44,7 +44,9 @@ Tauri's `beforeDevCommand` prepares the Kotlin `:ludii-worker` distribution, reg
 
 `pnpm dev` starts only the frontend. It does not start Tauri commands, Rust persistence, or the Ludii worker.
 
-On first launch, the desktop app creates a new `volvelle-v2/` directory under Tauri's application-data directory. It stores `workspace.sqlite3`, `simulation-runs.sqlite3`, and machine settings there, and applies the two independent SQLx migrations. The previous `volvelle.sqlite3` database and old settings remain untouched as a reference; this incompatible redesign does not automatically import or migrate old data.
+On first launch, the desktop app acquires single-instance ownership and creates a new `volvelle-v1/` directory under Tauri's application-data directory. It stores `workspace.sqlite3`, `simulation-runs.sqlite3`, and machine settings there, and applies the two independent SQLx migrations. A second launch focuses the existing window. The previous `volvelle.sqlite3` database and old settings remain untouched as a reference; this incompatible redesign does not automatically import or migrate old data.
+
+The Settings page can create a backup in a user-selected parent directory or restore a selected backup folder. Keep backups outside Volvelle's `volvelle-v1/` application-data directory; that directory is replaced during restoration. Backups are not encrypted. The self-contained folder records the applied SQLx migration IDs (the initial v1 migration in each database) and SHA-256 hashes for accidental-corruption detection; it does not introduce a separate schema or API versioning layer. Restore stages and validates the folder, then restarts Volvelle so the databases can be replaced before SQLite connections are opened. A backup from a different database schema is rejected; restore does not migrate data.
 
 To build a desktop package, run from `client/`:
 

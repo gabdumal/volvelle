@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { ResponseOfBackupCreation } from "@/shared/api/generated/machine/commands";
 import type {
   MemoryAdmissionForMachineSettings,
   PreferenceOfTrialSlots,
@@ -66,6 +67,10 @@ const SCHEMA_OF_MEMORY_ADMISSION = z.object({
   usableMemoryBudgetBytes: SCHEMA_OF_MEMORY_BYTE_COUNT,
 }) satisfies z.ZodType<MemoryAdmissionForMachineSettings>;
 
+const SCHEMA_OF_BACKUP_CREATION = z.object({
+  directoryName: z.string().min(MINIMUM_LENGTH_OF_NON_EMPTY_STRING),
+}) satisfies z.ZodType<ResponseOfBackupCreation>;
+
 const SCHEMA_OF_MACHINE_SETTINGS = z.object({
   activeTrialSlotCapacity: z.number().int().nonnegative(),
   capabilities: SCHEMA_OF_MACHINE_CAPABILITIES,
@@ -78,6 +83,7 @@ type TrialSlotPreference = PreferenceOfTrialSlots;
 type MachineSettings = z.infer<typeof SCHEMA_OF_MACHINE_SETTINGS>;
 
 export {
+  SCHEMA_OF_BACKUP_CREATION,
   SCHEMA_OF_MACHINE_CAPABILITIES,
   SCHEMA_OF_MACHINE_SETTINGS,
   SCHEMA_OF_MEMORY_ADMISSION,

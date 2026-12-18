@@ -76,6 +76,22 @@ async fn connect_pool(path: &Path) -> Result<SqlitePool, ErrorOfDatabaseInitiali
     Ok(pool)
 }
 
+/// Returns the SQLx migration IDs applied to the workspace database.
+pub fn workspace_migration_versions() -> Vec<i64> {
+    WORKSPACE_MIGRATOR
+        .iter()
+        .map(|migration| migration.version)
+        .collect()
+}
+
+/// Returns the SQLx migration IDs applied to the execution database.
+pub fn execution_migration_versions() -> Vec<i64> {
+    EXECUTION_MIGRATOR
+        .iter()
+        .map(|migration| migration.version)
+        .collect()
+}
+
 pub async fn connect_workspace_database(
     path: impl AsRef<Path>,
 ) -> Result<SqlitePool, ErrorOfDatabaseInitialization> {
