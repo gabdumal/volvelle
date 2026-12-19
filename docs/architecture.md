@@ -16,6 +16,10 @@ Volvelle is a desktop monolith. The architecture follows the application's lifec
 
 Do not add another state manager, repository framework, custom query lifecycle, event bus, cache, or service layer unless a requirement cannot be expressed by these existing components.
 
+## API contracts
+
+The desktop and worker are developed and shipped together against one v1 contract. Rust owns the Tauri command DTOs and strictly rejects unknown request fields; Specta generates the TypeScript bindings from those definitions. Zod validates user-entered form data, not a duplicate copy of the IPC schema. Across the worker boundary, Kotlin strictly decodes JSON-RPC requests and Rust strictly decodes worker responses. Each receiving side validates its own boundary once; the sending side serializes its typed representation. There are no compatibility aliases, fallback readers, or older-format negotiation paths. The SQLite migration history, backup manifest, and machine-settings file are also v1 contracts.
+
 ## Persistence
 
 The application has one SQLite database: `volvelle-v2/volvelle.sqlite3` in Tauri's application-data directory.
@@ -24,7 +28,7 @@ Projects, Prototypes, Variant definitions, Simulations, Trials, and Trial result
 
 A Simulation stores an immutable copy of the Variant configuration and source needed for execution. The foreign key to the Variant exists for ownership, navigation, and deletion; execution uses the stored snapshot and does not reread mutable Variant configuration. Deleting a Variant, Prototype, or Project first stops its active Simulation work, then deletes the owning row. SQLite removes dependent Simulation and Trial history through foreign-key cascades.
 
-The database uses WAL mode and foreign-key enforcement. Rust is the only database owner; the Kotlin worker never opens SQLite. Trial summaries remain compact and are fetched together only when a Simulation is inactive; the table paginates, sorts, and filters them locally. Memory use therefore scales with the number of Trial summary rows requested. Detailed result payloads are loaded only when a Trial is opened.
+The database uses WAL mode and foreign-key enforcement. Rust is the only database owner; the Kotlin worker never opens SQLite. SQLite stores durable state and short transactions; the Rust coordinator and Tokio semaphore own runtime admission and Trial concurrency. The single-active-Simulation index is a durable integrity safeguard, not a scheduling queue or concurrency controller. The separate machine-settings file uses a strict `schemaVersion: 1` representation. Trial summaries remain compact and are fetched together only when a Simulation is inactive; the table paginates, sorts, and filters them locally. Memory use therefore scales with the number of Trial summary rows requested. Detailed result payloads are loaded only when a Trial is opened.
 
 The application uses a new `volvelle-v2` data directory. Previous application data and backup formats are intentionally unsupported. Startup does not import or migrate old application data.
 
@@ -57,7 +61,7 @@ Use normal TanStack Router and Query APIs. Route loaders should await required d
 
 ## Simulation execution
 
-Rust owns Simulation lifecycle and Trial scheduling. One Tokio semaphore admits Trial work, and one supervised, lazy Ludii JVM serves game inspection and Trial execution. The JVM heap is configured independently with `VOLVELLE_JVM_MAX_HEAP_MIB` (default `1536`, accepted range `512`–`65536`). Host CPU and memory information is telemetry only.
+Rust owns Simulation lifecycle and Trial scheduling. The scheduler activates one Simulation at a time; that Simulation's Trials share one application-wide Tokio semaphore and one supervised, lazy Ludii JVM. Other Simulations remain queued until the active Simulation finishes or pauses. Process-effective CPU parallelism determines the maximum Trial-slot capacity, subject to the user's lower configured limit. Sampled CPU usage and memory measurements are telemetry; available memory does not currently constrain Trial admission. The JVM heap is configured independently with `VOLVELLE_JVM_MAX_HEAP_MIB` (default `1536`, accepted range `512`–`65536`).
 
 The scheduler derives pending work from durable Simulation and Trial rows, acquires a semaphore permit before dispatch, and persists each Trial result after execution. It never holds a SQLite transaction while Ludii runs. A Simulation's stored configuration is the execution snapshot; later workspace edits do not change it.
 
@@ -71,7 +75,7 @@ Shutdown stops the scheduler and its Trial work, shuts down the supervised JVM, 
 
 ## Backups
 
-A backup contains one SQLite snapshot, machine settings, and a manifest with migration versions and SHA-256 hashes. SQLite `VACUUM INTO` creates the database snapshot. Restore validates the database and settings, stages a replacement application-data directory, and restarts the application so installation occurs before SQLite opens. Backups are not encrypted; hashes detect accidental corruption, not malicious modification.
+A backup contains one SQLite snapshot, machine settings, and a strict v1 manifest with migration versions and SHA-256 hashes. Unknown manifest and nested metadata fields are rejected. SQLite `VACUUM INTO` creates the database snapshot. Restore validates the database and v1 machine settings, stages a replacement application-data directory, and restarts the application so installation occurs before SQLite opens. Backups are not encrypted; hashes detect accidental corruption, not malicious modification. Earlier backup formats are intentionally unsupported.
 
 ## Development transport
 

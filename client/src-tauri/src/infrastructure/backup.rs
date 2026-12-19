@@ -29,7 +29,7 @@ const FILE_NAME_OF_RESTORE_MARKER: &str = ".volvelle.restore-in-progress";
 const FILE_NAME_OF_MANIFEST: &str = "manifest.json";
 const FILE_NAME_OF_DATABASE: &str = "volvelle.sqlite3";
 const FILE_NAME_OF_MACHINE_SETTINGS: &str = machine_settings::FILE_NAME_OF_MACHINE_SETTINGS;
-const VERSION_OF_BACKUP_FORMAT: u32 = 2;
+const VERSION_OF_BACKUP_FORMAT: u32 = 1;
 const FILE_NAMES_OF_BACKUP_CONTENTS: [&str; 3] = [
     FILE_NAME_OF_MANIFEST,
     FILE_NAME_OF_DATABASE,
@@ -48,14 +48,14 @@ pub enum ErrorOfBackup {
     Invalid(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReceiptOfBackup {
     pub directory_name: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ManifestOfBackup {
     format_version: u32,
     application_version: String,
@@ -65,14 +65,14 @@ struct ManifestOfBackup {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct FilesOfBackup {
     database: MetadataOfBackupFile,
     machine_settings: MetadataOfBackupFile,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct MetadataOfBackupFile {
     size_bytes: u64,
     sha256: String,
@@ -435,4 +435,53 @@ pub async fn apply_pending_restore(application_data_parent: &Path) -> Result<boo
         "Restored Volvelle database and machine settings"
     );
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn manifest_json() -> serde_json::Value {
+        serde_json::to_value(ManifestOfBackup {
+            format_version: VERSION_OF_BACKUP_FORMAT,
+            application_version: "0.2.0".to_owned(),
+            created_at_unix_ms: 1,
+            migration_versions: vec![1],
+            files: FilesOfBackup {
+                database: MetadataOfBackupFile {
+                    size_bytes: 1,
+                    sha256: "00".to_owned(),
+                },
+                machine_settings: MetadataOfBackupFile {
+                    size_bytes: 1,
+                    sha256: "11".to_owned(),
+                },
+            },
+        })
+        .expect("manifest should serialize")
+    }
+
+    #[test]
+    fn backup_manifest_rejects_unknown_fields_at_every_object_level() {
+        let mut manifest = manifest_json();
+        manifest
+            .as_object_mut()
+            .expect("manifest object")
+            .insert("legacyField".to_owned(), serde_json::Value::Null);
+        assert!(serde_json::from_value::<ManifestOfBackup>(manifest).is_err());
+
+        let mut manifest = manifest_json();
+        manifest["files"]
+            .as_object_mut()
+            .expect("files object")
+            .insert("legacyField".to_owned(), serde_json::Value::Null);
+        assert!(serde_json::from_value::<ManifestOfBackup>(manifest).is_err());
+
+        let mut manifest = manifest_json();
+        manifest["files"]["database"]
+            .as_object_mut()
+            .expect("database metadata object")
+            .insert("legacyField".to_owned(), serde_json::Value::Null);
+        assert!(serde_json::from_value::<ManifestOfBackup>(manifest).is_err());
+    }
 }

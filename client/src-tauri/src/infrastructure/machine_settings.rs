@@ -11,18 +11,17 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use specta::Type;
 
 pub const FILE_NAME_OF_MACHINE_SETTINGS: &str = "machine-settings.json";
-const KEY_OF_TRIAL_SLOT_PREFERENCE: &str = "trialSlots";
+const VERSION_OF_MACHINE_SETTINGS_SCHEMA: u32 = 1;
 
 /// Optional user-selected ceiling for concurrently executing trials.
 ///
 /// `AllAvailable` means use all effective CPU parallelism. `Limited` expresses
 /// the user's own lower ceiling; it is not inferred from performance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type, Default)]
-#[serde(tag = "mode", rename_all = "snake_case")]
+#[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
 pub enum PreferenceOfTrialSlots {
     #[default]
     AllAvailable,
@@ -71,8 +70,9 @@ pub fn resolve_trial_slot_capacity(
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct FileOfMachineSettings {
-    #[serde(rename = "trialSlots")]
+    schema_version: u32,
     trial_slots: PreferenceOfTrialSlots,
 }
 
@@ -114,6 +114,7 @@ impl StateOfMachineSettings {
             .write()
             .map_err(|_| "The machine settings lock was poisoned.".to_owned())?;
         let file = FileOfMachineSettings {
+            schema_version: VERSION_OF_MACHINE_SETTINGS_SCHEMA,
             trial_slots: preference,
         };
         let serialized = serde_json::to_vec_pretty(&file)
@@ -127,20 +128,31 @@ impl StateOfMachineSettings {
 
 pub(crate) fn serialize_backup(preference: PreferenceOfTrialSlots) -> Result<Vec<u8>, String> {
     serde_json::to_vec_pretty(&FileOfMachineSettings {
+        schema_version: VERSION_OF_MACHINE_SETTINGS_SCHEMA,
         trial_slots: preference,
     })
     .map_err(|error| format!("Could not serialize machine settings for backup: {error}"))
 }
 
 pub(crate) fn validate_backup(contents: &[u8]) -> Result<(), String> {
+    parse_machine_settings(contents)
+        .map(|_| ())
+        .map_err(|error| format!("The machine-settings backup is invalid: {error}"))
+}
+
+fn parse_machine_settings(contents: &[u8]) -> Result<PreferenceOfTrialSlots, String> {
     let file = serde_json::from_slice::<FileOfMachineSettings>(contents)
-        .map_err(|error| format!("The machine-settings backup is invalid: {error}"))?;
-    if !file.trial_slots.is_valid() {
-        return Err(
-            "The machine-settings backup contains an invalid Trial-slot preference.".to_owned(),
-        );
+        .map_err(|error| error.to_string())?;
+    if file.schema_version != VERSION_OF_MACHINE_SETTINGS_SCHEMA {
+        return Err(format!(
+            "Unsupported machine-settings schema version {} (expected {}).",
+            file.schema_version, VERSION_OF_MACHINE_SETTINGS_SCHEMA
+        ));
     }
-    Ok(())
+    if !file.trial_slots.is_valid() {
+        return Err("The Trial-slot preference is invalid.".to_owned());
+    }
+    Ok(file.trial_slots)
 }
 
 fn load_preference(path: &Path) -> PreferenceOfTrialSlots {
@@ -155,28 +167,8 @@ fn load_preference(path: &Path) -> PreferenceOfTrialSlots {
         }
     };
 
-    let value = match serde_json::from_slice::<Value>(&contents) {
-        Ok(value) => value,
-        Err(error) => {
-            tracing::warn!(%error, "Machine settings are invalid; using all available CPU parallelism");
-            return PreferenceOfTrialSlots::default();
-        }
-    };
-
-    match value
-        .get(KEY_OF_TRIAL_SLOT_PREFERENCE)
-        .cloned()
-        .ok_or("The saved Trial-slot preference is missing.".to_owned())
-        .and_then(|preference| {
-            serde_json::from_value::<PreferenceOfTrialSlots>(preference).map_err(|error| {
-                format!("Could not parse the saved Trial-slot preference: {error}")
-            })
-        }) {
-        Ok(preference) if preference.is_valid() => preference,
-        Ok(_) => {
-            tracing::warn!("Saved trial-slot limit is zero; using all available CPU parallelism");
-            PreferenceOfTrialSlots::default()
-        }
+    match parse_machine_settings(&contents) {
+        Ok(preference) => preference,
         Err(error) => {
             tracing::warn!(%error, "Machine settings are invalid; using all available CPU parallelism");
             PreferenceOfTrialSlots::default()
@@ -258,11 +250,34 @@ mod tests {
     }
 
     #[test]
+    fn machine_settings_require_schema_v1_and_reject_unknown_fields() {
+        assert!(
+            parse_machine_settings(br#"{"schemaVersion":2,"trialSlots":{"mode":"all_available"}}"#)
+                .is_err()
+        );
+        assert!(
+            parse_machine_settings(
+                br#"{"schemaVersion":1,"trialSlots":{"mode":"all_available"},"legacyField":true}"#
+            )
+            .is_err()
+        );
+        assert!(
+            parse_machine_settings(
+                br#"{"schemaVersion":1,"trialSlots":{"mode":"limited","limit":2,"legacyField":true}}"#
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
     fn saved_preference_file_round_trips_the_expected_json_shape() {
         let directory = tempfile::tempdir().expect("temporary settings directory");
         let path = directory.path().join(FILE_NAME_OF_MACHINE_SETTINGS);
-        fs::write(&path, br#"{"trialSlots":{"mode":"limited","limit":5}}"#)
-            .expect("settings file should be written");
+        fs::write(
+            &path,
+            br#"{"schemaVersion":1,"trialSlots":{"mode":"limited","limit":5}}"#,
+        )
+        .expect("settings file should be written");
 
         let settings = StateOfMachineSettings::load(path);
         assert_eq!(

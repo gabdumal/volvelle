@@ -1,0 +1,50 @@
+{
+  "idOfSimulation": "00000000-0000-4000-8000-000000000001",
+  "idOfTrial": "00000000-0000-4000-8000-000000000002",
+  "numberOfTrial": 4294967295,
+  "expectedLudiiVersion": "1.3.14",
+  "expectedJavaVersion": "25",
+  "contentOfSource": "(game \"Tic-Tac-Toe\")",
+  "selections": [
+    {
+      "nameOfOption": "Board Size",
+      "nameOfItem": "3x3"
+    }
+  ],
+  "seedOfGame": -9223372036854775808,
+  "maxTurnsPerPlayer": 200,
+  "mappingsOfPlayersToAgentsAtInitialization": [
+    {
+      "numberOfPlayer": 1,
+      "slotOfAgent": 1
+    },
+    {
+      "numberOfPlayer": 2,
+      "slotOfAgent": 2
+    }
+  ],
+  "assignments": [
+    {
+      "numberOfPlayer": 1,
+      "slotOfAgent": 1,
+      "registeredAgentName": "Random",
+      "configuration": {
+        "maxSecondsPerMove": 2.5,
+        "maxIterationsPerMove": 1000,
+        "maxSearchDepthPerMove": 10,
+        "leniency": 0.2
+      }
+    },
+    {
+      "numberOfPlayer": 2,
+      "slotOfAgent": 2,
+      "registeredAgentName": "Random",
+      "configuration": {
+        "maxSecondsPerMove": 2.5,
+        "maxIterationsPerMove": 1000,
+        "maxSearchDepthPerMove": 10,
+        "leniency": 0.2
+      }
+    }
+  ]
+}

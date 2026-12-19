@@ -4,8 +4,8 @@
 
 - Node.js and pnpm versions supported by `client/package.json`.
 - Rust toolchain supported by `client/src-tauri`.
-- JDK supported by the Kotlin Gradle project.
-- The pinned Ludii 1.3.14 dependency expected by `ludii-service/ludii-worker`.
+- JDK 25 or newer (the full JDK, including the `jar` tool).
+- The pinned Ludii 1.3.14 binary JAR at `ludii-service/ludii-worker/libs/Ludii-1.3.14.jar`. The separate source JAR is not a build dependency.
 
 ## Install frontend dependencies
 
@@ -35,9 +35,9 @@ The Tauri window remains the native command/event relay. Open the Vite URL in th
 
 ## Application data
 
-A fresh installation creates `volvelle-v2/volvelle.sqlite3` and the machine-settings file in Tauri's application-data directory. The application uses one SQLite database and one SQLx migration history. Previous application-data layouts are not imported or migrated.
+A fresh installation creates `volvelle-v2/volvelle.sqlite3` and `machine-settings.json` in Tauri's application-data directory. The application uses one SQLite database and one SQLx migration history. The machine-settings file declares `schemaVersion: 1` and is decoded as one strict schema; an invalid or unsupported file falls back to the default preference rather than being interpreted as an older format. Previous application-data layouts are not imported or migrated.
 
-The Settings page can create a backup in a selected parent directory or restore a selected backup folder. Backups contain one database snapshot, machine settings, and a manifest. Keep backups outside the application's `volvelle-v2/` directory. Restore requires a backup created with the same database migration version and restarts the application before installing it.
+The Settings page can create a backup in a selected parent directory or restore a selected backup folder. Backups contain one database snapshot, v1 machine settings, and a strict v1 manifest. Unknown manifest fields and other format versions are rejected. Keep backups outside the application's `volvelle-v2/` directory. Restore requires the same database migration version and restarts the application before installing the staged data. Earlier backup formats are not supported.
 
 ## TanStack APIs
 
@@ -45,7 +45,7 @@ The frontend uses the versions resolved by `client/pnpm-lock.yaml` (React Query 
 
 ## Tauri API bindings
 
-Rust command declarations are authoritative. Tauri Specta generates the TypeScript transport bindings. After changing commands or DTOs, regenerate from `client/`:
+Rust command declarations are authoritative. Incoming command DTOs reject unknown fields, and Tauri Specta generates the TypeScript transport bindings. Zod validates user-entered form data; it is not a second copy of the Rust IPC schema. After changing commands or DTOs, regenerate from `client/`:
 
 ```sh
 cargo run --manifest-path src-tauri/Cargo.toml --bin export_bindings
@@ -77,3 +77,7 @@ cd ludii-service
 ```
 
 These commands compile the application; they are not an invitation to expand test matrices, benchmarks, or calibration projects. Architectural decisions come from the application's requirements and ownership rules.
+
+## Versioned contracts
+
+The active-development contract is v1 across the SQLite schema, machine-settings file, backup manifest, Tauri command/DTO surface, and Ludii worker JSON-RPC DTOs. Rust strictly decodes Tauri requests and worker responses; Kotlin strictly decodes worker requests. Each receiving side validates once, while the sending side serializes its typed representation. Do not duplicate IPC schema validation in TypeScript. Do not add compatibility readers, aliases, permissive unknown-field handling, or older-version negotiation. Optional fields and product defaults remain valid when they are explicitly part of the v1 contract. When a contract changes during active development, update all participating layers together and regenerate Specta bindings; existing local data and backups may be discarded.

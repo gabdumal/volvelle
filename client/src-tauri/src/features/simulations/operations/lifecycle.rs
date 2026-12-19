@@ -92,19 +92,3 @@ pub async fn skip_pending_trials(
 ) -> Result<u64, ErrorOfSimulationOperation> {
     Ok(persistence::skip_pending_trials(database, id_of_simulation, reason).await?)
 }
-
-#[cfg(test)]
-pub async fn claim_trial_for_test(
-    database: &SqlitePool,
-    id_of_simulation: IdOfSimulation,
-    expected_number_of_trial: u32,
-    runtime_instance_id: &str,
-) -> Result<IdOfTrialAttempt, ErrorOfSimulationOperation> {
-    let claim = claim_next_pending_trial(database, id_of_simulation, runtime_instance_id)
-        .await?
-        .ok_or(ErrorOfSimulationOperation::Persistence(
-            persistence::ErrorOfSimulationPersistence::ConcurrentModification,
-        ))?;
-    assert_eq!(claim.trial.number(), expected_number_of_trial);
-    Ok(claim.id_of_attempt)
-}

@@ -216,6 +216,84 @@ mod tests {
         execute_ludii_trial_on_blocking_pool_with_duration,
     };
 
+    const SHARED_TRIAL_REQUEST_V1: &str = include_str!(
+        "../../../../ludii-service/ludii-worker/src/test/resources/contracts/v1/trial-execution-request.json"
+    );
+    const SHARED_TRIAL_RESPONSE_V1: &str = include_str!(
+        "../../../../ludii-service/ludii-worker/src/test/resources/contracts/v1/trial-execution-response.json"
+    );
+
+    #[test]
+    fn trial_request_matches_the_shared_kotlin_v1_contract_fixture() {
+        let request = RequestToExecuteLudiiTrial {
+            id_of_simulation: "00000000-0000-4000-8000-000000000001".parse().unwrap(),
+            id_of_trial: "00000000-0000-4000-8000-000000000002".parse().unwrap(),
+            number_of_trial: u32::MAX,
+            expected_ludii_version: "1.3.14".to_owned(),
+            expected_java_version: "25".to_owned(),
+            content_of_source: "(game \"Tic-Tac-Toe\")".to_owned(),
+            selections: vec![SelectionOfOption {
+                name_of_option: "Board Size".to_owned(),
+                name_of_item: "3x3".to_owned(),
+            }],
+            seed_of_game: i64::MIN,
+            max_turns_per_player: Some(200),
+            mappings_of_players_to_agents_at_initialization: vec![
+                MappingOfPlayerToAgent {
+                    number_of_player: 1,
+                    slot_of_agent: 1,
+                },
+                MappingOfPlayerToAgent {
+                    number_of_player: 2,
+                    slot_of_agent: 2,
+                },
+            ],
+            assignments: vec![
+                AgentForTrial {
+                    number_of_player: 1,
+                    slot_of_agent: 1,
+                    registered_agent_name: "Random".to_owned(),
+                    configuration: ConfigurationOfAgentForTrial {
+                        max_seconds_per_move: Some(2.5),
+                        max_iterations_per_move: Some(1000),
+                        max_search_depth_per_move: Some(10),
+                        leniency: Some(0.2),
+                    },
+                },
+                AgentForTrial {
+                    number_of_player: 2,
+                    slot_of_agent: 2,
+                    registered_agent_name: "Random".to_owned(),
+                    configuration: ConfigurationOfAgentForTrial {
+                        max_seconds_per_move: Some(2.5),
+                        max_iterations_per_move: Some(1000),
+                        max_search_depth_per_move: Some(10),
+                        leniency: Some(0.2),
+                    },
+                },
+            ],
+        };
+
+        let expected: serde_json::Value = serde_json::from_str(SHARED_TRIAL_REQUEST_V1).unwrap();
+        assert_eq!(serde_json::to_value(&request).unwrap(), expected);
+
+        let decoded: RequestToExecuteLudiiTrial = serde_json::from_value(expected.clone()).unwrap();
+        assert_eq!(serde_json::to_value(decoded).unwrap(), expected);
+    }
+
+    #[test]
+    fn trial_response_matches_the_shared_kotlin_v1_contract_fixture() {
+        let expected: serde_json::Value = serde_json::from_str(SHARED_TRIAL_RESPONSE_V1).unwrap();
+        let decoded: ResponseOfLudiiTrialExecution =
+            serde_json::from_value(expected.clone()).unwrap();
+
+        assert!(matches!(
+            &decoded.outcome,
+            OutcomeOfLudiiTrialExecution::Completed { .. }
+        ));
+        assert_eq!(serde_json::to_value(decoded).unwrap(), expected);
+    }
+
     fn result_for_contract_test() -> ResultOfTrial {
         ResultOfTrial {
             termination_reason: TerminationReasonOfTrial::GameEnded,

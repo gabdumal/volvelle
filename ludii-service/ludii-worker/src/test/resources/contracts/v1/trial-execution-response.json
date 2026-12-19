@@ -1,0 +1,68 @@
+{
+  "outcome": {
+    "status": "completed",
+    "result": {
+      "terminationReason": "gameEnded",
+      "numberOfWinningPlayer": 1,
+      "ranking": [
+        {
+          "numberOfPlayer": 1,
+          "rank": 1.0
+        },
+        {
+          "numberOfPlayer": 2,
+          "rank": 2.0
+        }
+      ],
+      "endType": "normal",
+      "countOfSetupMoves": 0,
+      "countOfPlayoutMoves": 1,
+      "mappingsOfPlayersToAgentsAtInitialization": [
+        {
+          "numberOfPlayer": 1,
+          "slotOfAgent": 1
+        },
+        {
+          "numberOfPlayer": 2,
+          "slotOfAgent": 2
+        }
+      ],
+      "mappingsOfPlayersToAgentsAtCompletion": [
+        {
+          "numberOfPlayer": 1,
+          "slotOfAgent": 1
+        },
+        {
+          "numberOfPlayer": 2,
+          "slotOfAgent": 2
+        }
+      ],
+      "timingsOfAgents": [
+        {
+          "slotOfAgent": 1,
+          "countOfDecisions": 1,
+          "totalThinkingTimeInMilliseconds": 12
+        },
+        {
+          "slotOfAgent": 2,
+          "countOfDecisions": 1,
+          "totalThinkingTimeInMilliseconds": 10
+        }
+      ],
+      "turnsOfPlayers": [
+        {
+          "numberOfPlayer": 1,
+          "countOfTurns": 1
+        },
+        {
+          "numberOfPlayer": 2,
+          "countOfTurns": 1
+        }
+      ],
+      "durationInMilliseconds": 12,
+      "serializedMoves": [
+        "move"
+      ]
+    }
+  }
+}

@@ -389,8 +389,13 @@ pub async fn list_trials_of_simulation(
     let id_of_simulation = parse_id_of_simulation(&id_of_simulation)?;
     let trials = operations::get_trial_summaries(state.inner(), id_of_simulation)
         .await
-        .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error)))?;
-    Ok(trials.into_iter().map(TrialInSimulationList::from).collect())
+        .map_err(|error| {
+            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
+        })?;
+    Ok(trials
+        .into_iter()
+        .map(TrialInSimulationList::from)
+        .collect())
 }
 
 #[tauri::command]

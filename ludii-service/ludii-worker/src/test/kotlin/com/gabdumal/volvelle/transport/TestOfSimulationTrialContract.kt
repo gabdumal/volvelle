@@ -165,6 +165,39 @@ class TestOfSimulationTrialContract :
             check(decodedTruncated.outcome is OutcomeOfLudiiTrialExecution.Truncated)
         }
 
+        test("optional agent configuration still rejects unknown properties") {
+            val gson = gsonConfiguredForJsonRpc()
+            val decoded =
+                gson.fromJson(
+                    """
+                    {
+                        "maxSecondsPerMove":null,
+                        "maxIterationsPerMove":null,
+                        "maxSearchDepthPerMove":null,
+                        "leniency":null
+                    }
+                    """.trimIndent(),
+                    ConfigurationOfAgentForTrial::class.java,
+                )
+            check(decoded.maxSecondsPerMove == null)
+            check(
+                runCatching {
+                    gson.fromJson(
+                        """
+                        {
+                            "maxSecondsPerMove":null,
+                            "maxIterationsPerMove":null,
+                            "maxSearchDepthPerMove":null,
+                            "leniency":null,
+                            "legacyField":true
+                        }
+                        """.trimIndent(),
+                        ConfigurationOfAgentForTrial::class.java,
+                    )
+                }.isFailure,
+            )
+        }
+
         test("unsigned identities and signed Ludii limits retain their distinct protocol ranges") {
             val maximumOfU32 = 4_294_967_295L
             val request =

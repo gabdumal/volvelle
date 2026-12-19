@@ -13,6 +13,7 @@ import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonWriter
 
 /** One-Trial JSON contract. Execution limits use Ludii's signed 32-bit integer type. */
+@RequiredJsonFields()
 data class ConfigurationOfAgentForTrial(
     val maxSecondsPerMove: Double?,
     val maxIterationsPerMove: Int?,

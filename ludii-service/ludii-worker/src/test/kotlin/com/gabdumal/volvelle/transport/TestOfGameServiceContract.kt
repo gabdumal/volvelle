@@ -343,6 +343,29 @@ class TestOfGameServiceContract :
             check(runCatching { gson.fromJson("{}", RequestToInspectGame::class.java) }.isFailure)
             check(
                 runCatching {
+                    gson.fromJson(
+                        """
+                        {"contentOfSource":"(game \"Chess\")","legacyField":true}
+                        """.trimIndent(),
+                        RequestToInspectGame::class.java,
+                    )
+                }.isFailure,
+            )
+            check(
+                runCatching {
+                    gson.fromJson(
+                        """
+                        {
+                            "contentOfSource":"(game \"Chess\")",
+                            "selections":[{"nameOfOption":"Board Size","nameOfItem":"5x5","legacyField":true}]
+                        }
+                        """.trimIndent(),
+                        RequestToCompileGame::class.java,
+                    )
+                }.isFailure,
+            )
+            check(
+                runCatching {
                     gson.fromJson("{\"options\":[]}", ResponseOfLudiiGameInspection::class.java)
                 }.isFailure,
             )
