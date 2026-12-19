@@ -29,6 +29,14 @@ pub async fn get_configuration_of_prototype(
     persistence::get_inspection_of_prototype(database, id_of_prototype).await
 }
 
+pub async fn get_variant_of_prototype(
+    database: &SqlitePool,
+    id_of_prototype: IdOfPrototype,
+    id_of_variant: IdOfVariant,
+) -> Result<Variant, ErrorOfVariantPersistence> {
+    persistence::get_variant_of_prototype(database, id_of_prototype, id_of_variant).await
+}
+
 pub async fn list_variants_of_prototype(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,

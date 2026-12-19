@@ -41,6 +41,13 @@ const apiOfVariant = {
       commandName: "delete variant",
       nameOfResource: "variant deletion",
     }),
+  get: async (idOfPrototype: string, idOfVariant: string) =>
+    await executeVariantCommand({
+      command: async () => await commands.getVariantInPrototype(idOfPrototype, idOfVariant),
+      commandIdentifier: "get_variant_in_prototype",
+      commandName: "load that variant",
+      nameOfResource: "variant details",
+    }),
   getCreationRequirements: async (idOfPrototype: string) =>
     await executeVariantCommand({
       command: async () => await commands.getRequirementsForVariantCreation(idOfPrototype),

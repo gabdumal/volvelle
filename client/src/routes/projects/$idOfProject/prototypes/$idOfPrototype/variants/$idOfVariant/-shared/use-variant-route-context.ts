@@ -19,9 +19,9 @@ const useVariantRouteContext = ({
   const { data: prototype } = useSuspenseQuery(
     queriesOfPrototype.detail(idOfProject, idOfPrototype),
   );
-  const { data: variants } = useSuspenseQuery(queriesOfVariant.list(idOfPrototype));
+  const { data: variant } = useSuspenseQuery(queriesOfVariant.detail(idOfPrototype, idOfVariant));
 
-  return { project, prototype, variant: variants.find((variant) => variant.id === idOfVariant) };
+  return { project, prototype, variant };
 };
 
 export { useVariantRouteContext };

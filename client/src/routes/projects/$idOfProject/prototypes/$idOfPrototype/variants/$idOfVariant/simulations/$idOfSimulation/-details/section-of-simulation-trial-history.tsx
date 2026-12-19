@@ -1,13 +1,10 @@
-import type { InfiniteData, UseInfiniteQueryResult } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 import { IconHistory, IconHistoryOff, IconSearch } from "@tabler/icons-react";
 import { createColumnHelper } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
 
-import type {
-  ResponseOfTrialPage_Serialize,
-  TrialInSimulationList,
-} from "@/shared/api/generated/simulations/commands";
+import type { TrialInSimulationList_Serialize } from "@/shared/api/generated/simulations/commands";
 import type { FeaturesOfDataTable } from "@/shared/components/collections/data-table/core/features-of-data-table";
 import type { OptionOfSelectWithLabel } from "@/shared/components/collections/select-with-label";
 
@@ -24,11 +21,9 @@ import { SelectForDataTableFilter } from "@/shared/components/collections/data-t
 import { Feedback } from "@/shared/components/feedback/feedback";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
-import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 import { Section } from "@/shared/components/layout/section";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
-import { reportError } from "@/shared/diagnostics/report-error";
 import { formatDurationValueInSeconds } from "@/shared/lib/time";
 import { EMPTY } from "@/shared/lib/utils";
 
@@ -57,7 +52,10 @@ const BadgeForTrialStatus = ({ status }: { status: string }) => (
   </Badge>
 );
 
-const helperOfTrialColumns = createColumnHelper<FeaturesOfDataTable, TrialInSimulationList>();
+const helperOfTrialColumns = createColumnHelper<
+  FeaturesOfDataTable,
+  TrialInSimulationList_Serialize
+>();
 
 const columnForNumber = helperOfTrialColumns.accessor((trial) => trial.number, {
   cell: ({ row }) => <span className="tabular-nums">{row.original.number.toLocaleString()}</span>,
@@ -171,7 +169,7 @@ const columnForSearch = helperOfTrialColumns.accessor(
   },
 );
 
-const createColumnsOfTrial = (onOpenResult: (trial: TrialInSimulationList) => void) =>
+const createColumnsOfTrial = (onOpenResult: (trial: TrialInSimulationList_Serialize) => void) =>
   helperOfTrialColumns.columns([
     columnForNumber,
     columnForStatus,
@@ -239,36 +237,20 @@ const PRESENTATION_OF_TRIAL_HISTORY_BY_ACTIVE_STATUS = {
 
 interface PropsOfSectionOfSimulationTrialHistory {
   idOfSimulation: string;
-  onLoadMore: () => Promise<void>;
   onRetry: () => Promise<void>;
-  query: UseInfiniteQueryResult<InfiniteData<ResponseOfTrialPage_Serialize, number>>;
+  query: UseQueryResult<TrialInSimulationList_Serialize[]>;
   status: StatusOfSimulation;
 }
 
 const SectionOfSimulationTrialHistory = ({
   idOfSimulation,
-  onLoadMore,
   onRetry,
   query,
   status,
 }: PropsOfSectionOfSimulationTrialHistory) => {
-  const [selectedTrial, setSelectedTrial] = useState<TrialInSimulationList | null>(null);
+  const [selectedTrial, setSelectedTrial] = useState<TrialInSimulationList_Serialize | null>(null);
   const columnsOfTrial = useMemo(() => createColumnsOfTrial(setSelectedTrial), [setSelectedTrial]);
-  const trials = query.data?.pages.flatMap((page) => page.items) ?? [];
-  const hasMoreTrials = query.hasNextPage;
-  const isLoadingMore = query.isFetchingNextPage;
-  const errorOfLoadingMore = query.isFetchNextPageError ? query.error : null;
-  const handleLoadMore = (): void => {
-    onLoadMore().catch((error: unknown) => {
-      reportError(error, {
-        boundary: "tauri-command",
-        component: "SectionOfSimulationTrialHistory",
-        feature: "simulations",
-        operation: "loadMoreTrials",
-        resource: idOfSimulation,
-      });
-    });
-  };
+  const trials = query.data ?? [];
 
   const contentOfTrials = (() => {
     if (isActiveStatusOfSimulation(status)) {
@@ -288,7 +270,7 @@ const SectionOfSimulationTrialHistory = ({
     if (!query.data) {
       if (query.isPending) {
         return (
-          <DataTableOfRecords<TrialInSimulationList>
+          <DataTableOfRecords<TrialInSimulationList_Serialize>
             ariaLabelOfTable="Trial history"
             columns={columnsOfTrial}
             countOfColumnsForSkeleton={5}
@@ -318,7 +300,7 @@ const SectionOfSimulationTrialHistory = ({
 
     return (
       <div className="flex min-w-0 flex-col gap-3">
-        {query.isRefetchError && !query.isFetchNextPageError ? (
+        {query.isRefetchError ? (
           <DataRefreshWarning error={query.error} headingLevel="h3" onRetry={onRetry} />
         ) : null}
 
@@ -326,14 +308,14 @@ const SectionOfSimulationTrialHistory = ({
           <Feedback
             assertive={false}
             border="dashed"
-            description="Trial records will appear here as the simulation progresses."
+            description="No Trial records are available for this Simulation."
             headingLevel="h3"
             icon={<IconHistory />}
             title="No trials available"
             tone="muted"
           />
         ) : (
-          <DataTableOfRecords<TrialInSimulationList>
+          <DataTableOfRecords<TrialInSimulationList_Serialize>
             ariaLabelOfTable="Trial history"
             classNameOfColumn={(idOfColumn) => CLASS_OF_TRIAL_COLUMN[idOfColumn] ?? ""}
             columns={columnsOfTrial}
@@ -362,7 +344,7 @@ const SectionOfSimulationTrialHistory = ({
                 <Feedback
                   assertive={false}
                   border="dashed"
-                  description="Trial records will appear here as the simulation progresses."
+                  description="No Trial records are available for this Simulation."
                   headingLevel="h3"
                   icon={<IconHistory />}
                   title="No trials available"
@@ -391,30 +373,6 @@ const SectionOfSimulationTrialHistory = ({
             responsiveMode="horizontal-scroll"
             sizeOfPage={20}
             sortingOfInitialState={[{ desc: false, id: "number" }]}
-          />
-        )}
-
-        {hasMoreTrials ? (
-          <ContainerOfPills>
-            <Button disabled={isLoadingMore} onClick={handleLoadMore} size="sm" variant="secondary">
-              {isLoadingMore ? "Loading…" : "Load more trials"}
-            </Button>
-          </ContainerOfPills>
-        ) : null}
-
-        {trials.length === EMPTY || !hasMoreTrials ? null : (
-          <p className="text-xs text-muted-foreground">
-            Search and status filters apply to loaded trials only. Load more trials to include
-            additional records.
-          </p>
-        )}
-
-        {errorOfLoadingMore === null ? null : (
-          <DataRefreshWarning
-            description="Additional Trial records could not be loaded. Your existing history is still available."
-            error={errorOfLoadingMore}
-            headingLevel="h3"
-            onRetry={onRetry}
           />
         )}
       </div>

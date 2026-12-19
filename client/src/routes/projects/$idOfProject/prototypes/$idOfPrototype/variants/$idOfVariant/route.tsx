@@ -3,7 +3,6 @@ import {
   Link,
   Outlet,
   createFileRoute,
-  notFound,
   useParams,
 } from "@tanstack/react-router";
 
@@ -55,15 +54,12 @@ const Route = createFileRoute(
   component: Outlet,
   errorComponent: ErrorStateForRouteToViewVariantDetails,
   loader: async ({ context, params }) => {
-    const variants = await loadEntityForRoute({
+    await loadEntityForRoute({
       definitionOfEntity: DEFINITION_OF_VARIANT,
       idOfRoute: ID_OF_ROUTE_FOR_VARIANT,
-      optionsOfQuery: queriesOfVariant.list(params.idOfPrototype),
+      optionsOfQuery: queriesOfVariant.detail(params.idOfPrototype, params.idOfVariant),
       queryClient: context.queryClient,
     });
-    if (!variants.some((variant) => variant.id === params.idOfVariant)) {
-      throw notFound({ routeId: ID_OF_ROUTE_FOR_VARIANT });
-    }
 
     return null;
   },

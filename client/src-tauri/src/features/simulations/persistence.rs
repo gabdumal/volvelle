@@ -34,12 +34,6 @@ pub struct TrialSummary {
     pub finished_at: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PageOfTrialSummaries {
-    pub items: Vec<TrialSummary>,
-    pub next_offset: Option<u32>,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AggregateOfTrials {
     pub count_of_pending: u32,

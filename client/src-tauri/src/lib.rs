@@ -106,6 +106,7 @@ mod binding_tests {
         for command in [
             "createVariantInPrototype",
             "getConfigurationOfPrototype",
+            "getVariantInPrototype",
             "listVariantsInPrototype",
             "getRequirementsForVariantCreation",
             "updateActivationOfVariants",

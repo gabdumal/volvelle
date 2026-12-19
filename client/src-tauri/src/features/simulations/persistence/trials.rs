@@ -20,32 +20,23 @@ struct RowOfTrialSummary {
     finished_at: Option<String>,
 }
 
-/// Returns compact, paginated Trial history. The query intentionally does not
-/// join or deserialize trial_result_payloads.
+/// Returns every compact Trial summary without loading result payloads.
 pub async fn get_trial_summaries(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
-    limit: u32,
-    offset: u32,
-) -> Result<PageOfTrialSummaries, ErrorOfSimulationPersistence> {
-    let limit = limit.clamp(1, 100);
+) -> Result<Vec<TrialSummary>, ErrorOfSimulationPersistence> {
     let rows = sqlx::query_as::<_, RowOfTrialSummary>(
         "SELECT id, id_of_simulation, number_of_trial, status, termination_reason, \
          number_of_winning_player, duration_in_milliseconds, count_of_moves, \
          message_of_failure, created_at, started_at, finished_at \
          FROM trials_of_simulation WHERE id_of_simulation = ? \
-         ORDER BY number_of_trial LIMIT ? OFFSET ?",
+         ORDER BY number_of_trial",
     )
     .bind(id_of_simulation.to_string())
-    .bind(i64::from(limit) + 1)
-    .bind(i64::from(offset))
     .fetch_all(database)
     .await?;
 
-    let has_more = rows.len() > limit as usize;
-    let items = rows
-        .into_iter()
-        .take(limit as usize)
+    rows.into_iter()
         .map(|row| {
             let id = row.id.parse::<IdOfTrial>().map_err(|error| {
                 ErrorOfSimulationPersistence::InvalidStoredData(format!(
@@ -111,12 +102,7 @@ pub async fn get_trial_summaries(
                 finished_at: row.finished_at,
             })
         })
-        .collect::<Result<Vec<_>, ErrorOfSimulationPersistence>>()?;
-
-    Ok(PageOfTrialSummaries {
-        items,
-        next_offset: has_more.then_some(offset.saturating_add(limit)),
-    })
+        .collect::<Result<Vec<_>, ErrorOfSimulationPersistence>>()
 }
 
 pub async fn get_trial_result_payload(

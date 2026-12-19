@@ -59,6 +59,20 @@ pub async fn get_configuration_of_prototype(
 }
 
 #[tauri::command]
+pub async fn get_variant_in_prototype(
+    state: State<'_, sqlx::SqlitePool>,
+    id_of_prototype: String,
+    id_of_variant: String,
+) -> Result<VariantInPrototypeList, CommandErrorOfVariant> {
+    let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
+    let id_of_variant = parse_id_of_variant(&id_of_variant)?;
+    operations::get_variant_of_prototype(state.inner(), id_of_prototype, id_of_variant)
+        .await
+        .map(|variant| VariantInPrototypeList::from(&variant))
+        .map_err(Into::into)
+}
+
+#[tauri::command]
 pub async fn list_variants_in_prototype(
     state: State<'_, sqlx::SqlitePool>,
     id_of_prototype: String,

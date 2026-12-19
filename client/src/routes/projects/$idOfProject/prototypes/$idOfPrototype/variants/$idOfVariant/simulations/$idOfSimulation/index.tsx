@@ -53,7 +53,6 @@ const PageToViewSimulationDetails = ({
     handlePause,
     handleResume,
     isPendingMutation,
-    loadMoreTrials,
     retrySummary,
     retryTrials,
     summaryQuery,
@@ -150,7 +149,6 @@ const PageToViewSimulationDetails = ({
 
       <SectionOfSimulationTrialHistory
         idOfSimulation={simulation.id}
-        onLoadMore={loadMoreTrials}
         onRetry={retryTrials}
         query={trialsQuery}
         status={simulation.status}

@@ -13,7 +13,7 @@ use super::{
         LudiiAgentsForGame, RequestToCreateSimulation, RequestToUpdateSimulationAnnotations,
         ResponseOfSimulationCreation, ResponseOfSimulationDetails, ResponseOfSimulationLifecycle,
         ResponseOfSimulationQueueStatus, ResponseOfSimulationSummary, ResponseOfSimulationUpdate,
-        ResponseOfTrialPage, SimulationInQueue, SimulationInVariantList,
+        SimulationInQueue, SimulationInVariantList, TrialInSimulationList,
     },
     errors::{CommandErrorOfSimulation, ErrorOfSimulationCommand},
     model::DefaultsOfAgent,
@@ -385,19 +385,12 @@ pub async fn get_simulation_queue_status(
 pub async fn list_trials_of_simulation(
     state: State<'_, sqlx::SqlitePool>,
     id_of_simulation: String,
-    limit: Option<u32>,
-    offset: Option<u32>,
-) -> Result<ResponseOfTrialPage, CommandErrorOfSimulation> {
+) -> Result<Vec<TrialInSimulationList>, CommandErrorOfSimulation> {
     let id_of_simulation = parse_id_of_simulation(&id_of_simulation)?;
-    let page = operations::get_trial_summaries(
-        state.inner(),
-        id_of_simulation,
-        limit.unwrap_or(50),
-        offset.unwrap_or(0),
-    )
-    .await
-    .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error)))?;
-    Ok(ResponseOfTrialPage::from(page))
+    let trials = operations::get_trial_summaries(state.inner(), id_of_simulation)
+        .await
+        .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error)))?;
+    Ok(trials.into_iter().map(TrialInSimulationList::from).collect())
 }
 
 #[tauri::command]

@@ -25,6 +25,7 @@ const useCreateVariantMutationOfVariant = () => {
       await apiOfVariant.create(request),
     mutationKey: ["variants", "create"],
     onSuccess: async ({ variant }) => {
+      queryClient.setQueryData(keysOfVariant.detail(variant.idOfPrototype, variant.id), variant);
       await queryClient.invalidateQueries({ queryKey: keysOfVariant.list(variant.idOfPrototype) });
     },
   });
@@ -37,7 +38,10 @@ const useDeleteMutationOfVariant = () => {
     mutationFn: async ({ idOfPrototype, idOfVariant }: RequestOfDeleteVariant) =>
       await apiOfVariant.delete(idOfPrototype, idOfVariant),
     mutationKey: ["variants", "delete"],
-    onSuccess: async (_data, { idOfPrototype }) => {
+    onSuccess: async (_data, { idOfPrototype, idOfVariant }) => {
+      queryClient.removeQueries({
+        queryKey: keysOfVariant.detail(idOfPrototype, idOfVariant),
+      });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: keysOfVariant.list(idOfPrototype) }),
         queryClient.invalidateQueries({ queryKey: keysOfSimulation.all }),
@@ -54,7 +58,14 @@ const useUpdateActivationMutationOfVariant = () => {
       await apiOfVariant.updateActivation(request),
     mutationKey: ["variants", "update-activation"],
     onSuccess: async (_data, request) => {
-      await queryClient.invalidateQueries({ queryKey: keysOfVariant.list(request.idOfPrototype) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: keysOfVariant.list(request.idOfPrototype) }),
+        ...request.updates.map(async ({ idOfVariant }) => {
+          await queryClient.invalidateQueries({
+            queryKey: keysOfVariant.detail(request.idOfPrototype, idOfVariant),
+          });
+        }),
+      ]);
     },
   });
 };
@@ -67,6 +78,7 @@ const useUpdateAnnotationsMutationOfVariant = () => {
       await apiOfVariant.updateAnnotations(request),
     mutationKey: ["variants", "update-annotations"],
     onSuccess: async (variant) => {
+      queryClient.setQueryData(keysOfVariant.detail(variant.idOfPrototype, variant.id), variant);
       await queryClient.invalidateQueries({ queryKey: keysOfVariant.list(variant.idOfPrototype) });
     },
   });

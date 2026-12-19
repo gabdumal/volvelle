@@ -9,7 +9,7 @@ import {
   type RequestToUpdateSimulationAnnotations,
   type ResponseOfSimulationCreation_Serialize,
   type ResponseOfSimulationUpdate_Serialize,
-  type ResponseOfTrialPage_Serialize,
+  type TrialInSimulationList_Serialize,
   commands,
 } from "@/shared/api/generated/simulations/commands";
 import { ERROR_CODES_OF_SIMULATION } from "@/shared/api/generated/simulations/errors";
@@ -19,8 +19,6 @@ class ErrorFromSimulationApi extends ErrorFromCommandApi<CommandErrorOfSimulatio
     super(error, "ErrorFromSimulationApi");
   }
 }
-
-const COUNT_OF_TRIALS_PER_PAGE = 50;
 
 const executeSimulationCommand = createCommandExecutor<CommandErrorOfSimulation>(
   "simulations",
@@ -108,13 +106,12 @@ const apiOfSimulation = {
       commandName: "load queued simulations",
       nameOfResource: "simulation queue",
     }),
-  listTrials: async (idOfSimulation: string, offset = 0): Promise<ResponseOfTrialPage_Serialize> =>
+  listTrials: async (idOfSimulation: string): Promise<TrialInSimulationList_Serialize[]> =>
     await executeSimulationCommand({
-      command: async () =>
-        await commands.listTrialsOfSimulation(idOfSimulation, COUNT_OF_TRIALS_PER_PAGE, offset),
+      command: async () => await commands.listTrialsOfSimulation(idOfSimulation),
       commandIdentifier: "list_trials_of_simulation",
-      commandName: "load simulation trial page",
-      nameOfResource: "simulation trial page",
+      commandName: "load simulation trial history",
+      nameOfResource: "simulation trial history",
     }),
   pause: async (idOfSimulation: string) =>
     await executeSimulationCommand({

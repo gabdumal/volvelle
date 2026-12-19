@@ -7,7 +7,7 @@ use super::{
         AssignmentRequestedByUser, RequestToCreateSimulation as RequestToCreateSimulationDomain,
         SimulationWithAncestry,
     },
-    persistence::{PageOfTrialSummaries, TrialSummary},
+    persistence::TrialSummary,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -233,26 +233,6 @@ impl From<TrialSummary> for TrialInSimulationList {
             created_at: trial.created_at,
             started_at: trial.started_at,
             finished_at: trial.finished_at,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ResponseOfTrialPage {
-    pub items: Vec<TrialInSimulationList>,
-    pub next_offset: Option<u32>,
-}
-
-impl From<PageOfTrialSummaries> for ResponseOfTrialPage {
-    fn from(page: PageOfTrialSummaries) -> Self {
-        Self {
-            items: page
-                .items
-                .into_iter()
-                .map(TrialInSimulationList::from)
-                .collect(),
-            next_offset: page.next_offset,
         }
     }
 }

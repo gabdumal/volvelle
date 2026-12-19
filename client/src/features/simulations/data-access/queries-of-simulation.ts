@@ -1,13 +1,9 @@
-import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
-
-import type { ResponseOfTrialPage_Serialize } from "@/shared/api/generated/simulations/commands";
+import { queryOptions } from "@tanstack/react-query";
 
 import { apiOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
 import { parseResultOfTrial } from "@/features/simulations/data-access/schemas-of-simulation";
 
 const MILLISECONDS_BETWEEN_WORKER_USAGE_REFRESHES = 2_000;
-const OFFSET_OF_FIRST_TRIAL_PAGE = 0;
-
 const keysOfSimulation = {
   agentConfigurations: (idOfVariant: string, registeredNames: readonly string[]) =>
     ["simulations", "agent-configurations", idOfVariant, ...registeredNames] as const,
@@ -74,16 +70,8 @@ const queriesOfSimulation = {
       queryKey: keysOfSimulation.trialResult(idOfSimulation, idOfTrial),
     }),
   trials: (idOfSimulation: string) =>
-    infiniteQueryOptions<
-      ResponseOfTrialPage_Serialize,
-      Error,
-      InfiniteData<ResponseOfTrialPage_Serialize, number>,
-      ReturnType<typeof keysOfSimulation.trials>,
-      number
-    >({
-      getNextPageParam: (lastPage) => lastPage.nextOffset,
-      initialPageParam: OFFSET_OF_FIRST_TRIAL_PAGE,
-      queryFn: async ({ pageParam }) => await apiOfSimulation.listTrials(idOfSimulation, pageParam),
+    queryOptions({
+      queryFn: async () => await apiOfSimulation.listTrials(idOfSimulation),
       queryKey: keysOfSimulation.trials(idOfSimulation),
     }),
 };

@@ -33,11 +33,9 @@ pub async fn list_ids_of_simulations_of_variant(
 pub async fn get_trial_summaries(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
-    limit: u32,
-    offset: u32,
-) -> Result<persistence::PageOfTrialSummaries, ErrorOfSimulationOperation> {
+) -> Result<Vec<persistence::TrialSummary>, ErrorOfSimulationOperation> {
     let _ = persistence::get_simulation(database, id_of_simulation).await?;
-    Ok(persistence::get_trial_summaries(database, id_of_simulation, limit, offset).await?)
+    Ok(persistence::get_trial_summaries(database, id_of_simulation).await?)
 }
 
 pub async fn get_trial_result_payload(

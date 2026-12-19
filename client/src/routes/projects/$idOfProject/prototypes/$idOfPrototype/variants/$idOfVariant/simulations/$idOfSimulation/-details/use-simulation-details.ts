@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { ResponseOfSimulationDetails } from "@/shared/api/generated/simulations/commands";
@@ -18,13 +18,10 @@ interface ErrorOfLifecycleAction {
 
 const useSimulationDetails = (simulation: ResponseOfSimulationDetails) => {
   const summaryQuery = useQuery(queriesOfSimulation.summary(simulation.id));
-  const trialsQuery = useInfiniteQuery({
+  const trialsQuery = useQuery({
     ...queriesOfSimulation.trials(simulation.id),
     enabled: !isActiveStatusOfSimulation(simulation.status),
   });
-  const loadMoreTrials = async (): Promise<void> => {
-    await trialsQuery.fetchNextPage({ throwOnError: true });
-  };
   const [recordedErrorOfLifecycleAction, setRecordedErrorOfLifecycleAction] =
     useState<ErrorOfLifecycleAction | null>(null);
   const errorOfLifecycleAction =
@@ -70,10 +67,6 @@ const useSimulationDetails = (simulation: ResponseOfSimulationDetails) => {
     await summaryQuery.refetch({ throwOnError: true });
   };
   const retryTrials = async (): Promise<void> => {
-    if (trialsQuery.isFetchNextPageError && trialsQuery.hasNextPage) {
-      await trialsQuery.fetchNextPage({ throwOnError: true });
-      return;
-    }
     await trialsQuery.refetch({ throwOnError: true });
   };
 
@@ -89,7 +82,6 @@ const useSimulationDetails = (simulation: ResponseOfSimulationDetails) => {
       executeLifecycleAction(resumeMutation);
     },
     isPendingMutation,
-    loadMoreTrials,
     retrySummary,
     retryTrials,
     summaryQuery,

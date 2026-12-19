@@ -72,6 +72,7 @@ define_command_builders! {
     builder_with_variant_commands => [
         variants::commands::create_variant_in_prototype,
         variants::commands::get_configuration_of_prototype,
+        variants::commands::get_variant_in_prototype,
         variants::commands::list_variants_in_prototype,
         variants::commands::delete_variant_in_prototype,
         variants::commands::get_requirements_for_variant_creation,
@@ -404,6 +405,7 @@ mod tests {
             "deletePrototypeInProject:",
             "createVariantInPrototype:",
             "getConfigurationOfPrototype:",
+            "getVariantInPrototype:",
             "listVariantsInPrototype:",
             "deleteVariantInPrototype:",
             "getRequirementsForVariantCreation:",

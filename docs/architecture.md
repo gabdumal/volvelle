@@ -24,7 +24,7 @@ Projects, Prototypes, Variant definitions, Simulations, Trials, and Trial result
 
 A Simulation stores an immutable copy of the Variant configuration and source needed for execution. The foreign key to the Variant exists for ownership, navigation, and deletion; execution uses the stored snapshot and does not reread mutable Variant configuration. Deleting a Variant, Prototype, or Project first stops its active Simulation work, then deletes the owning row. SQLite removes dependent Simulation and Trial history through foreign-key cascades.
 
-The database uses WAL mode and foreign-key enforcement. Rust is the only database owner; the Kotlin worker never opens SQLite. Trial summaries remain compact and paginated, while detailed result payloads are loaded only when a Trial is opened.
+The database uses WAL mode and foreign-key enforcement. Rust is the only database owner; the Kotlin worker never opens SQLite. Trial summaries remain compact and are fetched together only when a Simulation is inactive; the table paginates, sorts, and filters them locally. Memory use therefore scales with the number of Trial summary rows requested. Detailed result payloads are loaded only when a Trial is opened.
 
 The application uses a new `volvelle-v2` data directory. Previous application data and backup formats are intentionally unsupported. Startup does not import or migrate old application data.
 
@@ -32,9 +32,26 @@ The application uses a new `volvelle-v2` data directory. Previous application da
 
 TanStack Router loaders fetch the data required to enter a route. Route loaders use `queryClient.query` for both entity and list data, so the route is entered with the required data and an invalidated cache entry is refreshed before the route is accepted. Route components and nested breadcrumbs read those same cache entries with `useSuspenseQuery`. Optional sections use ordinary `useQuery`. Query options define the key and Rust command; components do not issue ad hoc command calls for data already represented by a query.
 
+Choose the read boundary from the data the screen actually needs:
+
+| Data | Read boundary |
+|---|---|
+| Project | One Project by ID; all Projects for the workspace list |
+| Prototype | One Prototype by Project and Prototype IDs; Prototypes by Project for the collection |
+| Variant | One Variant by Prototype and Variant IDs; Variants by Prototype for the collection |
+| Simulation | One Simulation by ID; Simulations by Variant for its collection; queued Simulations for the queue |
+| Simulation progress | One aggregate summary per Simulation, separate from its detail record |
+| Queue and worker resources | Queue status, refreshed while the queue screen is visible |
+| Variant inspection and creation requirements | Separate Prototype-scoped reads, fetched by the screens that need those requirements |
+| Agent configuration | Only the unique registered agent names selected for the current assignments |
+| Trial history | All compact Trial summaries for one inactive Simulation; search, sort, filter, and page locally |
+| Trial result | One full result payload for the selected Trial, fetched when its dialog opens |
+
+A detail route must not fetch a collection merely to find one entity. Collection routes continue using their list query, and detail routes use their ID-scoped query; both can coexist in the same Query cache. Aggregates, inspection requirements, and large payloads remain separate because they have different consumers and loading times.
+
 TanStack Query owns request state and caching. Cached data stays fresh until explicitly invalidated (`staleTime: Infinity`). Tauri command Promises are not cancellable, so query functions do not consume TanStack's `AbortSignal` or pretend that leaving a route cancels an invocation. Route navigation changes which data is observed; it does not cancel an already-submitted Rust command.
 
-Mutations call the corresponding Rust command and invalidate the affected query keys. Rust emits database-change events after committed Simulation changes. The frontend maps those domain changes to query invalidation. When Simulation event listeners reconnect, the application invalidates Simulation queries once to reconcile changes that may have occurred while disconnected. Live progress is a separate event carrying current counters; it is not a second cache or data store.
+Mutations call the corresponding Rust command and invalidate or update the affected query keys. Rust emits database-change events after committed Simulation changes. The frontend maps those domain changes to query invalidation. When Simulation event listeners reconnect, the application invalidates Simulation queries once to reconcile changes that may have occurred while disconnected. Live progress is a separate event carrying current counters; it is not a second cache or data store.
 
 Use normal TanStack Router and Query APIs. Route loaders should await required data, and route-level not-found handling should translate domain not-found errors into Router not-found results. Do not add fire-and-forget loader helpers, cache-shape repair, generic resource loading frameworks, or custom query cancellation wrappers.
 
