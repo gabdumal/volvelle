@@ -307,6 +307,9 @@ pub async fn update_lifecycle_status(
         return Err(ErrorOfSimulationPersistence::ConcurrentModification);
     }
 
+    // Pending work is resolved in the same transaction as the terminal parent
+    // transition, so callers cannot observe a cancelled/failed Simulation with
+    // still-pending Trials. There is no separate pending-Trial cleanup operation.
     if let Some(reason) = reason_to_skip {
         sqlx::query(
             "UPDATE trials_of_simulation SET status = 'skipped', termination_reason = ?, \

@@ -38,9 +38,17 @@ impl CoordinatorOfSimulations {
             // Fill every available execution slot before waiting for a result.
             // The Kotlin executor creates isolated mutable Ludii state for each trial.
             while dispatch_enabled {
-                if !self.is_dispatch_allowed(id, &receiver).await {
-                    dispatch_enabled = false;
-                    break;
+                match self.is_dispatch_allowed(id, &receiver).await {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        dispatch_enabled = false;
+                        break;
+                    }
+                    Err(error) => {
+                        failure_message = Some(message_of_operation(error));
+                        dispatch_enabled = false;
+                        break;
+                    }
                 }
                 match operations::has_pending_trial(&self.database, id).await {
                     Ok(true) => {}
@@ -62,8 +70,12 @@ impl CoordinatorOfSimulations {
                         break;
                     }
                     Err(error) => {
-                        if self.is_dispatch_allowed(id, &receiver).await {
-                            failure_message = Some(error);
+                        match self.is_dispatch_allowed(id, &receiver).await {
+                            Ok(true) => failure_message = Some(error),
+                            Ok(false) => {}
+                            Err(check_error) => {
+                                failure_message = Some(message_of_operation(check_error));
+                            }
                         }
                         dispatch_enabled = false;
                         break;
@@ -71,13 +83,9 @@ impl CoordinatorOfSimulations {
                 };
                 let id_of_runtime_instance = lease.id().to_owned();
                 let worker = lease.worker();
-                // Worker startup can take time. Recheck the lifecycle after acquiring
-                // the process so a pause request does not claim additional work.
-                if !self.is_dispatch_allowed(id, &receiver).await {
-                    drop(lease);
-                    dispatch_enabled = false;
-                    break;
-                }
+                // The claim transaction rechecks the persisted Simulation status while
+                // holding SQLite's writer reservation. A pause committed during worker
+                // acquisition therefore prevents a new claim without a second status read.
                 let claim = match self
                     .claim_next_pending_trial(id, &id_of_runtime_instance)
                     .await
@@ -90,8 +98,12 @@ impl CoordinatorOfSimulations {
                     }
                     Err(error) => {
                         drop(lease);
-                        if self.is_dispatch_allowed(id, &receiver).await {
-                            failure_message = Some(message_of_operation(error));
+                        match self.is_dispatch_allowed(id, &receiver).await {
+                            Ok(true) => failure_message = Some(message_of_operation(error)),
+                            Ok(false) => {}
+                            Err(check_error) => {
+                                failure_message = Some(message_of_operation(check_error));
+                            }
                         }
                         dispatch_enabled = false;
                         break;
@@ -118,7 +130,6 @@ impl CoordinatorOfSimulations {
                         number_of_trial,
                         id_of_trial,
                         id_of_attempt,
-                        id_of_runtime_instance,
                         response,
                         execution_duration,
                         lease,
@@ -138,101 +149,63 @@ impl CoordinatorOfSimulations {
                             number_of_trial,
                             id_of_trial,
                             id_of_attempt,
-                            _id_of_runtime_instance,
                             response,
                             execution_duration,
                             lease,
                         ))) => {
-                            let response_outcome = match &response {
-                                Ok(response) => match &response.outcome {
-                                    OutcomeOfLudiiTrialExecution::Completed { .. } => "completed",
-                                    OutcomeOfLudiiTrialExecution::Truncated { .. } => "truncated",
-                                    OutcomeOfLudiiTrialExecution::Failed { .. } => "failed",
-                                },
-                                Err(_) => "transport_failed",
-                            };
-                            let response_was_successful =
-                                matches!(response_outcome, "completed" | "truncated");
-                            let mut persistence_succeeded = true;
-                            match response {
+                            let (status, result, message_of_failure) = match response {
                                 Ok(response) => match response.outcome {
-                                    OutcomeOfLudiiTrialExecution::Completed { result } => {
-                                        if let Err(error) = self
-                                            .finish_trial(UpdateOfTrialExecution {
-                                                id_of_simulation: id,
-                                                id_of_attempt,
-                                                number_of_trial,
-                                                status: StatusOfTrial::Completed,
-                                                result: Some(result),
-                                                message_of_failure: None,
-                                            })
-                                            .await
-                                        {
-                                            persistence_succeeded = false;
-                                            failure_message
-                                                .get_or_insert_with(|| message_of_operation(error));
-                                        }
-                                    }
-                                    OutcomeOfLudiiTrialExecution::Truncated { result } => {
-                                        if let Err(error) = self
-                                            .finish_trial(UpdateOfTrialExecution {
-                                                id_of_simulation: id,
-                                                id_of_attempt,
-                                                number_of_trial,
-                                                status: StatusOfTrial::Truncated,
-                                                result: Some(result),
-                                                message_of_failure: None,
-                                            })
-                                            .await
-                                        {
-                                            persistence_succeeded = false;
-                                            failure_message
-                                                .get_or_insert_with(|| message_of_operation(error));
-                                        }
-                                    }
-                                    OutcomeOfLudiiTrialExecution::Failed { message_of_failure } => {
-                                        if let Err(error) = self
-                                            .finish_trial(UpdateOfTrialExecution {
-                                                id_of_simulation: id,
-                                                id_of_attempt,
-                                                number_of_trial,
-                                                status: StatusOfTrial::Failed,
-                                                result: None,
-                                                message_of_failure: Some(message_of_failure.clone()),
-                                            })
-                                            .await
-                                        {
-                                            persistence_succeeded = false;
-                                            failure_message
-                                                .get_or_insert_with(|| message_of_operation(error));
-                                        } else {
-                                            failure_message.get_or_insert(message_of_failure);
-                                        }
-                                    }
+                                    OutcomeOfLudiiTrialExecution::Completed { result } => (
+                                        StatusOfTrial::Completed,
+                                        Some(result),
+                                        None,
+                                    ),
+                                    OutcomeOfLudiiTrialExecution::Truncated { result } => (
+                                        StatusOfTrial::Truncated,
+                                        Some(result),
+                                        None,
+                                    ),
+                                    OutcomeOfLudiiTrialExecution::Failed {
+                                        message_of_failure,
+                                    } => (
+                                        StatusOfTrial::Failed,
+                                        None,
+                                        Some(message_of_failure),
+                                    ),
                                 },
                                 Err(error) => {
                                     lease.retire();
-                                    let message = error.to_string();
-                                    if let Err(persistence_error) = self
-                                        .finish_trial(UpdateOfTrialExecution {
-                                            id_of_simulation: id,
-                                            id_of_attempt,
-                                            number_of_trial,
-                                            status: StatusOfTrial::Failed,
-                                            result: None,
-                                            message_of_failure: Some(message.clone()),
-                                        })
-                                        .await
-                                    {
-                                        persistence_succeeded = false;
-                                        failure_message.get_or_insert_with(|| {
-                                            message_of_operation(persistence_error)
-                                        });
-                                    } else {
+                                    (
+                                        StatusOfTrial::Failed,
+                                        None,
+                                        Some(error.to_string()),
+                                    )
+                                }
+                            };
+                            let response_was_successful = message_of_failure.is_none();
+                            let persistence_result = self
+                                .finish_trial(UpdateOfTrialExecution {
+                                    id_of_simulation: id,
+                                    id_of_attempt,
+                                    number_of_trial,
+                                    status,
+                                    result,
+                                    message_of_failure: message_of_failure.clone(),
+                                })
+                                .await;
+                            let persistence_succeeded = match persistence_result {
+                                Ok(()) => {
+                                    if let Some(message) = message_of_failure {
                                         failure_message.get_or_insert(message);
                                     }
+                                    true
                                 }
-                            }
+                                Err(error) => {
+                                    failure_message
+                                        .get_or_insert_with(|| message_of_operation(error));
+                                    false
+                                }
+                            };
                             if persistence_succeeded && response_was_successful {
                                 tracing::trace!(
                                     simulation_id = %id,
@@ -314,13 +287,12 @@ impl CoordinatorOfSimulations {
         &self,
         id: IdOfSimulation,
         receiver: &watch::Receiver<DirectiveOfSimulationWorker>,
-    ) -> bool {
+    ) -> Result<bool, ErrorOfSimulationOperation> {
         if *receiver.borrow() != DirectiveOfSimulationWorker::Continue {
-            return false;
+            return Ok(false);
         }
-        operations::get_simulation(&self.database, id)
-            .await
-            .is_ok_and(|simulation| simulation.status() == StatusOfSimulation::Running)
+        let simulation = operations::get_simulation(&self.database, id).await?;
+        Ok(simulation.status() == StatusOfSimulation::Running)
     }
 
     /// Acknowledges lifecycle directives only at trial boundaries. A pause drains

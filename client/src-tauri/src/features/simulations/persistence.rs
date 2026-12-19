@@ -135,5 +135,5 @@ pub use simulations::{
 pub use trials::{
     claim_next_pending_trial, finish_trial, get_trial_aggregates, get_trial_progress_counts,
     get_trial_result_payload, get_trial_summaries, has_pending_trial, interrupt_trial,
-    list_running_trial_attempts, skip_pending_trials,
+    list_running_trial_attempts,
 };

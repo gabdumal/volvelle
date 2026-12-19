@@ -111,7 +111,7 @@ pub use creation::{
 };
 pub use lifecycle::{
     claim_next_pending_trial, finish_trial, has_pending_trial, interrupt_trial,
-    skip_pending_trials, transition_simulation,
+    transition_simulation,
 };
 pub use queue::{
     QueuedSimulation, activate_next_queued_simulation, get_simulation_queue_status,

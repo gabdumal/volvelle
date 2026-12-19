@@ -2,10 +2,7 @@ use sqlx::SqlitePool;
 
 use crate::{
     features::simulations::{
-        model::{
-            EventOfSimulationLifecycle, ResultOfTrial, Simulation, StatusOfTrial,
-            TerminationReasonOfTrial,
-        },
+        model::{EventOfSimulationLifecycle, ResultOfTrial, Simulation, StatusOfTrial},
         persistence,
     },
     shared::domain::ids::{IdOfSimulation, IdOfTrialAttempt},
@@ -83,12 +80,4 @@ pub async fn interrupt_trial(
     )
     .await?;
     Ok(())
-}
-
-pub async fn skip_pending_trials(
-    database: &SqlitePool,
-    id_of_simulation: IdOfSimulation,
-    reason: TerminationReasonOfTrial,
-) -> Result<u64, ErrorOfSimulationOperation> {
-    Ok(persistence::skip_pending_trials(database, id_of_simulation, reason).await?)
 }

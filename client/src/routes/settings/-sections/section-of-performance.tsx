@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
-import type { PreferenceOfTrialSlots } from "@/shared/api/generated/machine/commands";
+import type {
+  PreferenceOfTrialSlots,
+  ResponseOfMachineSettings_Serialize as ResponseOfMachineSettings,
+} from "@/shared/api/generated/machine/commands";
 
 import { apiOfMachine } from "@/features/machine/data-access/api-of-machine";
 import { keysOfMachine, queriesOfMachine } from "@/features/machine/data-access/queries-of-machine";
@@ -39,61 +42,29 @@ type ModeOfTrialSlots = PreferenceOfTrialSlots["mode"];
 const isModeOfTrialSlots = (value: unknown): value is ModeOfTrialSlots =>
   value === "all_available" || value === "limited";
 
-const SectionOfPerformance = () => {
+interface PropsOfPerformanceSettings {
+  onRetry: () => Promise<void>;
+  refreshError: Error | null;
+  settings: ResponseOfMachineSettings;
+}
+
+const ContentOfPerformance = ({ onRetry, refreshError, settings }: PropsOfPerformanceSettings) => {
   const queryClient = useQueryClient();
-  const queryOfMachineSettings = useQuery(queriesOfMachine.settings());
   const mutationOfTrialSlotPreference = useMutation({
     mutationFn: apiOfMachine.updateTrialSlotPreference,
-    onSuccess: (settings) => {
-      queryClient.setQueryData(keysOfMachine.settings(), settings);
+    onSuccess: (updatedSettings) => {
+      queryClient.setQueryData(keysOfMachine.settings(), updatedSettings);
     },
   });
+  const [modeOfTrialSlots, setModeOfTrialSlots] = useState<ModeOfTrialSlots>(
+    settings.preference.mode,
+  );
+  const [limitOfTrialSlots, setLimitOfTrialSlots] = useState(() =>
+    settings.preference.mode === "limited"
+      ? String(settings.preference.limit)
+      : String(settings.capabilities.availableParallelism),
+  );
 
-  const [modeOfTrialSlots, setModeOfTrialSlots] = useState<ModeOfTrialSlots>("all_available");
-  const [limitOfTrialSlots, setLimitOfTrialSlots] = useState("1");
-  const hasInitializedTrialSlotForm = useRef(false);
-
-  useEffect(() => {
-    const settings = queryOfMachineSettings.data;
-    if (typeof settings === "undefined" || hasInitializedTrialSlotForm.current) {
-      return;
-    }
-
-    hasInitializedTrialSlotForm.current = true;
-    setModeOfTrialSlots(settings.preference.mode);
-    setLimitOfTrialSlots(
-      settings.preference.mode === "limited"
-        ? String(settings.preference.limit)
-        : String(settings.capabilities.availableParallelism),
-    );
-  }, [queryOfMachineSettings.data]);
-
-  const retryMachineSettings = async (): Promise<void> => {
-    await queryOfMachineSettings.refetch({ throwOnError: true });
-  };
-
-  if (typeof queryOfMachineSettings.data === "undefined") {
-    if (queryOfMachineSettings.isLoading) {
-      return (
-        <Section title="Execution resources">
-          <StateOfPendingContent label="Loading machine information…" />
-        </Section>
-      );
-    }
-
-    return (
-      <Section title="Execution resources">
-        <StateOfDataLoadingError
-          description="Machine information and execution resource settings could not be loaded."
-          error={queryOfMachineSettings.error ?? new Error("Machine settings are unavailable.")}
-          onRetry={retryMachineSettings}
-          title="Unable to load execution resources"
-        />
-      </Section>
-    );
-  }
-
-  const settings = queryOfMachineSettings.data;
   const { capabilities } = settings;
   const maximumTrialSlotCapacity = capabilities.availableParallelism;
   const numericLimitOfTrialSlots = Number(limitOfTrialSlots);
@@ -134,12 +105,12 @@ const SectionOfPerformance = () => {
 
   return (
     <Section title="Execution resources">
-      {queryOfMachineSettings.error === null ? null : (
+      {refreshError === null ? null : (
         <DataRefreshWarning
           description="The latest machine information could not be loaded. Previously loaded settings remain available and may be out of date."
-          error={queryOfMachineSettings.error}
+          error={refreshError}
           headingLevel="h3"
-          onRetry={retryMachineSettings}
+          onRetry={onRetry}
         />
       )}
 
@@ -262,6 +233,43 @@ const SectionOfPerformance = () => {
 
       <SectionOfMachineInformation capabilities={capabilities} />
     </Section>
+  );
+};
+
+const SectionOfPerformance = () => {
+  const queryOfMachineSettings = useQuery(queriesOfMachine.settings());
+
+  const retryMachineSettings = async (): Promise<void> => {
+    await queryOfMachineSettings.refetch({ throwOnError: true });
+  };
+
+  if (typeof queryOfMachineSettings.data === "undefined") {
+    if (queryOfMachineSettings.isLoading) {
+      return (
+        <Section title="Execution resources">
+          <StateOfPendingContent label="Loading machine information…" />
+        </Section>
+      );
+    }
+
+    return (
+      <Section title="Execution resources">
+        <StateOfDataLoadingError
+          description="Machine information and execution resource settings could not be loaded."
+          error={queryOfMachineSettings.error ?? new Error("Machine settings are unavailable.")}
+          onRetry={retryMachineSettings}
+          title="Unable to load execution resources"
+        />
+      </Section>
+    );
+  }
+
+  return (
+    <ContentOfPerformance
+      onRetry={retryMachineSettings}
+      refreshError={queryOfMachineSettings.error}
+      settings={queryOfMachineSettings.data}
+    />
   );
 };
 

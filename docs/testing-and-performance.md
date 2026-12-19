@@ -16,13 +16,14 @@ Do not optimize hypothetical performance problems. A performance mechanism belon
 
 ## Current architecture
 
-- One SQLite database owns Projects, Prototypes, Variants, Simulations, Trials, and Trial results. Foreign keys and ordinary transactions express their relationships.
+- One SQLite database owns Projects, Prototypes, Variants, Simulations, Trials, and Trial results. Foreign keys and short transactions express their relationships; SQLite is not the runtime scheduler.
 - Simulation execution stores an immutable configuration snapshot. Workspace edits do not alter an existing Simulation.
-- Rust owns durable state and Simulation scheduling. One Tokio semaphore admits Trial work; one supervised Ludii JVM executes it.
+- Rust owns durable state and Simulation scheduling. One Tokio semaphore admits Trial work; one supervised Ludii JVM executes it. Pause drains admitted Trials before acknowledging the paused state; shutdown drains the active Simulation before closing the worker and database.
 - Kotlin bridges asynchronous RPC to synchronous Ludii execution with the Java executor/future model.
 - TanStack Router loaders fetch data required by a route. Components, breadcrumbs, links, and tables read the same TanStack Query cache entries through the corresponding query options.
 - Mutations update or invalidate affected query keys. Backend events notify the frontend about autonomous Simulation lifecycle and progress changes.
 - SQLite is authoritative. Frontend caches are derived and are reconciled through mutations and backend events.
+- Keep saved server state in TanStack Query. React local state should represent an actual unsaved draft or transient UI interaction; do not mirror Query data through synchronization effects.
 
 ## Static review
 
