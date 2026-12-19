@@ -1,7 +1,5 @@
 package com.gabdumal.volvelle.transport
 
-import com.gabdumal.volvelle.transport.dto.RequestToGetWorkerProtocolInfo
-import com.gabdumal.volvelle.transport.dto.ResponseOfWorkerProtocolInfo
 import com.gabdumal.volvelle.transport.games.dto.RequestToCompileGame
 import com.gabdumal.volvelle.transport.games.dto.RequestToInspectGame
 import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameCompilation
@@ -41,14 +39,6 @@ class TestOfRpcRequestMultiplexing :
             val clientFailure = AtomicReference<Throwable?>()
             val service =
                 object : ServiceOfVolvelle {
-                    override fun getWorkerProtocolInfo(request: RequestToGetWorkerProtocolInfo) =
-                        CompletableFuture.completedFuture(
-                            ResponseOfWorkerProtocolInfo(
-                                protocolMajorVersion = WORKER_PROTOCOL_MAJOR_VERSION,
-                                compatible = request.clientProtocolMajorVersion == WORKER_PROTOCOL_MAJOR_VERSION,
-                            ),
-                        )
-
                     override fun inspectGame(request: RequestToInspectGame) =
                         CompletableFuture.completedFuture(ResponseOfLudiiGameInspection(emptyList(), emptyList()))
 
@@ -128,13 +118,6 @@ class TestOfRpcRequestMultiplexing :
                 serverThread.start()
                 clientListener.start()
                 val remoteService = clientLauncher.remoteProxy
-
-                val protocolInfo =
-                    remoteService
-                        .getWorkerProtocolInfo(RequestToGetWorkerProtocolInfo(WORKER_PROTOCOL_MAJOR_VERSION))
-                        .get(5, TimeUnit.SECONDS)
-                protocolInfo.protocolMajorVersion shouldBe WORKER_PROTOCOL_MAJOR_VERSION
-                protocolInfo.compatible shouldBe true
 
                 remoteService.inspectGame(RequestToInspectGame("test source")).get(5, TimeUnit.SECONDS).options shouldBe
                     emptyList()

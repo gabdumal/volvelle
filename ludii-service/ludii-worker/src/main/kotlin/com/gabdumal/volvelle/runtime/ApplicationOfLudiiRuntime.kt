@@ -11,9 +11,6 @@ import com.gabdumal.volvelle.service.simulations.ExecutorOfLudiiTrial
 import com.gabdumal.volvelle.service.simulations.ImplementationOfLudiiSimulationService
 import com.gabdumal.volvelle.transport.ServerOfRpc
 import com.gabdumal.volvelle.transport.ServiceOfVolvelle
-import com.gabdumal.volvelle.transport.WORKER_PROTOCOL_MAJOR_VERSION
-import com.gabdumal.volvelle.transport.dto.RequestToGetWorkerProtocolInfo
-import com.gabdumal.volvelle.transport.dto.ResponseOfWorkerProtocolInfo
 import com.gabdumal.volvelle.transport.games.dto.RequestToCompileGame
 import com.gabdumal.volvelle.transport.games.dto.RequestToInspectGame
 import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgentConfigurations
@@ -42,15 +39,6 @@ class ApplicationOfLudiiRuntime {
 
         val service =
             object : ServiceOfVolvelle {
-                override fun getWorkerProtocolInfo(request: RequestToGetWorkerProtocolInfo) =
-                    CompletableFuture.completedFuture(
-                        ResponseOfWorkerProtocolInfo(
-                            protocolMajorVersion = WORKER_PROTOCOL_MAJOR_VERSION,
-                            compatible =
-                                request.clientProtocolMajorVersion == WORKER_PROTOCOL_MAJOR_VERSION,
-                        ),
-                    )
-
                 override fun inspectGame(request: RequestToInspectGame) =
                     CompletableFuture.supplyAsync({ inspectGame.inspect(request) }, requestExecutor)
 

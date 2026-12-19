@@ -9,7 +9,7 @@ The Kotlin code is a thin adapter around Ludii, not a second application backend
 - The worker never opens a Volvelle database and does not decide how many Trials may be admitted.
 - Keep the JSON-RPC contract typed and small. Group request/response DTOs by feature rather than creating one file per trivial type. Keep wire adapters together in `JsonProtocolAdapters.kt`.
 - LSP4J's `Launcher.createIoLauncher` exposes a `Consumer<GsonBuilder>` customization point. Replacing Gson with kotlinx.serialization directly would require replacing the LSP4J message transport and taking ownership of Content-Length framing, request correlation, and concurrent response handling. Keep one Gson configuration at this boundary; do not add a second serializer until a transport replacement is justified by a concrete requirement.
-- The worker exposes one small `worker.getProtocolInfo` handshake. Rust checks the protocol major version once per process generation before making other requests. See `ludii-service/docs/worker-protocol.md` for the method names and wire contract.
+- The desktop and worker are developed and shipped together; the worker exposes only the Ludii operations the desktop uses, without a separate Volvelle contract-version handshake. See `ludii-service/docs/worker-protocol.md` for the JSON-RPC methods and DTO boundary.
 
 ## Asynchrony and cancellation
 

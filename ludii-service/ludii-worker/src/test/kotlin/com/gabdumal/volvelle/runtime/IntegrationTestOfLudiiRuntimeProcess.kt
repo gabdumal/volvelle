@@ -54,32 +54,11 @@ class IntegrationTestOfLudiiRuntimeProcess :
             val exchangeExecutor = Executors.newSingleThreadExecutor()
 
             try {
-                val protocolInfo =
-                    exchange(
-                        runtime,
-                        exchangeExecutor,
-                        id = 1,
-                        method = "worker.getProtocolInfo",
-                        parameters = """{"clientProtocolMajorVersion":1}""",
-                    )
-                protocolInfo shouldContain "\"protocolMajorVersion\":1"
-                protocolInfo shouldContain "\"compatible\":true"
-
-                val incompatibleProtocolInfo =
-                    exchange(
-                        runtime,
-                        exchangeExecutor,
-                        id = 2,
-                        method = "worker.getProtocolInfo",
-                        parameters = """{"clientProtocolMajorVersion":2}""",
-                    )
-                incompatibleProtocolInfo shouldContain "\"compatible\":false"
-
                 val inspectionBeforeTrials =
                     exchange(
                         runtime,
                         exchangeExecutor,
-                        id = 3,
+                        id = 1,
                         method = "game.inspect",
                         parameters = """{"contentOfSource":${fixture.asJsonString()}}""",
                     )
@@ -90,7 +69,7 @@ class IntegrationTestOfLudiiRuntimeProcess :
                     exchange(
                         runtime,
                         exchangeExecutor,
-                        id = 4,
+                        id = 2,
                         method = "game.compile",
                         parameters = """{"contentOfSource":${fixture.asJsonString()},"selections":[]}""",
                     )
@@ -100,7 +79,7 @@ class IntegrationTestOfLudiiRuntimeProcess :
                     exchange(
                         runtime,
                         exchangeExecutor,
-                        id = 5,
+                        id = 3,
                         method = "ludii.listAgentsForGame",
                         parameters = """{"contentOfSource":${fixture.asJsonString()},"selections":[]}""",
                     )
@@ -111,7 +90,7 @@ class IntegrationTestOfLudiiRuntimeProcess :
                     exchange(
                         runtime,
                         exchangeExecutor,
-                        id = 6,
+                        id = 4,
                         method = "ludii.inspectAgents",
                         parameters = """{"registeredNames":["Random"]}""",
                     )
@@ -121,7 +100,7 @@ class IntegrationTestOfLudiiRuntimeProcess :
                     exchange(
                         runtime,
                         exchangeExecutor,
-                        id = 7,
+                        id = 5,
                         method = "simulation.executeTrial",
                         parameters = trialRequest(fixture, "000000000005"),
                         timeoutSeconds = 120,
@@ -133,7 +112,7 @@ class IntegrationTestOfLudiiRuntimeProcess :
                     exchange(
                         runtime,
                         exchangeExecutor,
-                        id = 8,
+                        id = 6,
                         method = "simulation.executeTrial",
                         parameters = trialRequest(fixture, "000000000006"),
                         timeoutSeconds = 120,
@@ -144,7 +123,7 @@ class IntegrationTestOfLudiiRuntimeProcess :
                     exchange(
                         runtime,
                         exchangeExecutor,
-                        id = 9,
+                        id = 7,
                         method = "game.inspect",
                         parameters = """{"contentOfSource":${fixture.asJsonString()}}""",
                     )

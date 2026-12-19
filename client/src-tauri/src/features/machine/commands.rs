@@ -1,11 +1,17 @@
-use tauri::State;
+use std::sync::{Arc, Mutex};
+
+use tauri::{State, Wry};
+use tauri_plugin_store::Store;
 
 use crate::{
-    features::simulations::coordinator::CoordinatorOfSimulations,
-    infrastructure::{
-        machine_resources::CapabilitiesOfMachine,
-        machine_settings::{PreferenceOfTrialSlots, StateOfMachineSettings},
+    features::{
+        machine::{
+            model::PreferenceOfTrialSlots,
+            persistence::{load_trial_slot_preference, save_trial_slot_preference},
+        },
+        simulations::coordinator::CoordinatorOfSimulations,
     },
+    infrastructure::machine_resources::CapabilitiesOfMachine,
 };
 
 use super::{
@@ -18,12 +24,17 @@ use super::{
 pub fn get_machine_settings(
     capabilities: State<'_, CapabilitiesOfMachine>,
     coordinator: State<'_, CoordinatorOfSimulations>,
-    settings: State<'_, StateOfMachineSettings>,
+    store: State<'_, Arc<Store<Wry>>>,
+    write_lock: State<'_, Mutex<()>>,
 ) -> ResponseOfMachineSettings {
+    // Do not expose an in-progress Store mutation before its explicit save completes.
+    let _read_guard = write_lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     response_of_machine_settings(
         capabilities.inner().clone(),
         coordinator.execution_slot_capacity(),
-        settings.preference(),
+        load_trial_slot_preference(store.inner()),
     )
 }
 
@@ -34,7 +45,8 @@ pub fn update_trial_slot_preference(
     request: RequestToUpdateTrialSlotPreference,
     capabilities: State<'_, CapabilitiesOfMachine>,
     coordinator: State<'_, CoordinatorOfSimulations>,
-    settings: State<'_, StateOfMachineSettings>,
+    store: State<'_, Arc<Store<Wry>>>,
+    write_lock: State<'_, Mutex<()>>,
 ) -> Result<ResponseOfMachineSettings, CommandErrorOfMachineSettings> {
     let maximum_capacity = capabilities.available_parallelism;
 
@@ -43,8 +55,10 @@ pub fn update_trial_slot_preference(
         .validate_for_maximum_capacity(maximum_capacity)
         .map_err(CommandErrorOfMachineSettings::invalid_trial_slot_preference)?;
 
-    settings
-        .save_preference(request.preference, maximum_capacity)
+    let _write_guard = write_lock.lock().map_err(|_| {
+        CommandErrorOfMachineSettings::storage("Machine settings lock was poisoned.".to_owned())
+    })?;
+    save_trial_slot_preference(store.inner(), request.preference)
         .map_err(CommandErrorOfMachineSettings::storage)?;
 
     Ok(response_of_machine_settings(

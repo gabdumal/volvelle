@@ -118,7 +118,6 @@ const PageToViewPrototypeDetails = ({
   const selectedTab = tab;
   const handleTabChange = (value: string): void => {
     if (isTabOfPrototype(value)) {
-      setPreference(KEY_OF_LAST_PROTOTYPE_TAB, value);
       navigate({
         replace: true,
         search: (previous) => ({ ...previous, tab: value }),
@@ -132,6 +131,8 @@ const PageToViewPrototypeDetails = ({
           resource: idOfPrototype,
         });
       });
+
+      setPreference(KEY_OF_LAST_PROTOTYPE_TAB, value);
     }
   };
   const deleteRecord = async () => await deleteMutation.mutateAsync({ idOfProject, idOfPrototype });

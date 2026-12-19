@@ -4,38 +4,38 @@ Volvelle is a desktop monolith. The architecture follows the application's lifec
 
 ## Application responsibilities
 
-| Layer | Owns |
-|---|---|
-| Tauri | Application lifecycle, command/event transport, multiple native windows in one process, and JVM process integration |
-| React | Screens, local form state, and composition of route data |
-| TanStack Router | URL state, route hierarchy, navigation, and loading data required by a route |
-| TanStack Query | Server state from Rust commands: cache, request lifecycle, freshness, and invalidation |
-| Tauri Store | Small, durable interface preferences such as theme, sidebar expansion, and the last Prototype tab |
-| Rust | Domain rules, durable state transitions, SQLite access, Simulation scheduling, and worker supervision |
-| SQLite / SQLx | Durable application data and transactions |
-| Kotlin / Ludii | Game inspection and execution of one Trial request |
+| Layer           | Owns                                                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Tauri           | Application lifecycle, command/event transport, multiple native windows in one process, and JVM process integration |
+| React           | Screens, local form state, and composition of route data                                                            |
+| TanStack Router | URL state, route hierarchy, navigation, and loading data required by a route                                        |
+| TanStack Query  | Server state from Rust commands: cache, request lifecycle, freshness, and invalidation                              |
+| Tauri Store     | Durable application preferences, including interface preferences and the user-selected Trial-slot ceiling           |
+| Rust            | Domain rules, durable state transitions, SQLite access, Simulation scheduling, and worker supervision               |
+| SQLite / SQLx   | Durable application data and transactions                                                                           |
+| Kotlin / Ludii  | Game inspection and execution of one Trial request                                                                  |
 
 Do not add another state manager, repository framework, custom query lifecycle, event bus, cache, or service layer unless a requirement cannot be expressed by these existing components.
 
 ## API contracts
 
-The desktop and worker are developed and shipped together against one v1 contract. Rust owns the Tauri command DTOs and strictly rejects unknown request fields; Specta generates the TypeScript bindings from those definitions. Zod validates user-entered form data, not a duplicate copy of the IPC schema. Across the worker boundary, Kotlin strictly decodes JSON-RPC requests and Rust strictly decodes worker responses. Each receiving side validates its own boundary once; the sending side serializes its typed representation. There are no compatibility aliases, fallback readers, or older-format negotiation paths. The SQLite migration history and machine-settings file are also v1 contracts.
+The desktop and worker are developed and shipped together against one current, unversioned internal contract. Rust owns the Tauri command DTOs and strictly rejects unknown request fields; Specta generates the TypeScript bindings from those definitions. Zod validates user-entered form data, not a duplicate copy of the IPC schema. Across the worker boundary, Kotlin strictly decodes JSON-RPC requests and Rust strictly decodes worker responses. Each receiving side validates its own boundary once; the sending side serializes its typed representation. There are no Volvelle API version fields, compatibility aliases, fallback readers, or older-format negotiation paths. SQLx migrations remain ordered because they evolve the database schema; they are not an API versioning mechanism.
 
 ## Persistence
 
-The application uses the Tauri Store plugin for small, durable interface preferences such as theme, sidebar expansion, and the last selected Prototype Details tab. The frontend loads `preferences.json` once at startup (the file is created on the first saved preference); React consumes the in-memory preference context, and the plugin persists changes with its debounced auto-save. The saved Prototype tab is the default when a route link does not specify a tab; an explicit URL tab remains authoritative for navigation that intentionally opens Overview or Variants. Links from the Project's Prototype collection and after Prototype creation leave the tab unspecified so the saved preference applies. The Prototype route loader reads the saved tab only to decide whether to preload Variant data; the Variant data itself remains in TanStack Query. These preferences are not domain records and do not belong in SQLite or TanStack Query.
+The application uses one Tauri Store, `preferences.json`, for durable application preferences. Rust creates the Store during setup with automatic saving disabled, and the frontend provider loads that same plugin-managed Store. The Store is authoritative; React keeps only a read-only snapshot for synchronous rendering and updates it from shared Store change events. Preference writes update the Store and explicitly call `save()`; the frontend provider maintains no additional persistence cache or write queue. Theme, sidebar expansion, and the last selected Prototype Details tab are interface preferences. The saved Prototype tab is the default when a route link does not specify a tab; an explicit URL tab remains authoritative for navigation that intentionally opens Overview or Variants. Links from the Project's Prototype collection and after Prototype creation leave the tab unspecified so the saved preference applies. The Prototype route loader reads the saved tab only to decide whether to preload Variant data; the Variant data itself remains in TanStack Query. These preferences are not domain records and do not belong in SQLite or TanStack Query.
 
-The user's Trial-slot limit is different: it is an execution setting owned by Rust and persisted in `machine-settings.json`. The detected process-available CPU parallelism is never persisted. At startup, Rust combines the current available parallelism with the saved optional lower limit to create the execution semaphore. Do not duplicate this setting in Tauri Store.
+The user's Trial-slot limit is stored in the same Tauri Store under the `machine.settings` key as its direct typed value, without a schema-version wrapper. The machine feature keeps the preference rules in `features/machine/model.rs` and Store access in `features/machine/persistence.rs`; host capability detection and telemetry remain in `infrastructure/machine_resources.rs`. Rust reads the Store during startup and reads or writes it directly in machine commands, without maintaining a second cached preference. A narrow write lock serializes the Store write/save pair; it does not hold preference data. If the Store key is absent or invalid, the preference defaults to all available CPU parallelism. The frontend accesses this execution setting through machine-settings Tauri commands and TanStack Query; it does not read or write the key directly. The detected process-available CPU parallelism is never persisted. At startup, Rust combines current available parallelism with the saved optional lower limit to create the execution semaphore.
 
-The application has one SQLite database: `volvelle-v2/volvelle.sqlite3` in Tauri's application-data directory.
+The application has one SQLite database: `database/volvelle.sqlite3` in Tauri's application-data directory.
 
 Projects, Prototypes, Variant definitions, Simulations, Trials, and Trial results are stored together. Foreign keys express ownership and cascade deletion. Operations that change related records use ordinary SQLite transactions; there is no second database, cross-database mutex, distributed cleanup sequence, or second migration history.
 
 A Simulation stores an immutable copy of the Variant configuration and source needed for execution. The foreign key to the Variant exists for ownership, navigation, and deletion; execution uses the stored snapshot and does not reread mutable Variant configuration. Deleting a Variant, Prototype, or Project first stops its active Simulation work, then deletes the owning row. SQLite removes dependent Simulation and Trial history through foreign-key cascades.
 
-The database uses WAL mode and foreign-key enforcement. Rust is the only database owner; the Kotlin worker never opens SQLite. SQLite stores durable state and short transactions; the Rust coordinator and Tokio semaphore own runtime admission and Trial concurrency. The single-active-Simulation index is a durable integrity safeguard, not a scheduling queue or concurrency controller. The separate machine-settings file uses a strict `schemaVersion: 1` representation. Trial summaries remain compact and are fetched together only when a Simulation is inactive; the table paginates, sorts, and filters them locally. Memory use therefore scales with the number of Trial summary rows requested. Detailed result payloads are loaded only when a Trial is opened.
+The database uses WAL mode and foreign-key enforcement. Rust is the only database owner; the Kotlin worker never opens SQLite. SQLite stores durable state and short transactions; the Rust coordinator and Tokio semaphore own runtime admission and Trial concurrency. The single-active-Simulation index is a durable integrity safeguard, not a scheduling queue or concurrency controller. The machine execution preference is stored in Tauri Store. Trial summaries remain compact and are fetched together only when a Simulation is inactive; the table paginates, sorts, and filters them locally. Memory use therefore scales with the number of Trial summary rows requested. Detailed result payloads are loaded only when a Trial is opened.
 
-The application uses a new `volvelle-v2` data directory. Previous application data is intentionally unsupported. Startup does not import or migrate old application data.
+The application uses a new `database` data directory. Previous application data is intentionally unsupported. Startup does not import or migrate old application data.
 
 ## Frontend data flow
 
@@ -43,18 +43,18 @@ TanStack Router loaders fetch the data required to enter a route. Route loaders 
 
 Choose the read boundary from the data the screen actually needs:
 
-| Data | Read boundary |
-|---|---|
-| Project | One Project by ID; all Projects for the workspace list |
-| Prototype | One Prototype by Project and Prototype IDs; Prototypes by Project for the collection |
-| Variant | One Variant by Prototype and Variant IDs; Variants by Prototype for the collection |
-| Simulation | One Simulation by ID; Simulations by Variant for its collection; queued Simulations for the queue |
-| Simulation progress | One aggregate summary per Simulation, separate from its detail record |
-| Queue and worker resources | Queue status, refreshed while the queue screen is visible |
-| Variant inspection and creation requirements | Separate Prototype-scoped reads, fetched by the screens that need those requirements |
-| Agent configuration | Only the unique registered agent names selected for the current assignments |
-| Trial history | All compact Trial summaries for one inactive Simulation; search, sort, filter, and page locally |
-| Trial result | One full result payload for the selected Trial, fetched when its dialog opens |
+| Data                                         | Read boundary                                                                                     |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Project                                      | One Project by ID; all Projects for the workspace list                                            |
+| Prototype                                    | One Prototype by Project and Prototype IDs; Prototypes by Project for the collection              |
+| Variant                                      | One Variant by Prototype and Variant IDs; Variants by Prototype for the collection                |
+| Simulation                                   | One Simulation by ID; Simulations by Variant for its collection; queued Simulations for the queue |
+| Simulation progress                          | One aggregate summary per Simulation, separate from its detail record                             |
+| Queue and worker resources                   | Queue status, refreshed while the queue screen is visible                                         |
+| Variant inspection and creation requirements | Separate Prototype-scoped reads, fetched by the screens that need those requirements              |
+| Agent configuration                          | Only the unique registered agent names selected for the current assignments                       |
+| Trial history                                | All compact Trial summaries for one inactive Simulation; search, sort, filter, and page locally   |
+| Trial result                                 | One full result payload for the selected Trial, fetched when its dialog opens                     |
 
 Collection tables sort locally. Projects and Prototypes default to Name ascending; Variants to Origin then Name; Simulations to lifecycle Status then newest creation date; and Trials to lifecycle Status then Trial number. Other sortable collection tables default to Name ascending. Shift-clicking a sortable column adds it as a secondary sort; ordinary clicks replace the current sort.
 
@@ -62,7 +62,7 @@ A detail route must not fetch a collection merely to find one entity. Collection
 
 TanStack Query owns request state and caching. Cached data stays fresh until explicitly invalidated (`staleTime: Infinity`). Tauri command Promises are not cancellable, so query functions do not consume TanStack's `AbortSignal` or pretend that leaving a route cancels an invocation. Route navigation changes which data is observed; it does not cancel an already-submitted Rust command.
 
-React local state is reserved for unsaved form drafts and transient interaction. Machine settings are persisted by Rust in `machine-settings.json` and exposed through TanStack Query; the execution-resource preference form keeps only its unsaved draft in local state. Interface-only preferences remain in the application-preferences context backed by Tauri Store. The execution-resource preference form mounts its editable content only after settings have loaded, then initializes its local draft from that result once; it does not mirror Query data into local state through an effect. A successful save updates the Query cache from the command response.
+React local state is reserved for unsaved form drafts and transient interaction. Machine settings are persisted by Rust in the `machine.settings` Tauri Store key and exposed through TanStack Query; the execution-resource preference form keeps only its unsaved draft in local state. Interface preferences remain in the application-preferences context backed by the same Tauri Store. The execution-resource preference form mounts its editable content only after settings have loaded, then initializes its local draft from that result once; it does not mirror Query data into local state through an effect. A successful save updates the Query cache from the command response.
 
 Mutations call the corresponding Rust command and invalidate or update the affected query keys. Rust emits database-change events after committed Simulation changes. The frontend maps those domain changes to query invalidation. When Simulation event listeners reconnect, the application invalidates Simulation queries once to reconcile changes that may have occurred while disconnected. Live progress is a separate event carrying current counters; it is not a second cache or data store.
 

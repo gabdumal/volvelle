@@ -9,16 +9,16 @@ import io.kotest.core.spec.style.FunSpec
 private fun sharedContractFixture(name: String): String {
     val stream =
         requireNotNull(
-            TestOfSharedWorkerContract::class.java.getResourceAsStream("/contracts/v1/$name"),
+            TestOfSharedWorkerContract::class.java.getResourceAsStream("/contracts/$name"),
         ) {
-            "Shared v1 contract fixture '$name' was not found."
+            "Shared contract fixture '$name' was not found."
         }
     return stream.bufferedReader().use { it.readText() }
 }
 
 class TestOfSharedWorkerContract :
     FunSpec({
-        test("Rust Trial requests match the shared v1 fixture") {
+        test("Rust Trial requests match the shared contract fixture") {
             val gson = gsonConfiguredForJsonRpc()
             val fixture = JsonParser.parseString(sharedContractFixture("trial-execution-request.json"))
             val request =
@@ -33,7 +33,7 @@ class TestOfSharedWorkerContract :
             check(gson.toJsonTree(request) == fixture)
         }
 
-        test("Kotlin Trial responses match the shared v1 fixture") {
+        test("Kotlin Trial responses match the shared contract fixture") {
             val gson = gsonConfiguredForJsonRpc()
             val fixture = JsonParser.parseString(sharedContractFixture("trial-execution-response.json"))
             val response =

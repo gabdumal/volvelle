@@ -10,7 +10,7 @@ use sqlx::{
 };
 use thiserror::Error;
 
-pub const DIRECTORY_NAME_OF_APPLICATION_DATA: &str = "volvelle-v2";
+pub const DIRECTORY_NAME_OF_DATABASE: &str = "database";
 
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
@@ -68,8 +68,4 @@ pub async fn connect_database(
     }
 
     Ok(pool)
-}
-
-pub fn migration_versions() -> Vec<i64> {
-    MIGRATOR.iter().map(|migration| migration.version).collect()
 }

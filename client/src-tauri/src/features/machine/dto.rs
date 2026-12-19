@@ -1,9 +1,9 @@
 use serde::Serialize;
 use specta::Type;
 
-use crate::infrastructure::{
-    machine_resources::CapabilitiesOfMachine,
-    machine_settings::{PreferenceOfTrialSlots, resolve_trial_slot_capacity},
+use crate::{
+    features::machine::model::{PreferenceOfTrialSlots, resolve_trial_slot_capacity},
+    infrastructure::machine_resources::CapabilitiesOfMachine,
 };
 
 /// Machine capability values captured when the application starts and projected into
@@ -125,7 +125,7 @@ mod tests {
     fn all_available_uses_effective_cpu_parallelism() {
         let response = ResponseOfMachineSettings::new(
             capabilities(2),
-            PreferenceOfTrialSlots::AllAvailable,
+            PreferenceOfTrialSlots::AllAvailable {},
             2,
         );
 

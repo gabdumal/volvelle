@@ -216,15 +216,15 @@ mod tests {
         execute_ludii_trial_on_blocking_pool_with_duration,
     };
 
-    const SHARED_TRIAL_REQUEST_V1: &str = include_str!(
-        "../../../../ludii-service/ludii-worker/src/test/resources/contracts/v1/trial-execution-request.json"
+    const SHARED_TRIAL_REQUEST: &str = include_str!(
+        "../../../../ludii-service/ludii-worker/src/test/resources/contracts/trial-execution-request.json"
     );
-    const SHARED_TRIAL_RESPONSE_V1: &str = include_str!(
-        "../../../../ludii-service/ludii-worker/src/test/resources/contracts/v1/trial-execution-response.json"
+    const SHARED_TRIAL_RESPONSE: &str = include_str!(
+        "../../../../ludii-service/ludii-worker/src/test/resources/contracts/trial-execution-response.json"
     );
 
     #[test]
-    fn trial_request_matches_the_shared_kotlin_v1_contract_fixture() {
+    fn trial_request_matches_the_shared_worker_contract_fixture() {
         let request = RequestToExecuteLudiiTrial {
             id_of_simulation: "00000000-0000-4000-8000-000000000001".parse().unwrap(),
             id_of_trial: "00000000-0000-4000-8000-000000000002".parse().unwrap(),
@@ -274,7 +274,7 @@ mod tests {
             ],
         };
 
-        let expected: serde_json::Value = serde_json::from_str(SHARED_TRIAL_REQUEST_V1).unwrap();
+        let expected: serde_json::Value = serde_json::from_str(SHARED_TRIAL_REQUEST).unwrap();
         assert_eq!(serde_json::to_value(&request).unwrap(), expected);
 
         let decoded: RequestToExecuteLudiiTrial = serde_json::from_value(expected.clone()).unwrap();
@@ -282,8 +282,8 @@ mod tests {
     }
 
     #[test]
-    fn trial_response_matches_the_shared_kotlin_v1_contract_fixture() {
-        let expected: serde_json::Value = serde_json::from_str(SHARED_TRIAL_RESPONSE_V1).unwrap();
+    fn trial_response_matches_the_shared_worker_contract_fixture() {
+        let expected: serde_json::Value = serde_json::from_str(SHARED_TRIAL_RESPONSE).unwrap();
         let decoded: ResponseOfLudiiTrialExecution =
             serde_json::from_value(expected.clone()).unwrap();
 

@@ -36,16 +36,6 @@ const MAIN_CLASS_OF_LUDII_RUNTIME: &str = "com.gabdumal.volvelle.runtime.MainKt"
 const NAME_OF_LUDII_JAR: &str = "Ludii-1.3.14.jar";
 const MINIMUM_VERSION_OF_JAVA_MAJOR: u32 = 25;
 const TIMEOUT_OF_LUDII_RUNTIME_REQUEST: Duration = Duration::from_secs(24 * 60 * 60);
-const TIMEOUT_OF_LUDII_PROTOCOL_HANDSHAKE: Duration = Duration::from_secs(15);
-const PROTOCOL_MAJOR_VERSION: u32 = 1;
-const METHOD_OF_GET_WORKER_PROTOCOL_INFO: &str = "worker.getProtocolInfo";
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct ResponseOfWorkerProtocolInfo {
-    protocol_major_version: u32,
-    compatible: bool,
-}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -151,16 +141,6 @@ impl RuntimeOfLudii {
             TIMEOUT_OF_LUDII_RUNTIME_REQUEST,
             self.inner.configuration_of_ludii_jvm,
         )?;
-        if let Err(error) = running_state.verify_protocol_compatibility() {
-            running_state.shutdown();
-            if let Err(termination_error) = running_state.wait_until_terminated() {
-                tracing::error!(
-                    %termination_error,
-                    "Could not confirm incompatible Ludii worker termination"
-                );
-            }
-            return Err(error);
-        }
         *state = Some(running_state.clone());
         Ok(running_state)
     }
@@ -514,35 +494,6 @@ impl StateOfLudiiService {
             termination,
             runtime_instance_id,
         })
-    }
-
-    fn verify_protocol_compatibility(&self) -> Result<(), String> {
-        let call = self
-            .peer_of_rpc
-            .request_with_timeout(
-                METHOD_OF_GET_WORKER_PROTOCOL_INFO,
-                rpc_io::jsonx::json!({
-                    "clientProtocolMajorVersion": PROTOCOL_MAJOR_VERSION,
-                }),
-                TIMEOUT_OF_LUDII_PROTOCOL_HANDSHAKE,
-            )
-            .map_err(|error| {
-                format!("Could not request Ludii worker protocol information: {error}")
-            })?;
-        let raw_response = call.wait().map_err(|error| {
-            format!("Could not receive Ludii worker protocol information: {error:?}")
-        })?;
-        let response: ResponseOfWorkerProtocolInfo =
-            decode_ludii_response(METHOD_OF_GET_WORKER_PROTOCOL_INFO, raw_response.as_str())?;
-
-        if response.compatible && response.protocol_major_version == PROTOCOL_MAJOR_VERSION {
-            return Ok(());
-        }
-
-        let worker_protocol_major_version = response.protocol_major_version;
-        Err(format!(
-            "Incompatible Ludii worker protocol: desktop requires major version {PROTOCOL_MAJOR_VERSION}, worker reports major version {worker_protocol_major_version}."
-        ))
     }
 
     fn is_alive(&self) -> bool {

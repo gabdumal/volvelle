@@ -90,7 +90,7 @@ const ProviderForTheme = ({
   const refOfThemeState = useRef(stateOfTheme);
 
   const setTheme = useCallback(
-    (nextTheme: Theme) => {
+    (nextTheme: Theme): void => {
       refOfThemeState.current = nextTheme;
       setPreference(KEY_OF_THEME_PREFERENCE, nextTheme);
     },
@@ -133,7 +133,7 @@ const ProviderForTheme = ({
   }, [stateOfTheme]);
 
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }

@@ -1,19 +1,26 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::Mutex,
     time::Duration,
 };
 
 use specta_typescript::{Layout, Typescript};
 use sqlx::SqlitePool;
 use tauri::{Emitter, Manager};
+use tauri_plugin_store::StoreBuilder;
 use tauri_specta::{Builder, ErrorHandlingMode, collect_commands};
 
 use crate::features::simulations::coordinator::CoordinatorOfSimulations;
 use crate::{
-    features::{machine, projects, prototypes, simulations, variants},
+    features::{
+        machine::{
+            self, model::resolve_trial_slot_capacity, persistence::load_trial_slot_preference,
+        },
+        projects, prototypes, simulations, variants,
+    },
     infrastructure::{
-        database::{DIRECTORY_NAME_OF_APPLICATION_DATA, connect_database},
+        database::{DIRECTORY_NAME_OF_DATABASE, connect_database},
         database_changes::PublisherOfDatabaseChanges,
         jvm_memory::ConfigurationOfLudiiJvm,
         logging::initialize_logging,
@@ -21,14 +28,13 @@ use crate::{
             CapabilitiesOfMachine, EVENT_OF_MACHINE_RESOURCE_USAGE,
             INTERVAL_OF_MACHINE_RESOURCE_SAMPLING_IN_SECONDS,
         },
-        machine_settings::{
-            FILE_NAME_OF_MACHINE_SETTINGS, StateOfMachineSettings, resolve_trial_slot_capacity,
-        },
     },
     integrations::ludii::RuntimeOfLudii,
 };
 
 type BuilderOfSpecta = Builder<tauri::Wry>;
+
+const FILE_NAME_OF_APPLICATION_PREFERENCES: &str = "preferences.json";
 
 #[cfg(desktop)]
 static NEXT_ID_OF_ADDITIONAL_WINDOW: std::sync::atomic::AtomicUsize =
@@ -297,18 +303,20 @@ pub fn run() {
             let directory_of_application_data = application
                 .path()
                 .app_data_dir()?
-                .join(DIRECTORY_NAME_OF_APPLICATION_DATA);
+                .join(DIRECTORY_NAME_OF_DATABASE);
             fs::create_dir_all(&directory_of_application_data)?;
             let path_of_database = directory_of_application_data.join("volvelle.sqlite3");
-            let path_of_machine_settings =
-                directory_of_application_data.join(FILE_NAME_OF_MACHINE_SETTINGS);
+            let store_of_application_preferences =
+                StoreBuilder::new(application, FILE_NAME_OF_APPLICATION_PREFERENCES)
+                    .disable_auto_save()
+                    .build()?;
 
             let (capabilities_of_machine, monitor_of_machine_resources) =
                 CapabilitiesOfMachine::detect();
             let configuration_of_ludii_jvm = ConfigurationOfLudiiJvm::from_environment();
             let maximum_capacity_by_cpu = capabilities_of_machine.available_parallelism;
-            let state_of_machine_settings = StateOfMachineSettings::load(path_of_machine_settings);
-            let trial_slot_preference = state_of_machine_settings.preference();
+            let trial_slot_preference =
+                load_trial_slot_preference(&store_of_application_preferences);
             let execution_slot_capacity =
                 resolve_trial_slot_capacity(trial_slot_preference, maximum_capacity_by_cpu);
             tracing::info!(
@@ -321,7 +329,9 @@ pub fn run() {
                 "Configured Trial concurrency from OS parallelism and the user's lower ceiling"
             );
             application.manage(capabilities_of_machine);
-            application.manage(state_of_machine_settings);
+            application.manage(store_of_application_preferences);
+            // Serialize the Store write/save pair without retaining a second preference value.
+            application.manage(Mutex::new(()));
 
             let database = tauri::async_runtime::block_on(connect_database(&path_of_database))?;
             let publisher_of_database_changes =

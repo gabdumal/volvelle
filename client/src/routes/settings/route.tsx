@@ -39,7 +39,7 @@ const OptionForTheme = ({
 const SectionForAppearance = () => {
   const { setTheme, theme } = useTheme();
 
-  const handleThemeChange = (value: unknown) => {
+  const handleThemeChange = (value: unknown): void => {
     if (isTheme(value)) {
       setTheme(value);
     }

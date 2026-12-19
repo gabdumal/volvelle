@@ -10,7 +10,7 @@ const ProviderForSidebarPreferences = ({ children }: { children: ReactNode }) =>
   const storedOpen = preferences.get(KEY_OF_SIDEBAR_OPEN_PREFERENCE);
   const isOpen = typeof storedOpen === "boolean" ? storedOpen : true;
   const handleOpenChange = useCallback(
-    (nextOpen: boolean) => {
+    (nextOpen: boolean): void => {
       setPreference(KEY_OF_SIDEBAR_OPEN_PREFERENCE, nextOpen);
     },
     [setPreference],

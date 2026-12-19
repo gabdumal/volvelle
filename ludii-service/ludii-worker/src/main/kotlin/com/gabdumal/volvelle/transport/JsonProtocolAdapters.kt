@@ -21,7 +21,7 @@ annotation class RequiredJsonFields(
     vararg val names: String,
 )
 
-/** Enforces the strict v1 object shape before Gson's reflective adapter populates a DTO. */
+/** Enforces the strict declared DTO object shape before Gson's reflective adapter populates a DTO. */
 internal class RequiredJsonFieldsTypeAdapterFactory : TypeAdapterFactory {
     override fun <T> create(
         gson: Gson,
