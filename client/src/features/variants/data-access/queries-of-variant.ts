@@ -1,7 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 
 import { apiOfVariant } from "@/features/variants/data-access/api-of-variant";
-import { queryFunctionWithAbort } from "@/shared/query/query-function-with-abort";
 
 const keysOfVariant = {
   all: ["variants"] as const,
@@ -15,21 +14,17 @@ const keysOfVariant = {
 const queriesOfVariant = {
   creationRequirements: (idOfPrototype: string) =>
     queryOptions({
-      queryFn: queryFunctionWithAbort(
-        async () => await apiOfVariant.getCreationRequirements(idOfPrototype),
-      ),
+      queryFn: async () => await apiOfVariant.getCreationRequirements(idOfPrototype),
       queryKey: keysOfVariant.creationRequirements(idOfPrototype),
     }),
   list: (idOfPrototype: string) =>
     queryOptions({
-      queryFn: queryFunctionWithAbort(async () => await apiOfVariant.list(idOfPrototype)),
+      queryFn: async () => await apiOfVariant.list(idOfPrototype),
       queryKey: keysOfVariant.list(idOfPrototype),
     }),
   prototypeConfiguration: (idOfPrototype: string) =>
     queryOptions({
-      queryFn: queryFunctionWithAbort(
-        async () => await apiOfVariant.getPrototypeConfiguration(idOfPrototype),
-      ),
+      queryFn: async () => await apiOfVariant.getPrototypeConfiguration(idOfPrototype),
       queryKey: keysOfVariant.prototypeConfiguration(idOfPrototype),
     }),
 };

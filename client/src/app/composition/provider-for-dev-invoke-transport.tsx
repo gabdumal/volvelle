@@ -24,16 +24,22 @@ const ProviderForDevInvokeTransport = ({
   const [status, setStatus] = useState<StatusOfDevInvokeTransport>("connecting");
 
   useEffect(() => {
-    if (!enabled) {
-      return;
+    let stopLifecycle: (() => void) | null = null;
+
+    if (enabled) {
+      const lifecycle = new LifecycleOfDevInvokeTransport({
+        initializeDevInvoke,
+        onStatusChange: setStatus,
+        url,
+      });
+      stopLifecycle = lifecycle.start();
     }
 
-    const lifecycle = new LifecycleOfDevInvokeTransport({
-      initializeDevInvoke,
-      onStatusChange: setStatus,
-      url,
-    });
-    return lifecycle.start();
+    return () => {
+      if (stopLifecycle !== null) {
+        stopLifecycle();
+      }
+    };
   }, [enabled, initializeDevInvoke, url]);
 
   if (!enabled || status === "ready") {

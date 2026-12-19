@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
-import type { PreferenceOfTrialSlots } from "@/shared/api/types-of-machine-settings";
+import type { PreferenceOfTrialSlots } from "@/shared/api/generated/machine/commands";
 
 import { apiOfMachine } from "@/features/machine/data-access/api-of-machine";
 import { keysOfMachine, queriesOfMachine } from "@/features/machine/data-access/queries-of-machine";

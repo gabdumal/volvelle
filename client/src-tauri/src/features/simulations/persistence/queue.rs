@@ -1,4 +1,4 @@
-use super::mapping::{RowOfSimulation, build_simulation_from_row};
+use super::mapping::{RowOfSimulationWithAncestry, build_simulation_with_ancestry};
 use super::*;
 
 /// The durable queue is the ordered set of rows with status `queued`. No mirror
@@ -45,29 +45,6 @@ pub async fn activate_next_queued_simulation(
     Ok(Some(id))
 }
 
-pub async fn list_queued_simulations(
-    database: &SqlitePool,
-) -> Result<Vec<(u32, Simulation)>, ErrorOfSimulationPersistence> {
-    let rows = sqlx::query_as::<_, RowOfSimulation>(
-        "SELECT id, name, notes, json_of_configuration, fingerprint_of_configuration, status, \
-         message_of_failure, created_at, updated_at, started_at, finished_at \
-         FROM simulations WHERE status = 'queued' ORDER BY queued_at, created_at, id",
-    )
-    .fetch_all(database)
-    .await?;
-    rows.into_iter()
-        .enumerate()
-        .map(|(index, row)| {
-            let position = u32::try_from(index + 1).map_err(|_| {
-                ErrorOfSimulationPersistence::InvalidStoredData(
-                    "The Simulation queue position exceeds the supported range".to_owned(),
-                )
-            })?;
-            Ok((position, build_simulation_from_row(row)?))
-        })
-        .collect()
-}
-
 pub async fn get_simulation_queue_status(
     database: &SqlitePool,
 ) -> Result<StatusOfSimulationQueue, ErrorOfSimulationPersistence> {
@@ -97,20 +74,33 @@ pub async fn get_simulation_queue_status(
     })
 }
 
-pub async fn list_queued_simulations_with_workspace(
-    execution_database: &SqlitePool,
-    workspace_database: &SqlitePool,
+pub async fn list_queued_simulations_with_ancestry(
+    database: &SqlitePool,
 ) -> Result<Vec<(u32, SimulationWithAncestry)>, ErrorOfSimulationPersistence> {
-    let queued = list_queued_simulations(execution_database).await?;
-    let mut result = Vec::with_capacity(queued.len());
-    for (position, simulation) in queued {
-        let details = super::simulations::get_simulation_with_workspace(
-            execution_database,
-            workspace_database,
-            *simulation.id(),
-        )
-        .await?;
-        result.push((position, details));
-    }
-    Ok(result)
+    let rows = sqlx::query_as::<_, RowOfSimulationWithAncestry>(
+        "SELECT simulations.id, simulations.name, simulations.notes, \
+         simulations.json_of_configuration, simulations.fingerprint_of_configuration, \
+         simulations.status, simulations.message_of_failure, simulations.created_at, \
+         simulations.updated_at, simulations.started_at, simulations.finished_at, \
+         variants.id_of_prototype, prototypes.id_of_project \
+         FROM simulations \
+         INNER JOIN variants_of_prototype AS variants ON variants.id = simulations.id_of_variant \
+         INNER JOIN prototypes ON prototypes.id = variants.id_of_prototype \
+         WHERE simulations.status = 'queued' \
+         ORDER BY simulations.queued_at, simulations.created_at, simulations.id",
+    )
+    .fetch_all(database)
+    .await?;
+
+    rows.into_iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let position = u32::try_from(index + 1).map_err(|_| {
+                ErrorOfSimulationPersistence::InvalidStoredData(
+                    "The Simulation queue position exceeds the supported range".to_owned(),
+                )
+            })?;
+            Ok((position, build_simulation_with_ancestry(row)?))
+        })
+        .collect()
 }

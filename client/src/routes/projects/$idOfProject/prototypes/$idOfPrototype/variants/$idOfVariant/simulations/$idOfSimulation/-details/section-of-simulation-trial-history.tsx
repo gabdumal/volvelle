@@ -1,11 +1,15 @@
+import type { InfiniteData, UseInfiniteQueryResult } from "@tanstack/react-query";
+
 import { IconHistory, IconSearch } from "@tabler/icons-react";
 import { createColumnHelper } from "@tanstack/react-table";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 
-import type { TrialInSimulationList } from "@/shared/api/generated/simulations/commands";
+import type {
+  ResponseOfTrialPage_Serialize,
+  TrialInSimulationList,
+} from "@/shared/api/generated/simulations/commands";
 import type { FeaturesOfDataTable } from "@/shared/components/collections/data-table/core/features-of-data-table";
 import type { OptionOfSelectWithLabel } from "@/shared/components/collections/select-with-label";
-import type { StateOfQuery } from "@/shared/query/state-of-query";
 
 import { DialogOfTrialResult } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/dialog-of-trial-result";
 import { DataTableOfRecords } from "@/shared/components/collections/data-table-of-records";
@@ -20,6 +24,7 @@ import { ContainerOfPills } from "@/shared/components/layout/container-of-pills"
 import { Section } from "@/shared/components/layout/section";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
+import { reportError } from "@/shared/diagnostics/report-error";
 import { formatDurationValueInSeconds } from "@/shared/lib/time";
 import { EMPTY } from "@/shared/lib/utils";
 
@@ -211,44 +216,39 @@ const OPTIONS_OF_TRIAL_STATUS_FILTER: readonly OptionOfSelectWithLabel[] = [
 ];
 
 interface PropsOfSectionOfSimulationTrialHistory {
-  errorOfLoadingMore: Error | null;
-  hasMoreTrials: boolean;
-  isLoadingMore: boolean;
+  idOfSimulation: string;
   onLoadMore: () => Promise<void>;
   onRetry: () => Promise<void>;
-  stateOfTrials: StateOfQuery<TrialInSimulationList[]>;
+  query: UseInfiniteQueryResult<InfiniteData<ResponseOfTrialPage_Serialize, number>>;
 }
 
 const SectionOfSimulationTrialHistory = ({
-  errorOfLoadingMore,
-  hasMoreTrials,
-  isLoadingMore,
+  idOfSimulation,
   onLoadMore,
   onRetry,
-  stateOfTrials,
+  query,
 }: PropsOfSectionOfSimulationTrialHistory) => {
   const [selectedTrial, setSelectedTrial] = useState<TrialInSimulationList | null>(null);
-  const [, startTransition] = useTransition();
   const columnsOfTrial = useMemo(() => createColumnsOfTrial(setSelectedTrial), [setSelectedTrial]);
+  const trials = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const hasMoreTrials = query.hasNextPage;
+  const isLoadingMore = query.isFetchingNextPage;
+  const errorOfLoadingMore = query.isFetchNextPageError ? query.error : null;
   const handleLoadMore = (): void => {
-    startTransition(async () => {
-      await onLoadMore();
+    onLoadMore().catch((error: unknown) => {
+      reportError(error, {
+        boundary: "tauri-command",
+        component: "SectionOfSimulationTrialHistory",
+        feature: "simulations",
+        operation: "loadMoreTrials",
+        resource: idOfSimulation,
+      });
     });
   };
-  const contentOfTrials = (() => {
-    switch (stateOfTrials.kind) {
-      case "error":
-        return (
-          <StateOfDataLoadingError
-            description="The trial history could not be loaded."
-            error={stateOfTrials.error}
-            headingLevel="h3"
-            onRetry={onRetry}
-            title="Trial history unavailable"
-          />
-        );
 
-      case "loading":
+  const contentOfTrials = (() => {
+    if (!query.data) {
+      if (query.isPending) {
         return (
           <DataTableOfRecords<TrialInSimulationList>
             ariaLabelOfTable="Trial history"
@@ -265,131 +265,129 @@ const SectionOfSimulationTrialHistory = ({
             sizeOfFiltersForSkeleton="sm"
           />
         );
+      }
 
-      case "data":
-        return (
-          <div className="flex min-w-0 flex-col gap-3">
-            {typeof stateOfTrials.refreshError === "undefined" ? null : (
-              <DataRefreshWarning
-                error={stateOfTrials.refreshError}
-                headingLevel="h3"
-                onRetry={onRetry}
-              />
-            )}
-
-            {stateOfTrials.data.length === EMPTY ? (
-              <Feedback
-                assertive={false}
-                border="dashed"
-                description="Trial records will appear here as the simulation progresses."
-                headingLevel="h3"
-                icon={<IconHistory />}
-                title="No trials available"
-                tone="muted"
-              />
-            ) : (
-              <DataTableOfRecords<TrialInSimulationList>
-                ariaLabelOfTable="Trial history"
-                classNameOfColumn={(idOfColumn) => CLASS_OF_TRIAL_COLUMN[idOfColumn] ?? ""}
-                columns={columnsOfTrial}
-                data={stateOfTrials.data}
-                getRowId={(trial) => trial.id}
-                idsOfHiddenColumns={["search", "filterForStatus"]}
-                labelForSearch="Search trial history"
-                minimumWidthOfTable="min-w-96"
-                renderEmptyState={(table, valueOfSearch) => {
-                  const valueOfStatusFilter = table.getColumn("filterForStatus")?.getFilterValue();
-                  const hasActiveFilter =
-                    valueOfSearch.length > EMPTY ||
-                    (typeof valueOfStatusFilter === "string" && valueOfStatusFilter !== "all");
-
-                  return hasActiveFilter ? (
-                    <Feedback
-                      assertive={false}
-                      border="dashed"
-                      description="Try changing the search terms or status filter."
-                      headingLevel="h3"
-                      icon={<IconSearch />}
-                      title="No matching trials"
-                      tone="muted"
-                    />
-                  ) : (
-                    <Feedback
-                      assertive={false}
-                      border="dashed"
-                      description="Trial records will appear here as the simulation progresses."
-                      headingLevel="h3"
-                      icon={<IconHistory />}
-                      title="No trials available"
-                      tone="muted"
-                    />
-                  );
-                }}
-                renderResults={(table) => (
-                  <ResultsOfDataTable
-                    countOfItems={table.getFilteredRowModel().rows.length}
-                    countOfTotalItems={table.getCoreRowModel().rows.length}
-                    label="trials shown"
-                  />
-                )}
-                renderToolbar={(table) => (
-                  <FiltersOfDataTable>
-                    <SelectForDataTableFilter
-                      ariaLabel="Filter trials by status"
-                      idOfColumn="filterForStatus"
-                      options={OPTIONS_OF_TRIAL_STATUS_FILTER}
-                      size="sm"
-                      table={table}
-                    />
-                  </FiltersOfDataTable>
-                )}
-                responsiveMode="horizontal-scroll"
-                sizeOfPage={20}
-                sortingOfInitialState={[{ desc: false, id: "number" }]}
-              />
-            )}
-
-            {hasMoreTrials ? (
-              <ContainerOfPills>
-                <Button
-                  disabled={isLoadingMore}
-                  onClick={handleLoadMore}
-                  size="sm"
-                  variant="secondary"
-                >
-                  {isLoadingMore ? "Loading…" : "Load more trials"}
-                </Button>
-              </ContainerOfPills>
-            ) : null}
-
-            {stateOfTrials.data.length === EMPTY || !hasMoreTrials ? null : (
-              <p className="text-xs text-muted-foreground">
-                Search and status filters apply to loaded trials only. Load more trials to include
-                additional records.
-              </p>
-            )}
-
-            {errorOfLoadingMore === null ? null : (
-              <DataRefreshWarning
-                description="Additional Trial records could not be loaded. Your existing history is still available."
-                error={errorOfLoadingMore}
-                headingLevel="h3"
-                onRetry={onLoadMore}
-              />
-            )}
-          </div>
-        );
-
-      case "idle":
-      default:
-        throw new Error("Unexpected query state.", { cause: stateOfTrials });
+      return (
+        <StateOfDataLoadingError
+          description="The trial history could not be loaded."
+          error={query.error}
+          headingLevel="h3"
+          onRetry={onRetry}
+          title="Trial history unavailable"
+        />
+      );
     }
+
+    return (
+      <div className="flex min-w-0 flex-col gap-3">
+        {query.isRefetchError && !query.isFetchNextPageError ? (
+          <DataRefreshWarning error={query.error} headingLevel="h3" onRetry={onRetry} />
+        ) : null}
+
+        {trials.length === EMPTY ? (
+          <Feedback
+            assertive={false}
+            border="dashed"
+            description="Trial records will appear here as the simulation progresses."
+            headingLevel="h3"
+            icon={<IconHistory />}
+            title="No trials available"
+            tone="muted"
+          />
+        ) : (
+          <DataTableOfRecords<TrialInSimulationList>
+            ariaLabelOfTable="Trial history"
+            classNameOfColumn={(idOfColumn) => CLASS_OF_TRIAL_COLUMN[idOfColumn] ?? ""}
+            columns={columnsOfTrial}
+            data={trials}
+            getRowId={(trial) => trial.id}
+            idsOfHiddenColumns={["search", "filterForStatus"]}
+            labelForSearch="Search trial history"
+            minimumWidthOfTable="min-w-96"
+            renderEmptyState={(table, valueOfSearch) => {
+              const valueOfStatusFilter = table.getColumn("filterForStatus")?.getFilterValue();
+              const hasActiveFilter =
+                valueOfSearch.length > EMPTY ||
+                (typeof valueOfStatusFilter === "string" && valueOfStatusFilter !== "all");
+
+              return hasActiveFilter ? (
+                <Feedback
+                  assertive={false}
+                  border="dashed"
+                  description="Try changing the search terms or status filter."
+                  headingLevel="h3"
+                  icon={<IconSearch />}
+                  title="No matching trials"
+                  tone="muted"
+                />
+              ) : (
+                <Feedback
+                  assertive={false}
+                  border="dashed"
+                  description="Trial records will appear here as the simulation progresses."
+                  headingLevel="h3"
+                  icon={<IconHistory />}
+                  title="No trials available"
+                  tone="muted"
+                />
+              );
+            }}
+            renderResults={(table) => (
+              <ResultsOfDataTable
+                countOfItems={table.getFilteredRowModel().rows.length}
+                countOfTotalItems={table.getCoreRowModel().rows.length}
+                label="trials shown"
+              />
+            )}
+            renderToolbar={(table) => (
+              <FiltersOfDataTable>
+                <SelectForDataTableFilter
+                  ariaLabel="Filter trials by status"
+                  idOfColumn="filterForStatus"
+                  options={OPTIONS_OF_TRIAL_STATUS_FILTER}
+                  size="sm"
+                  table={table}
+                />
+              </FiltersOfDataTable>
+            )}
+            responsiveMode="horizontal-scroll"
+            sizeOfPage={20}
+            sortingOfInitialState={[{ desc: false, id: "number" }]}
+          />
+        )}
+
+        {hasMoreTrials ? (
+          <ContainerOfPills>
+            <Button disabled={isLoadingMore} onClick={handleLoadMore} size="sm" variant="secondary">
+              {isLoadingMore ? "Loading…" : "Load more trials"}
+            </Button>
+          </ContainerOfPills>
+        ) : null}
+
+        {trials.length === EMPTY || !hasMoreTrials ? null : (
+          <p className="text-xs text-muted-foreground">
+            Search and status filters apply to loaded trials only. Load more trials to include
+            additional records.
+          </p>
+        )}
+
+        {errorOfLoadingMore === null ? null : (
+          <DataRefreshWarning
+            description="Additional Trial records could not be loaded. Your existing history is still available."
+            error={errorOfLoadingMore}
+            headingLevel="h3"
+            onRetry={onRetry}
+          />
+        )}
+      </div>
+    );
   })();
 
   return (
     <Section display="inline" headingLevel="h2" title="Trial history">
       {contentOfTrials}
       <DialogOfTrialResult
+        idOfSimulation={idOfSimulation}
         idOfTrial={selectedTrial?.id ?? null}
         numberOfTrial={selectedTrial?.number ?? null}
         onOpenChange={(open) => {

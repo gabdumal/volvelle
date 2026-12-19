@@ -1,5 +1,5 @@
 import { IconPlus } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import {
   type ErrorComponentProps,
   Link,
@@ -17,12 +17,9 @@ import { DataTableOfEntities } from "@/shared/components/collections/data-table-
 import { createColumnsOfEntity } from "@/shared/components/collections/data-table/columns/create-columns-of-entity";
 import { MobileRowOfResource } from "@/shared/components/collections/mobile-row-of-resource";
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
-import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Page } from "@/shared/components/layout/page";
 import { Button } from "@/shared/components/ui/button";
 import { capitalizeFirst } from "@/shared/lib/strings";
-import { stateOfQuery } from "@/shared/query/state-of-query";
-import { startQueryOfRoute } from "@/shared/router/loading-of-resource";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 import {
   DEFAULT_SEARCH_OF_COLLECTION,
@@ -55,12 +52,10 @@ const MobileRowOfProject = ({ record: project }: { record: ProjectInListOfProjec
 
 const TableOfProjects = ({
   data,
-  isLoading,
   onSearchChange,
   valueOfSearch,
 }: {
   data: ProjectInListOfProjects[];
-  isLoading?: boolean;
   onSearchChange: (value: string) => void;
   valueOfSearch: string;
 }) => (
@@ -69,7 +64,6 @@ const TableOfProjects = ({
     data={data}
     descriptionOfEmptyCollection={DESCRIPTION_OF_EMPTY_PROJECT_LIST}
     getRowId={(project) => project.id}
-    isLoading={isLoading}
     namesOfEntity={DEFINITION_OF_PROJECT.names}
     onSearchChange={onSearchChange}
     rowForMobile={MobileRowOfProject}
@@ -78,59 +72,7 @@ const TableOfProjects = ({
 );
 
 const PageToListProjects = ({ onSearchChange, queryOfSearch }: PropsOfPageToListProjects) => {
-  const queryOfProjects = useQuery(queriesOfProject.list());
-  const stateOfProjects = stateOfQuery(queryOfProjects);
-
-  const retryLoadingProjects = async (): Promise<void> => {
-    await queryOfProjects.refetch({ throwOnError: true });
-  };
-
-  const contentOfProjects = (() => {
-    switch (stateOfProjects.kind) {
-      case "loading":
-        return (
-          <TableOfProjects
-            data={[]}
-            isLoading
-            onSearchChange={onSearchChange}
-            valueOfSearch={queryOfSearch}
-          />
-        );
-
-      case "error":
-        return (
-          <StateOfDataLoadingError
-            description="It was not possible to load your projects. Check the application status and try again."
-            error={stateOfProjects.error}
-            onRetry={retryLoadingProjects}
-            title="Projects could not be loaded"
-          />
-        );
-
-      case "data":
-        return (
-          <>
-            {typeof stateOfProjects.refreshError === "undefined" ? null : (
-              <DataRefreshWarning
-                error={stateOfProjects.refreshError}
-                headingLevel="h2"
-                onRetry={retryLoadingProjects}
-              />
-            )}
-
-            <TableOfProjects
-              data={stateOfProjects.data}
-              onSearchChange={onSearchChange}
-              valueOfSearch={queryOfSearch}
-            />
-          </>
-        );
-
-      case "idle":
-      default:
-        throw new Error("Unexpected query state.", { cause: stateOfProjects });
-    }
-  })();
+  const queryOfProjects = useSuspenseQuery(queriesOfProject.list());
 
   return (
     <Page
@@ -143,7 +85,20 @@ const PageToListProjects = ({ onSearchChange, queryOfSearch }: PropsOfPageToList
       title={capitalizeFirst(DEFINITION_OF_PROJECT.names.plural)}
       width="full"
     >
-      {contentOfProjects}
+      {queryOfProjects.isError ? (
+        <DataRefreshWarning
+          error={queryOfProjects.error}
+          headingLevel="h2"
+          onRetry={async () => {
+            await queryOfProjects.refetch({ throwOnError: true });
+          }}
+        />
+      ) : null}
+      <TableOfProjects
+        data={queryOfProjects.data}
+        onSearchChange={onSearchChange}
+        valueOfSearch={queryOfSearch}
+      />
     </Page>
   );
 };
@@ -166,9 +121,7 @@ const ErrorStateForRouteToListProjects = ({ error }: ErrorComponentProps) => (
   <PageForEntityLoadError
     definitionOfEntity={DEFINITION_OF_PROJECT}
     error={error}
-    idOfRoute="/projects/"
     nameOfEntity={DEFINITION_OF_PROJECT.names.plural}
-    optionsOfQuery={queriesOfProject.list()}
     returnToParent={{ nameOfParent: "overview", renderLinkToParent: <Link to="/" /> }}
   />
 );
@@ -183,14 +136,7 @@ const Route = createFileRoute("/projects/")({
     middlewares: [stripSearchParams(DEFAULT_SEARCH_OF_COLLECTION)],
   },
   // Search filtering is client-side, so changing searchTerm must not restart the query.
-  loaderDeps: () => ({}),
-  loader: ({ context }) => {
-    startQueryOfRoute({
-      optionsOfQuery: queriesOfProject.list(),
-      queryClient: context.queryClient,
-    });
-    return null;
-  },
+  loader: async ({ context }) => await context.queryClient.query(queriesOfProject.list()),
 });
 /* oxlint-enable sort-keys */
 

@@ -18,6 +18,37 @@ pub(super) struct RowOfSimulation {
 }
 
 #[derive(Debug, FromRow)]
+pub(super) struct RowOfSimulationWithAncestry {
+    #[sqlx(flatten)]
+    pub simulation: RowOfSimulation,
+    pub id_of_prototype: String,
+    pub id_of_project: String,
+}
+
+pub(super) fn build_simulation_with_ancestry(
+    row: RowOfSimulationWithAncestry,
+) -> Result<SimulationWithAncestry, ErrorOfSimulationPersistence> {
+    let id_of_prototype = row
+        .id_of_prototype
+        .parse::<IdOfPrototype>()
+        .map_err(|error| {
+            ErrorOfSimulationPersistence::InvalidStoredData(format!(
+                "invalid owning prototype identifier: {error}"
+            ))
+        })?;
+    let id_of_project = row.id_of_project.parse::<IdOfProject>().map_err(|error| {
+        ErrorOfSimulationPersistence::InvalidStoredData(format!(
+            "invalid owning project identifier: {error}"
+        ))
+    })?;
+    Ok(SimulationWithAncestry {
+        simulation: build_simulation_from_row(row.simulation)?,
+        id_of_project,
+        id_of_prototype,
+    })
+}
+
+#[derive(Debug, FromRow)]
 pub(super) struct RowOfTrial {
     id: String,
     id_of_simulation: String,

@@ -23,7 +23,7 @@ interface PropsOfStateOfDataLoadingError {
   description: string;
   error: unknown;
   headingLevel?: HeadingLevelOfSection;
-  onRetry: () => Promise<void>;
+  onRetry: () => void | Promise<void>;
   returnToParent?: PropsOfReturnToParentAction;
   title: string;
 }

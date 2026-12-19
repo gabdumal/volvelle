@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import type { VariantInPrototypeList } from "@/shared/api/generated/variants/commands";
@@ -17,9 +17,6 @@ import { StateOfMissingVariant } from "@/routes/projects/$idOfProject/prototypes
 import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/use-variant-route-context";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
-import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
-import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
-import { StateOfPendingContent } from "@/shared/components/feedback/states/state-of-pending-content";
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
 import { ActionsOfDetailsOfResource } from "@/shared/components/resources/actions-of-details-of-resource";
@@ -32,18 +29,12 @@ import {
   ListOfDescriptionEntries,
 } from "@/shared/components/resources/list-of-description-entries";
 import { SectionOfDetailsOfResource } from "@/shared/components/resources/section-of-details-of-resource";
-import { Alert } from "@/shared/components/ui/alert";
-import { Skeleton } from "@/shared/components/ui/skeleton";
 import { EMPTY } from "@/shared/lib/utils";
-import { stateOfQuery } from "@/shared/query/state-of-query";
-import { startQueryOfRoute } from "@/shared/router/loading-of-resource";
 
 interface PropsOfPageToViewVariantDetails {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
   idOfPrototype: string;
-  onRetryContext: () => Promise<void>;
-  refreshErrorOfContext: Error | null;
   variant: VariantInPrototypeList;
 }
 
@@ -54,86 +45,16 @@ const SectionOfVariantConfiguration = ({
   idOfPrototype: string;
   variant: VariantInPrototypeList;
 }) => {
-  const queryOfConfiguration = useQuery({
-    ...queriesOfVariant.prototypeConfiguration(idOfPrototype),
-    retry: false,
-  });
-  const stateOfConfiguration = stateOfQuery(queryOfConfiguration);
-  const configurationView = (() => {
-    switch (stateOfConfiguration.kind) {
-      case "data":
-        return {
-          error: null,
-          options: (
-            <BadgesOfVariantOptionSelections
-              options={stateOfConfiguration.data.options}
-              variant={variant}
-            />
-          ),
-          refreshError: stateOfConfiguration.refreshError ?? null,
-        };
-
-      case "error":
-        return {
-          error: stateOfConfiguration.error,
-          options: <p className="text-destructive">Options are unavailable.</p>,
-          refreshError: null,
-        };
-
-      case "loading":
-        return {
-          error: null,
-          options: (
-            <StateOfPendingContent label="Loading options…">
-              <Skeleton className="h-[23.98px] w-40" />
-            </StateOfPendingContent>
-          ),
-          refreshError: null,
-        };
-
-      case "idle":
-        return {
-          error: null,
-          options: (
-            <Alert className="text-muted-foreground" role="note">
-              Prototype configuration was not loaded for this view.
-            </Alert>
-          ),
-          refreshError: null,
-        };
-
-      default: {
-        const unhandledState: never = stateOfConfiguration;
-        throw new Error("Unsupported query state.", { cause: unhandledState });
-      }
-    }
-  })();
-  const retryConfiguration = async (): Promise<void> => {
-    await queryOfConfiguration.refetch({ throwOnError: true });
-  };
+  const { data: configuration } = useSuspenseQuery(
+    queriesOfVariant.prototypeConfiguration(idOfPrototype),
+  );
 
   return (
     <Section title="Configuration">
-      {configurationView.error === null ? null : (
-        <StateOfDataLoadingError
-          description="The options reference could not be loaded. Variant details and simulation navigation remain available."
-          error={configurationView.error}
-          onRetry={retryConfiguration}
-          title="Prototype configuration unavailable"
-        />
-      )}
-
-      {configurationView.refreshError === null ? null : (
-        <DataRefreshWarning
-          error={configurationView.refreshError}
-          headingLevel="h3"
-          onRetry={retryConfiguration}
-        />
-      )}
-
       <ListOfDescriptionEntries>
-        <EntryOfDescriptionList term="Options">{configurationView.options}</EntryOfDescriptionList>
-
+        <EntryOfDescriptionList term="Options">
+          <BadgesOfVariantOptionSelections options={configuration.options} variant={variant} />
+        </EntryOfDescriptionList>
         <EntryOfDescriptionList term="Origins">
           {variant.origins.length > EMPTY ? (
             <BadgesOfVariantOrigins origins={variant.origins} />
@@ -141,7 +62,6 @@ const SectionOfVariantConfiguration = ({
             <span className="text-muted-foreground">No matching origin</span>
           )}
         </EntryOfDescriptionList>
-
         <EntryOfDescriptionList term="Fingerprint">
           <code className="block h-max max-w-full overflow-x-auto text-xs whitespace-nowrap text-muted-foreground">
             {variant.fingerprint}
@@ -156,8 +76,6 @@ const PageToViewVariantDetails = ({
   ancestors,
   idOfProject,
   idOfPrototype,
-  onRetryContext,
-  refreshErrorOfContext,
   variant,
 }: PropsOfPageToViewVariantDetails) => {
   const labelOfVariantForPage = labelOfVariant(variant);
@@ -200,15 +118,6 @@ const PageToViewVariantDetails = ({
       title={labelOfVariantForPage}
       width="full"
     >
-      {refreshErrorOfContext === null ? null : (
-        <DataRefreshWarning
-          description="The latest project, prototype, or variant information could not be loaded. Previously loaded information remains available and may be out of date."
-          error={refreshErrorOfContext}
-          headingLevel="h2"
-          onRetry={onRetryContext}
-        />
-      )}
-
       <SectionOfDetailsOfResource notes={variant.notes} />
 
       <SectionOfVariantConfiguration idOfPrototype={idOfPrototype} variant={variant} />
@@ -224,12 +133,11 @@ const PageToViewVariantDetails = ({
 
 const ViewOfVariantDetails = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
-  const { project, prototype, refreshErrorOfContext, retryContext, variant } =
-    useVariantRouteContext({
-      idOfProject,
-      idOfPrototype,
-      idOfVariant,
-    });
+  const { project, prototype, variant } = useVariantRouteContext({
+    idOfProject,
+    idOfPrototype,
+    idOfVariant,
+  });
 
   if (typeof variant === "undefined") {
     return (
@@ -244,8 +152,6 @@ const ViewOfVariantDetails = () => {
       ancestors={createAncestorsOfVariant(project, prototype)}
       idOfProject={idOfProject}
       idOfPrototype={idOfPrototype}
-      onRetryContext={retryContext}
-      refreshErrorOfContext={refreshErrorOfContext}
       variant={variant}
     />
   );
@@ -255,14 +161,12 @@ const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/",
 )({
   component: ViewOfVariantDetails,
-  loader: ({ context, params }) => {
-    startQueryOfRoute({
-      optionsOfQuery: queriesOfSimulation.list(params.idOfVariant),
-      queryClient: context.queryClient,
-    });
-    return null;
+  loader: async ({ context, params }) => {
+    await Promise.all([
+      context.queryClient.query(queriesOfVariant.prototypeConfiguration(params.idOfPrototype)),
+      context.queryClient.query(queriesOfSimulation.list(params.idOfVariant)),
+    ]);
   },
-  loaderDeps: () => ({}),
 });
 
 export { Route };

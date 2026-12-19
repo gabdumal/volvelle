@@ -2,16 +2,13 @@ use sqlx::SqlitePool;
 
 use crate::{
     features::simulations::{model::Simulation, persistence},
-    shared::domain::ids::{IdOfProject, IdOfSimulation, IdOfTrial, IdOfVariant},
+    shared::domain::ids::{IdOfProject, IdOfPrototype, IdOfSimulation, IdOfTrial, IdOfVariant},
 };
 
 use super::{
     ErrorOfSimulationOperation, RunningTrialAttempt, SimulationWithAncestry,
     StatisticsOfPlayerInSimulation, SummaryOfSimulation,
 };
-#[cfg(test)]
-use crate::features::simulations::model::Trial;
-
 pub async fn get_simulation(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
@@ -31,14 +28,6 @@ pub async fn list_ids_of_simulations_of_variant(
     id_of_variant: IdOfVariant,
 ) -> Result<Vec<IdOfSimulation>, ErrorOfSimulationOperation> {
     Ok(persistence::list_ids_of_simulations_of_variant(database, id_of_variant).await?)
-}
-
-#[cfg(test)]
-pub async fn list_trials_of_simulation(
-    database: &SqlitePool,
-    id_of_simulation: IdOfSimulation,
-) -> Result<Vec<Trial>, ErrorOfSimulationOperation> {
-    Ok(persistence::list_trials_of_simulation(database, id_of_simulation).await?)
 }
 
 pub async fn get_trial_summaries(
@@ -131,30 +120,23 @@ pub async fn get_simulation_summary(
     })
 }
 
-pub async fn get_simulation_details_in_workspace(
-    execution_database: &SqlitePool,
-    workspace_database: &SqlitePool,
+pub async fn get_simulation_details(
+    database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
 ) -> Result<SimulationWithAncestry, ErrorOfSimulationOperation> {
-    Ok(persistence::get_simulation_with_workspace(
-        execution_database,
-        workspace_database,
-        id_of_simulation,
-    )
-    .await?)
+    Ok(persistence::get_simulation_with_ancestry(database, id_of_simulation).await?)
 }
 
-pub async fn list_ids_of_simulations_of_project_in_workspace(
-    execution_database: &SqlitePool,
-    workspace_database: &SqlitePool,
+pub async fn list_ids_of_simulations_of_project(
+    database: &SqlitePool,
     id_of_project: IdOfProject,
 ) -> Result<Vec<IdOfSimulation>, ErrorOfSimulationOperation> {
-    Ok(
-        persistence::list_ids_of_simulations_of_project_in_workspace(
-            execution_database,
-            workspace_database,
-            id_of_project,
-        )
-        .await?,
-    )
+    Ok(persistence::list_ids_of_simulations_of_project(database, id_of_project).await?)
+}
+
+pub async fn list_ids_of_simulations_of_prototype(
+    database: &SqlitePool,
+    id_of_prototype: IdOfPrototype,
+) -> Result<Vec<IdOfSimulation>, ErrorOfSimulationOperation> {
+    Ok(persistence::list_ids_of_simulations_of_prototype(database, id_of_prototype).await?)
 }

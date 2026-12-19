@@ -7,7 +7,7 @@ interface FailureOfRetry {
 
 interface PropsOfUseRetryWithFailureTracking {
   error: unknown;
-  onRetry: () => Promise<void>;
+  onRetry: () => void | Promise<void>;
 }
 
 const useRetryWithFailureTracking = ({ error, onRetry }: PropsOfUseRetryWithFailureTracking) => {

@@ -1,16 +1,10 @@
-import {
-  type ErrorComponentProps,
-  Link,
-  Outlet,
-  createFileRoute,
-  useParams,
-} from "@tanstack/react-router";
+import { type ErrorComponentProps, Link, Outlet, createFileRoute } from "@tanstack/react-router";
 
 import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
 import { StateOfMissingEntity } from "@/shared/components/feedback/states/state-of-missing-entity";
 import { Page } from "@/shared/components/layout/page";
-import { loadEntityOfRoute } from "@/shared/router/loading-of-resource";
+import { loadEntityForRoute } from "@/shared/router/load-entity-for-route";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 
 const StateOfMissingProjectRoute = () => (
@@ -22,26 +16,20 @@ const StateOfMissingProjectRoute = () => (
   </Page>
 );
 
-const ErrorStateForRouteToViewProjectDetails = ({ error }: ErrorComponentProps) => {
-  const { idOfProject } = useParams({ from: "/projects/$idOfProject" });
-
-  return (
-    <PageForEntityLoadError
-      definitionOfEntity={DEFINITION_OF_PROJECT}
-      error={error}
-      idOfRoute="/projects/$idOfProject"
-      nameOfEntity={DEFINITION_OF_PROJECT.names.singular}
-      optionsOfQuery={queriesOfProject.detail(idOfProject)}
-      returnToParent={{ nameOfParent: "projects", renderLinkToParent: <Link to="/projects" /> }}
-    />
-  );
-};
+const ErrorStateForRouteToViewProjectDetails = ({ error }: ErrorComponentProps) => (
+  <PageForEntityLoadError
+    definitionOfEntity={DEFINITION_OF_PROJECT}
+    error={error}
+    nameOfEntity={DEFINITION_OF_PROJECT.names.singular}
+    returnToParent={{ nameOfParent: "projects", renderLinkToParent: <Link to="/projects" /> }}
+  />
+);
 
 const Route = createFileRoute("/projects/$idOfProject")({
   component: Outlet,
   errorComponent: ErrorStateForRouteToViewProjectDetails,
   loader: async ({ context, params }) => {
-    await loadEntityOfRoute({
+    await loadEntityForRoute({
       definitionOfEntity: DEFINITION_OF_PROJECT,
       idOfRoute: "/projects/$idOfProject",
       optionsOfQuery: queriesOfProject.detail(params.idOfProject),
@@ -50,8 +38,6 @@ const Route = createFileRoute("/projects/$idOfProject")({
 
     return null;
   },
-  // The child project page filters prototypes client-side; its search term does not affect this query.
-  loaderDeps: () => ({}),
   notFoundComponent: StateOfMissingProjectRoute,
 });
 

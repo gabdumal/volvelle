@@ -26,7 +26,6 @@ import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototyp
 import { FormOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/-shared/form-of-simulation";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
 import { Feedback } from "@/shared/components/feedback/feedback";
-import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 import { Page } from "@/shared/components/layout/page";
@@ -36,7 +35,6 @@ import {
 } from "@/shared/components/resources/breadcrumbs-of-resource";
 import { Button } from "@/shared/components/ui/button";
 import { EMPTY } from "@/shared/lib/utils";
-import { loadQueryOfRoute } from "@/shared/router/loading-of-resource";
 
 const StateOfUnavailableAgents = () => (
   <div>
@@ -58,8 +56,6 @@ interface PropsOfPageToCreateSimulation {
   idOfProject: string;
   idOfPrototype: string;
   idOfVariant: string;
-  onRetryContext: () => Promise<void>;
-  refreshErrorOfContext: Error | null;
   registeredAgentNames: readonly string[];
 }
 
@@ -69,8 +65,6 @@ const PageToCreateSimulation = ({
   idOfProject,
   idOfPrototype,
   idOfVariant,
-  onRetryContext,
-  refreshErrorOfContext,
   registeredAgentNames,
 }: PropsOfPageToCreateSimulation) => {
   const mutation = useCreateMutationOfSimulation();
@@ -86,6 +80,7 @@ const PageToCreateSimulation = ({
   const navigateToVariantDetails = async (): Promise<void> => {
     await navigate({
       params: { idOfProject, idOfPrototype, idOfVariant },
+      search: (previous) => ({ ...previous, tab: "variants" }),
       to: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant",
     });
   };
@@ -103,6 +98,7 @@ const PageToCreateSimulation = ({
         idOfSimulation: simulation.id,
         idOfVariant,
       },
+      search: (previous) => ({ ...previous, tab: "variants" }),
       to: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation",
     });
   };
@@ -113,15 +109,6 @@ const PageToCreateSimulation = ({
       title="Create simulation"
       width="limited"
     >
-      {refreshErrorOfContext === null ? null : (
-        <DataRefreshWarning
-          description="The latest project, prototype, or variant information could not be loaded. Previously loaded information remains available and may be out of date."
-          error={refreshErrorOfContext}
-          headingLevel="h2"
-          onRetry={onRetryContext}
-        />
-      )}
-
       {areAgentsUnavailable ? (
         <>
           <StateOfUnavailableAgents />
@@ -198,12 +185,11 @@ const ErrorStateForRouteToCreateSimulation = ({ error }: ErrorComponentProps) =>
 const ViewToCreateSimulation = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const creationRequirements = useLoaderData({ from: ID_OF_ROUTE_FOR_SIMULATION_CREATION });
-  const { project, prototype, refreshErrorOfContext, retryContext, variant } =
-    useVariantRouteContext({
-      idOfProject,
-      idOfPrototype,
-      idOfVariant,
-    });
+  const { project, prototype, variant } = useVariantRouteContext({
+    idOfProject,
+    idOfPrototype,
+    idOfVariant,
+  });
 
   if (typeof variant === "undefined") {
     return (
@@ -226,8 +212,6 @@ const ViewToCreateSimulation = () => {
       idOfPrototype={idOfPrototype}
       idOfVariant={idOfVariant}
       key={idOfVariant}
-      onRetryContext={retryContext}
-      refreshErrorOfContext={refreshErrorOfContext}
       registeredAgentNames={creationRequirements.registeredAgentNames}
     />
   );
@@ -239,10 +223,7 @@ const Route = createFileRoute(
   component: ViewToCreateSimulation,
   errorComponent: ErrorStateForRouteToCreateSimulation,
   loader: async ({ context, params }) =>
-    await loadQueryOfRoute({
-      optionsOfQuery: queriesOfSimulation.creationRequirements(params.idOfVariant),
-      queryClient: context.queryClient,
-    }),
+    await context.queryClient.query(queriesOfSimulation.creationRequirements(params.idOfVariant)),
 });
 
 export { Route };

@@ -16,7 +16,7 @@ interface PropsOfDataRefreshWarning {
   description?: string;
   error?: unknown;
   headingLevel: HeadingLevelOfSection;
-  onRetry: () => Promise<void>;
+  onRetry: () => void | Promise<void>;
 }
 
 const DEFAULT_DESCRIPTION =

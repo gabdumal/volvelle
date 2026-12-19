@@ -1,13 +1,6 @@
 import {
-  SCHEMA_OF_DELETE_PROTOTYPE_RESPONSE,
-  SCHEMA_OF_PROTOTYPE_CREATION,
-  SCHEMA_OF_PROTOTYPE_DETAILS,
-  SCHEMA_OF_PROTOTYPE_LIST,
-  SCHEMA_OF_PROTOTYPE_LIST_ITEM,
-} from "@/features/prototypes/data-access/schemas-of-prototype";
-import {
   ErrorFromCommandApi,
-  createValidatedCommandExecutor,
+  createCommandExecutor,
   isCommandLoadError,
 } from "@/shared/api/api-for-commands";
 import {
@@ -27,7 +20,7 @@ class ErrorFromPrototypeApi extends ErrorFromCommandApi<CommandErrorOfPrototype>
   }
 }
 
-const executePrototypeCommand = createValidatedCommandExecutor<CommandErrorOfPrototype>(
+const executePrototypeCommand = createCommandExecutor<CommandErrorOfPrototype>(
   "prototypes",
   (error) => new ErrorFromPrototypeApi(error),
 );
@@ -39,7 +32,6 @@ const apiOfPrototype = {
       commandIdentifier: "create_prototype_in_project",
       commandName: "create that prototype",
       nameOfResource: "prototype creation",
-      schema: SCHEMA_OF_PROTOTYPE_CREATION,
     }),
   delete: async (idOfProject: string, idOfPrototype: string): Promise<null> =>
     await executePrototypeCommand({
@@ -47,7 +39,6 @@ const apiOfPrototype = {
       commandIdentifier: "delete_prototype_in_project",
       commandName: "delete that prototype",
       nameOfResource: "prototype deletion",
-      schema: SCHEMA_OF_DELETE_PROTOTYPE_RESPONSE,
     }),
   get: async (idOfProject: string, idOfPrototype: string): Promise<ResponseOfPrototypeDetails> =>
     await executePrototypeCommand({
@@ -55,7 +46,6 @@ const apiOfPrototype = {
       commandIdentifier: "get_prototype_in_project",
       commandName: "load that prototype",
       nameOfResource: "prototype details",
-      schema: SCHEMA_OF_PROTOTYPE_DETAILS,
     }),
   list: async (idOfProject: string): Promise<PrototypeInProjectList[]> =>
     await executePrototypeCommand({
@@ -63,7 +53,6 @@ const apiOfPrototype = {
       commandIdentifier: "list_prototypes_in_project",
       commandName: "load prototypes",
       nameOfResource: "prototype list",
-      schema: SCHEMA_OF_PROTOTYPE_LIST,
     }),
   update: async (request: RequestToUpdatePrototype): Promise<PrototypeInProjectList> =>
     await executePrototypeCommand({
@@ -71,7 +60,6 @@ const apiOfPrototype = {
       commandIdentifier: "update_prototype_in_project",
       commandName: "update that prototype",
       nameOfResource: "prototype list item",
-      schema: SCHEMA_OF_PROTOTYPE_LIST_ITEM,
     }),
 };
 

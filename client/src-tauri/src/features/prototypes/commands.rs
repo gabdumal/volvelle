@@ -1,7 +1,7 @@
 use tauri::State;
 
 use crate::{
-    app::{state::StateOfApp, workspace_execution_cleanup},
+    app::resource_deletion,
     features::simulations::coordinator::CoordinatorOfSimulations,
     integrations::ludii::RuntimeOfLudii,
     shared::domain::ids::{IdOfProject, IdOfPrototype, parse_typed_id},
@@ -18,13 +18,13 @@ use super::{
 
 #[tauri::command]
 pub async fn create_prototype_in_project(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     ludii_service: State<'_, RuntimeOfLudii>,
     request: RequestToCreatePrototype,
 ) -> Result<ResponseOfPrototypeCreation, CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&request.id_of_project)?;
     let prototype = operations::create_prototype_for_project(
-        &state.workspace_database,
+        state.inner(),
         ludii_service.inner().clone(),
         id_of_project,
         request.name,
@@ -39,13 +39,13 @@ pub async fn create_prototype_in_project(
 
 #[tauri::command]
 pub async fn get_prototype_in_project(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     id_of_project: String,
     id_of_prototype: String,
 ) -> Result<ResponseOfPrototypeDetails, CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&id_of_project)?;
     let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
-    operations::get_prototype(&state.workspace_database, id_of_project, id_of_prototype)
+    operations::get_prototype(state.inner(), id_of_project, id_of_prototype)
         .await
         .map(ResponseOfPrototypeDetails::from)
         .map_err(Into::into)
@@ -53,11 +53,11 @@ pub async fn get_prototype_in_project(
 
 #[tauri::command]
 pub async fn list_prototypes_in_project(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     id_of_project: String,
 ) -> Result<Vec<PrototypeInProjectList>, CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&id_of_project)?;
-    operations::list_prototypes_of_project(&state.workspace_database, id_of_project)
+    operations::list_prototypes_of_project(state.inner(), id_of_project)
         .await
         .map(|prototypes| {
             prototypes
@@ -70,13 +70,13 @@ pub async fn list_prototypes_in_project(
 
 #[tauri::command]
 pub async fn update_prototype_in_project(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     request: RequestToUpdatePrototype,
 ) -> Result<PrototypeInProjectList, CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&request.id_of_project)?;
     let id_of_prototype = parse_id_of_prototype(&request.id_of_prototype)?;
     let prototype = operations::update_prototype(
-        &state.workspace_database,
+        state.inner(),
         id_of_project,
         id_of_prototype,
         request.name,
@@ -90,14 +90,14 @@ pub async fn update_prototype_in_project(
 
 #[tauri::command]
 pub async fn delete_prototype_in_project(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     coordinator: State<'_, CoordinatorOfSimulations>,
     id_of_project: String,
     id_of_prototype: String,
 ) -> Result<(), CommandErrorOfPrototype> {
     let id_of_project = parse_id_of_project(&id_of_project)?;
     let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
-    workspace_execution_cleanup::delete_prototype(
+    resource_deletion::delete_prototype(
         state.inner(),
         coordinator.inner(),
         id_of_project,
@@ -105,10 +105,10 @@ pub async fn delete_prototype_in_project(
     )
     .await
     .map_err(|error| match error {
-        workspace_execution_cleanup::ErrorOfWorkspaceExecutionCleanup::Workspace(error) => {
+        resource_deletion::ErrorOfResourceDeletion::Database(error) => {
             CommandErrorOfPrototype::from(error)
         }
-        workspace_execution_cleanup::ErrorOfWorkspaceExecutionCleanup::Execution(reason) => {
+        resource_deletion::ErrorOfResourceDeletion::Execution(reason) => {
             CommandErrorOfPrototype::simulation_coordinator_failure(reason)
         }
     })?;

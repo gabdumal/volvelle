@@ -26,19 +26,15 @@ pub async fn get_simulation_queue_status(
     })
 }
 
-/// Lists queued Simulations while resolving ancestry from the separate workspace database.
-pub async fn list_queued_simulations_in_workspace(
-    execution_database: &SqlitePool,
-    workspace_database: &SqlitePool,
+pub async fn list_queued_simulations(
+    database: &SqlitePool,
 ) -> Result<Vec<QueuedSimulation>, ErrorOfSimulationOperation> {
-    Ok(
-        persistence::list_queued_simulations_with_workspace(execution_database, workspace_database)
-            .await?
-            .into_iter()
-            .map(|(queue_position, simulation)| QueuedSimulation {
-                queue_position,
-                simulation,
-            })
-            .collect(),
-    )
+    Ok(persistence::list_queued_simulations_with_ancestry(database)
+        .await?
+        .into_iter()
+        .map(|(queue_position, simulation)| QueuedSimulation {
+            queue_position,
+            simulation,
+        })
+        .collect())
 }

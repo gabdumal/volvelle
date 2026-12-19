@@ -1,5 +1,5 @@
 import { IconPlus } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { createColumnHelper } from "@tanstack/react-table";
 import { useMemo } from "react";
@@ -10,7 +10,6 @@ import type { FeaturesOfDataTable } from "@/shared/components/collections/data-t
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { BadgeForSimulationStatus } from "@/features/simulations/views/badge-for-simulation-status";
 import { ButtonForEntityName } from "@/shared/components/collections/button-for-entity-name";
-import { SkeletonOfDataTable } from "@/shared/components/collections/data-table-of-records";
 import { HeaderForSortableColumn } from "@/shared/components/collections/data-table/columns/header-for-sortable-column";
 import { PaginationOfDataTable } from "@/shared/components/collections/data-table/controls/pagination-of-data-table";
 import { ResultsOfDataTable } from "@/shared/components/collections/data-table/controls/results-of-data-table";
@@ -20,12 +19,9 @@ import { ViewOfDataTable } from "@/shared/components/collections/data-table/view
 import { EmptyStateForCollection } from "@/shared/components/collections/empty-state-for-collection";
 import { EmptyStateForSearchResults } from "@/shared/components/collections/empty-state-for-search-results";
 import { MobileRowOfResource } from "@/shared/components/collections/mobile-row-of-resource";
-import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
-import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Section } from "@/shared/components/layout/section";
 import { Button } from "@/shared/components/ui/button";
 import { EMPTY } from "@/shared/lib/utils";
-import { stateOfQuery } from "@/shared/query/state-of-query";
 
 interface OptionsOfColumnsOfSimulation {
   idOfProject: string;
@@ -52,6 +48,7 @@ const createColumnsOfSimulation = ({
               idOfSimulation: row.original.id,
               idOfVariant,
             }}
+            search={(previous) => ({ ...previous, tab: "variants" })}
             to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation"
           />
         }
@@ -154,6 +151,7 @@ const MobileRowOfSimulation = ({ record: simulation }: PropsOfMobileRowOfSimulat
             idOfSimulation: simulation.id,
             idOfVariant,
           }}
+          search={(previous) => ({ ...previous, tab: "variants" })}
           to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation"
         />
       }
@@ -254,54 +252,7 @@ const SectionOfSimulationsForVariant = ({
   idOfPrototype,
   idOfVariant,
 }: PropsOfSectionOfSimulationsForVariant) => {
-  const simulationsQuery = useQuery(queriesOfSimulation.list(idOfVariant));
-  const stateOfSimulations = stateOfQuery(simulationsQuery);
-
-  const contentOfSimulations = (() => {
-    switch (stateOfSimulations.kind) {
-      case "loading":
-        return <SkeletonOfDataTable countOfColumns={4} responsiveMode="mobile-cards" />;
-
-      case "error":
-        return (
-          <StateOfDataLoadingError
-            description="The simulations for this variant could not be loaded."
-            error={stateOfSimulations.error}
-            headingLevel="h3"
-            onRetry={async () => {
-              await simulationsQuery.refetch({ throwOnError: true });
-            }}
-            title="Simulations could not be loaded"
-          />
-        );
-
-      case "data":
-        return (
-          <>
-            {typeof stateOfSimulations.refreshError === "undefined" ? null : (
-              <DataRefreshWarning
-                error={stateOfSimulations.refreshError}
-                headingLevel="h3"
-                onRetry={async () => {
-                  await simulationsQuery.refetch({ throwOnError: true });
-                }}
-              />
-            )}
-
-            <TableOfSimulationsForVariant
-              idOfProject={idOfProject}
-              idOfPrototype={idOfPrototype}
-              idOfVariant={idOfVariant}
-              simulations={stateOfSimulations.data}
-            />
-          </>
-        );
-
-      case "idle":
-      default:
-        throw new Error("Unexpected query state.", { cause: stateOfSimulations });
-    }
-  })();
+  const { data: simulations } = useSuspenseQuery(queriesOfSimulation.list(idOfVariant));
 
   return (
     <Section
@@ -311,6 +262,7 @@ const SectionOfSimulationsForVariant = ({
           render={
             <Link
               params={{ idOfProject, idOfPrototype, idOfVariant }}
+              search={(previous) => ({ ...previous, tab: "variants" })}
               to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create"
             />
           }
@@ -322,7 +274,20 @@ const SectionOfSimulationsForVariant = ({
       }
       title="Simulations"
     >
-      {contentOfSimulations}
+      {simulations.length === EMPTY ? (
+        <EmptyStateForCollection
+          description="Create a Simulation to execute Trials for this Variant."
+          headingLevel="h3"
+          nameOfEntity="simulation"
+        />
+      ) : (
+        <TableOfSimulationsForVariant
+          idOfProject={idOfProject}
+          idOfPrototype={idOfPrototype}
+          idOfVariant={idOfVariant}
+          simulations={simulations}
+        />
+      )}
     </Section>
   );
 };

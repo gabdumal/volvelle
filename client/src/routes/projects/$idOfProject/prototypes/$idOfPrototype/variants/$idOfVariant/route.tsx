@@ -11,7 +11,7 @@ import { DEFINITION_OF_VARIANT } from "@/features/variants/data-access/definitio
 import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
 import { StateOfMissingVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/state-of-missing-variant";
 import { Page } from "@/shared/components/layout/page";
-import { loadEntityOfRoute } from "@/shared/router/loading-of-resource";
+import { loadEntityForRoute } from "@/shared/router/load-entity-for-route";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 
 const ID_OF_ROUTE_FOR_VARIANT =
@@ -34,9 +34,7 @@ const ErrorStateForRouteToViewVariantDetails = ({ error }: ErrorComponentProps) 
     <PageForEntityLoadError
       definitionOfEntity={DEFINITION_OF_VARIANT}
       error={error}
-      idOfRoute={ID_OF_ROUTE_FOR_VARIANT}
       nameOfEntity={DEFINITION_OF_VARIANT.names.singular}
-      optionsOfQuery={queriesOfVariant.list(idOfPrototype)}
       returnToParent={{
         nameOfParent: "prototype",
         renderLinkToParent: (
@@ -57,7 +55,7 @@ const Route = createFileRoute(
   component: Outlet,
   errorComponent: ErrorStateForRouteToViewVariantDetails,
   loader: async ({ context, params }) => {
-    const variants = await loadEntityOfRoute({
+    const variants = await loadEntityForRoute({
       definitionOfEntity: DEFINITION_OF_VARIANT,
       idOfRoute: ID_OF_ROUTE_FOR_VARIANT,
       optionsOfQuery: queriesOfVariant.list(params.idOfPrototype),

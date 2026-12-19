@@ -1,8 +1,7 @@
 import { type UnlistenFn, listen } from "@tauri-apps/api/event";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { ResponseOfSimulationQueueStatus_Serialize } from "@/shared/api/generated/simulations/commands";
-import type { StateOfQuery } from "@/shared/query/state-of-query";
 
 import {
   EVENT_OF_MACHINE_RESOURCE_USAGE,
@@ -17,10 +16,17 @@ import { Progress, ProgressLabel, ProgressValue } from "@/shared/components/ui/p
 import { reportError } from "@/shared/diagnostics/report-error";
 import { formatMemoryInGibibytes } from "@/shared/lib/format-memory-in-gibibytes";
 import { formatPercentage, percentageOfByteCount, percentageOfTotal } from "@/shared/lib/numbers";
+import { AT_LEAST_ONE, EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfSectionOfUsage {
   onRetry: () => Promise<void>;
-  stateOfQueueStatus: StateOfQuery<ResponseOfSimulationQueueStatus_Serialize>;
+  queueStatus: ResponseOfSimulationQueueStatus_Serialize;
+  refreshError: Error | null;
+}
+
+interface PropsOfMachineResourceUsageSubscription {
+  onError: (error: Error | null) => void;
+  onUsage: (usage: EventOfMachineResourceUsage) => void;
 }
 
 interface PropsOfUsageIndicator {
@@ -29,42 +35,15 @@ interface PropsOfUsageIndicator {
   value: string;
 }
 
-const INITIAL_COUNT_OF_RESOURCE_USAGE_SUBSCRIPTION_ATTEMPTS = 0;
-const INCREMENT_OF_RESOURCE_USAGE_SUBSCRIPTION_ATTEMPTS = 1;
-
-const UsageIndicator = ({ label, percentage, value }: PropsOfUsageIndicator) => (
-  <Progress aria-label={`${label}: ${value}`} className="w-full gap-1" value={percentage}>
-    <ProgressLabel>{label}</ProgressLabel>
-    <ProgressValue>{() => value}</ProgressValue>
-  </Progress>
-);
-
-const stateOfMachineResourceUsageAfterError = (
-  current: StateOfQuery<EventOfMachineResourceUsage>,
-  error: Error,
-): StateOfQuery<EventOfMachineResourceUsage> =>
-  current.kind === "data"
-    ? { data: current.data, kind: "data", refreshError: error }
-    : { error, kind: "error" };
-
-export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOfUsage) => {
-  const [stateOfMachineResourceUsage, setStateOfMachineResourceUsage] = useState<
-    StateOfQuery<EventOfMachineResourceUsage>
-  >({ kind: "loading" });
-  const [attemptOfResourceUsageSubscription, setAttemptOfResourceUsageSubscription] = useState(
-    INITIAL_COUNT_OF_RESOURCE_USAGE_SUBSCRIPTION_ATTEMPTS,
-  );
-  const latestAttemptOfResourceUsageSubscription = useRef(
-    INITIAL_COUNT_OF_RESOURCE_USAGE_SUBSCRIPTION_ATTEMPTS,
-  );
-
+const SubscriptionOfMachineResourceUsage = ({
+  onError,
+  onUsage,
+}: PropsOfMachineResourceUsageSubscription) => {
   useEffect(() => {
     const lifecycle = { isUnmounted: false };
     let unlisten: UnlistenFn | null = null;
 
-    const isCurrentSubscription = (): boolean =>
-      !lifecycle.isUnmounted &&
-      latestAttemptOfResourceUsageSubscription.current === attemptOfResourceUsageSubscription;
+    const isCurrentSubscription = (): boolean => !lifecycle.isUnmounted;
 
     const reportResourceUsageError = (error: unknown, operation: "listen" | "validate"): void => {
       reportError(error, {
@@ -92,13 +71,12 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
             cause: result.error,
           });
           reportResourceUsageError(error, "validate");
-          setStateOfMachineResourceUsage((current) =>
-            stateOfMachineResourceUsageAfterError(current, error),
-          );
+          onError(error);
           return;
         }
 
-        setStateOfMachineResourceUsage({ data: result.data, kind: "data" });
+        onUsage(result.data);
+        onError(null);
       });
 
       if (isCurrentSubscription()) {
@@ -120,149 +98,119 @@ export const SectionOfUsage = ({ onRetry, stateOfQueueStatus }: PropsOfSectionOf
           : new Error("System resource usage could not be collected.", {
               cause: error,
             });
-      setStateOfMachineResourceUsage((current) =>
-        stateOfMachineResourceUsageAfterError(current, errorOfResourceUsage),
-      );
+      onError(errorOfResourceUsage);
     });
 
     return () => {
       lifecycle.isUnmounted = true;
       unlisten?.();
     };
-  }, [attemptOfResourceUsageSubscription]);
+  }, [onError, onUsage]);
 
-  const retryMachineResourceUsage = async (): Promise<void> => {
-    setStateOfMachineResourceUsage((current) =>
-      current.kind === "data" ? current : { kind: "loading" },
-    );
-    const nextAttemptOfResourceUsageSubscription =
-      latestAttemptOfResourceUsageSubscription.current +
-      INCREMENT_OF_RESOURCE_USAGE_SUBSCRIPTION_ATTEMPTS;
-    latestAttemptOfResourceUsageSubscription.current = nextAttemptOfResourceUsageSubscription;
-    setAttemptOfResourceUsageSubscription(nextAttemptOfResourceUsageSubscription);
-    await Promise.resolve();
+  return null;
+};
+
+const UsageIndicator = ({ label, percentage, value }: PropsOfUsageIndicator) => (
+  <Progress aria-label={`${label}: ${value}`} className="w-full gap-1" value={percentage}>
+    <ProgressLabel>{label}</ProgressLabel>
+    <ProgressValue>{() => value}</ProgressValue>
+  </Progress>
+);
+
+export const SectionOfUsage = ({ onRetry, queueStatus, refreshError }: PropsOfSectionOfUsage) => {
+  const [resourceUsage, setResourceUsage] = useState<EventOfMachineResourceUsage | null>(null);
+  const [errorOfResourceUsage, setErrorOfResourceUsage] = useState<Error | null>(null);
+  const [attemptOfResourceUsageSubscription, setAttemptOfResourceUsageSubscription] =
+    useState(EMPTY);
+
+  const retryMachineResourceUsage = (): void => {
+    setErrorOfResourceUsage(null);
+    setAttemptOfResourceUsageSubscription((attempt) => attempt + AT_LEAST_ONE);
   };
 
-  const contentOfTrialSlotUsage = (() => {
-    switch (stateOfQueueStatus.kind) {
-      case "loading":
-        return <StateOfPendingContent label="Loading trial-slot status…" size="sm" tone="muted" />;
-
-      case "error":
-        return (
-          <StateOfDataLoadingError
-            description="Trial-slot status could not be loaded. Check the application status and try again."
-            error={stateOfQueueStatus.error}
-            headingLevel="h3"
-            onRetry={onRetry}
-            title="Trial-slot status unavailable"
-          />
-        );
-
-      case "data":
-        return (
-          <>
-            {typeof stateOfQueueStatus.refreshError !== "undefined" && (
-              <DataRefreshWarning
-                error={stateOfQueueStatus.refreshError}
-                headingLevel="h3"
-                onRetry={onRetry}
-              />
-            )}
-
-            <UsageIndicator
-              label="Trial execution slots"
-              percentage={percentageOfTotal(
-                stateOfQueueStatus.data.countOfLeasedTrialSlots,
-                stateOfQueueStatus.data.trialSlotCapacity,
-              )}
-              value={`${stateOfQueueStatus.data.countOfLeasedTrialSlots.toLocaleString()} / ${stateOfQueueStatus.data.trialSlotCapacity.toLocaleString()}`}
-            />
-          </>
-        );
-
-      case "idle":
-      default:
-        throw new Error("Unexpected trial-slot usage query state.", {
-          cause: stateOfQueueStatus,
-        });
-    }
-  })();
+  const contentOfTrialSlotUsage = (
+    <>
+      {refreshError === null ? null : (
+        <DataRefreshWarning error={refreshError} headingLevel="h3" onRetry={onRetry} />
+      )}
+      <UsageIndicator
+        label="Trial execution slots"
+        percentage={percentageOfTotal(
+          queueStatus.countOfLeasedTrialSlots,
+          queueStatus.trialSlotCapacity,
+        )}
+        value={`${queueStatus.countOfLeasedTrialSlots.toLocaleString()} / ${queueStatus.trialSlotCapacity.toLocaleString()}`}
+      />
+    </>
+  );
 
   const indicatorsOfMachineResources = (() => {
-    switch (stateOfMachineResourceUsage.kind) {
-      case "loading":
-        return (
-          <StateOfPendingContent label="Collecting system resource usage…" size="sm" tone="muted" />
-        );
+    if (resourceUsage === null) {
+      return errorOfResourceUsage === null ? (
+        <StateOfPendingContent label="Collecting system resource usage…" size="sm" tone="muted" />
+      ) : (
+        <StateOfDataLoadingError
+          description="System CPU and memory usage could not be collected. Check the application status and try again."
+          error={errorOfResourceUsage}
+          headingLevel="h3"
+          onRetry={retryMachineResourceUsage}
+          title="System resource usage unavailable"
+        />
+      );
+    }
 
-      case "error":
-        return (
-          <StateOfDataLoadingError
-            description="System CPU and memory usage could not be collected. Check the application status and try again."
-            error={stateOfMachineResourceUsage.error}
+    const usage = resourceUsage;
+    const memoryMeasurements =
+      usage.usedMemoryBytes !== null &&
+      usage.totalMemoryBytes !== null &&
+      usage.availableMemoryBytes !== null
+        ? { total: usage.totalMemoryBytes, used: usage.usedMemoryBytes }
+        : null;
+    const percentageOfMemoryUsed =
+      memoryMeasurements === null
+        ? null
+        : percentageOfByteCount(memoryMeasurements.used, memoryMeasurements.total);
+
+    return (
+      <>
+        {errorOfResourceUsage === null ? null : (
+          <DataRefreshWarning
+            error={errorOfResourceUsage}
             headingLevel="h3"
             onRetry={retryMachineResourceUsage}
-            title="System resource usage unavailable"
           />
-        );
+        )}
 
-      case "data": {
-        const usage = stateOfMachineResourceUsage.data;
-        const memoryMeasurements =
-          usage.usedMemoryBytes !== null &&
-          usage.totalMemoryBytes !== null &&
-          usage.availableMemoryBytes !== null
-            ? { total: usage.totalMemoryBytes, used: usage.usedMemoryBytes }
-            : null;
-        const percentageOfMemoryUsed =
-          memoryMeasurements === null
-            ? null
-            : percentageOfByteCount(memoryMeasurements.used, memoryMeasurements.total);
+        <UsageIndicator
+          label="System CPU"
+          percentage={usage.cpuUsagePercent}
+          value={
+            usage.cpuUsagePercent === null
+              ? "Unavailable"
+              : `${formatPercentage(usage.cpuUsagePercent)}%`
+          }
+        />
 
-        return (
-          <>
-            {typeof stateOfMachineResourceUsage.refreshError === "undefined" ? null : (
-              <DataRefreshWarning
-                error={stateOfMachineResourceUsage.refreshError}
-                headingLevel="h3"
-                onRetry={retryMachineResourceUsage}
-              />
-            )}
-
-            <UsageIndicator
-              label="System CPU"
-              percentage={usage.cpuUsagePercent}
-              value={
-                usage.cpuUsagePercent === null
-                  ? "Unavailable"
-                  : `${formatPercentage(usage.cpuUsagePercent)}%`
-              }
-            />
-
-            <UsageIndicator
-              label="System memory"
-              percentage={percentageOfMemoryUsed}
-              value={
-                memoryMeasurements === null
-                  ? "Unavailable"
-                  : `${formatMemoryInGibibytes(memoryMeasurements.used)} / ${formatMemoryInGibibytes(memoryMeasurements.total)} GiB`
-              }
-            />
-          </>
-        );
-      }
-
-      case "idle":
-      default:
-        throw new Error("Unexpected machine resource usage state.", {
-          cause: stateOfMachineResourceUsage,
-        });
-    }
+        <UsageIndicator
+          label="System memory"
+          percentage={percentageOfMemoryUsed}
+          value={
+            memoryMeasurements === null
+              ? "Unavailable"
+              : `${formatMemoryInGibibytes(memoryMeasurements.used)} / ${formatMemoryInGibibytes(memoryMeasurements.total)} GiB`
+          }
+        />
+      </>
+    );
   })();
 
   return (
     <Section title="Usage">
+      <SubscriptionOfMachineResourceUsage
+        key={attemptOfResourceUsageSubscription}
+        onError={setErrorOfResourceUsage}
+        onUsage={setResourceUsage}
+      />
       <div className="flex flex-col gap-x-6 gap-y-3">
         {indicatorsOfMachineResources}
         {contentOfTrialSlotUsage}

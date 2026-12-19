@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { apiOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
-import { parseResultOfTrial } from "@/features/simulations/data-access/schemas-of-simulation";
+import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
@@ -13,32 +12,26 @@ import {
 import { useRetryWithFailureTracking } from "@/shared/hooks/use-retry-with-failure-tracking";
 import { formatDurationValueInSeconds } from "@/shared/lib/time";
 import { AT_LEAST_ONE, EMPTY, INDEX_OF_FIRST } from "@/shared/lib/utils";
-import { queryFunctionWithAbort } from "@/shared/query/query-function-with-abort";
 
 const COUNT_OF_MOVES_TO_DISPLAY = 500;
 const INDENT_OF_RESULT_JSON = 2;
 
 interface PropsOfDialogOfTrialResult {
+  idOfSimulation: string;
   idOfTrial: string | null;
   numberOfTrial: number | null;
   onOpenChange: (open: boolean) => void;
 }
 
 const DialogOfTrialResult = ({
+  idOfSimulation,
   idOfTrial,
   numberOfTrial,
   onOpenChange,
 }: PropsOfDialogOfTrialResult) => {
   const queryOfResult = useQuery({
+    ...queriesOfSimulation.trialResult(idOfSimulation, idOfTrial ?? ""),
     enabled: idOfTrial !== null,
-    queryFn: queryFunctionWithAbort(async () => {
-      if (idOfTrial === null) {
-        return null;
-      }
-      return parseResultOfTrial(await apiOfSimulation.getTrialResult(idOfTrial));
-    }),
-    queryKey: ["simulations", "trial-result", idOfTrial],
-    retry: false,
   });
   const retryOfResult = useRetryWithFailureTracking({
     error: queryOfResult.error,

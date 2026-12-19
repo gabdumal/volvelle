@@ -10,6 +10,7 @@ const Route = createFileRoute(
         idOfPrototype: params.idOfPrototype,
         idOfVariant: params.idOfVariant,
       },
+      search: () => ({ tab: "variants" }),
       to: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant",
     });
   },

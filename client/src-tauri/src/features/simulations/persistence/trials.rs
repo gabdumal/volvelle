@@ -4,27 +4,6 @@ use super::mapping::{parse_simulation_status, parse_termination_reason, parse_tr
 
 use super::*;
 
-#[cfg(test)]
-pub async fn list_trials_of_simulation(
-    database: &SqlitePool,
-    id_of_simulation: IdOfSimulation,
-) -> Result<Vec<Trial>, ErrorOfSimulationPersistence> {
-    // This full-history loader remains for domain tests and explicit internal use.
-    // User-facing history uses get_trial_summaries() and never joins result payloads.
-    let rows = sqlx::query_as::<_, RowOfTrial>(
-        "SELECT trial.id, trial.id_of_simulation, trial.number_of_trial, trial.seed_of_game, \
-         trial.status, trial.termination_reason, payload.json_of_result, trial.message_of_failure, \
-         trial.created_at, trial.started_at, trial.finished_at \
-         FROM trials_of_simulation AS trial \
-         LEFT JOIN trial_result_payloads AS payload ON payload.id_of_trial = trial.id \
-         WHERE trial.id_of_simulation = ? ORDER BY trial.number_of_trial",
-    )
-    .bind(id_of_simulation.to_string())
-    .fetch_all(database)
-    .await?;
-    rows.into_iter().map(build_trial_from_row).collect()
-}
-
 #[derive(Debug, sqlx::FromRow)]
 struct RowOfTrialSummary {
     id: String,

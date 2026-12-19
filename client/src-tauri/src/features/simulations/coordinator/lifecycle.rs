@@ -179,66 +179,67 @@ impl CoordinatorOfSimulations {
         }
     }
 
-    /// Gracefully tears down every simulation belonging to a project before its
-    /// parent rows are removed. No live trial worker is forcibly terminated.
+    /// Serializes queue activation with operations that create or delete workspace resources.
+    pub async fn lock_activation(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.scheduler.activation_lock.lock().await
+    }
+
+    /// Tears down every Simulation belonging to a Project and keeps the scheduler
+    /// from activating another one until the caller finishes deleting the Project.
     pub async fn teardown_simulations_of_project(
         &self,
-        workspace_database: &sqlx::SqlitePool,
         id_of_project: IdOfProject,
-    ) -> Result<(), String> {
-        // Keep the scheduler from activating the next FIFO item between queued
-        // descendant cancellations. It may still finish the currently active run.
-        let activation_guard = self.scheduler.activation_lock.lock().await;
-        let ids = operations::list_ids_of_simulations_of_project_in_workspace(
-            &self.database,
-            workspace_database,
-            id_of_project,
-        )
-        .await
-        .map_err(message_of_operation)?;
+    ) -> Result<tokio::sync::MutexGuard<'_, ()>, String> {
+        let activation_guard = self.lock_activation().await;
+        let ids = operations::list_ids_of_simulations_of_project(&self.database, id_of_project)
+            .await
+            .map_err(message_of_operation)?;
 
         for id_of_simulation in ids {
             self.teardown_and_wait_for_completion(id_of_simulation)
                 .await?;
         }
 
-        drop(activation_guard);
         self.notify_queue_changed();
-        Ok(())
+        Ok(activation_guard)
     }
 
-    /// Gracefully tears down simulations belonging to a set of variants while holding
-    /// the activation lock once, preventing queued siblings from starting between batches.
-    pub async fn teardown_simulations_of_variants(
+    /// Tears down every Simulation belonging to a Prototype before its rows are removed.
+    pub async fn teardown_simulations_of_prototype(
         &self,
-        id_of_variants: &[IdOfVariant],
-    ) -> Result<(), String> {
-        let activation_guard = self.scheduler.activation_lock.lock().await;
-        for id_of_variant in id_of_variants {
-            let ids =
-                operations::list_ids_of_simulations_of_variant(&self.database, *id_of_variant)
-                    .await
-                    .map_err(message_of_operation)?;
+        id_of_prototype: IdOfPrototype,
+    ) -> Result<tokio::sync::MutexGuard<'_, ()>, String> {
+        let activation_guard = self.lock_activation().await;
+        let ids = operations::list_ids_of_simulations_of_prototype(&self.database, id_of_prototype)
+            .await
+            .map_err(message_of_operation)?;
 
-            for id_of_simulation in ids {
-                self.teardown_and_wait_for_completion(id_of_simulation)
-                    .await?;
-            }
+        for id_of_simulation in ids {
+            self.teardown_and_wait_for_completion(id_of_simulation)
+                .await?;
         }
 
-        drop(activation_guard);
         self.notify_queue_changed();
-        Ok(())
+        Ok(activation_guard)
     }
 
-    /// Gracefully tears down every simulation belonging to a variant before its
-    /// parent rows are removed.
+    /// Stops a Variant's Simulations before its rows are deleted.
     pub async fn teardown_simulations_of_variant(
         &self,
         id_of_variant: IdOfVariant,
-    ) -> Result<(), String> {
-        self.teardown_simulations_of_variants(&[id_of_variant])
+    ) -> Result<tokio::sync::MutexGuard<'_, ()>, String> {
+        let activation_guard = self.lock_activation().await;
+        let ids = operations::list_ids_of_simulations_of_variant(&self.database, id_of_variant)
             .await
+            .map_err(message_of_operation)?;
+
+        for id_of_simulation in ids {
+            self.teardown_and_wait_for_completion(id_of_simulation)
+                .await?;
+        }
+
+        self.notify_queue_changed();
+        Ok(activation_guard)
     }
 
     /// A JVM worker cannot survive application restart. Recover interrupted active

@@ -47,7 +47,8 @@ const renderSection = () =>
   render(
     <SectionOfUsage
       onRetry={vi.fn<() => Promise<void>>()}
-      stateOfQueueStatus={{ data: STATUS_OF_SIMULATION_QUEUE, kind: "data" }}
+      queueStatus={STATUS_OF_SIMULATION_QUEUE}
+      refreshError={null}
     />,
   );
 

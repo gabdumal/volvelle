@@ -34,7 +34,7 @@ const createAncestorsOfPrototype = (
       render: (
         <Link
           params={{ idOfProject: project.id, idOfPrototype: prototype.id }}
-          search={(previous) => previous}
+          search={(previous) => ({ ...previous, tab: previous.tab ?? "overview" })}
           to="/projects/$idOfProject/prototypes/$idOfPrototype"
         />
       ),

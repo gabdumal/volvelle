@@ -1,42 +1,36 @@
-import type { QueryKey } from "@tanstack/react-query";
+import { useQueryErrorResetBoundary } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 
 import type { PropsOfReturnToParentAction } from "@/shared/components/feedback/states/return-to-parent-action";
-import type {
-  IdOfRouteOfApplication,
-  OptionsOfRouteQuery,
-} from "@/shared/router/loading-of-resource";
 
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { StateOfMissingEntity } from "@/shared/components/feedback/states/state-of-missing-entity";
 import { StateOfUnexpectedError } from "@/shared/components/feedback/states/state-of-unexpected-error";
 import { Page } from "@/shared/components/layout/page";
-import { useRetryOfRouteOfEntity } from "@/shared/hooks/use-retry-of-route-of-entity";
 import { type DefinitionOfEntity, classifyErrorOfEntityLoad } from "@/shared/lib/entity";
 import { capitalizeFirst } from "@/shared/lib/strings";
 
-interface PropsOfPageForEntityLoadError<TData, TQueryKey extends QueryKey> {
+interface PropsOfPageForEntityLoadError {
   definitionOfEntity: DefinitionOfEntity;
   error: unknown;
-  idOfRoute: IdOfRouteOfApplication;
   nameOfEntity: string;
-  optionsOfQuery: OptionsOfRouteQuery<TData, TQueryKey>;
   returnToParent: PropsOfReturnToParentAction;
 }
 
-const PageForEntityLoadError = <TData, TQueryKey extends QueryKey>({
+const PageForEntityLoadError = ({
   definitionOfEntity,
   error,
-  idOfRoute,
   nameOfEntity,
-  optionsOfQuery,
   returnToParent,
-}: PropsOfPageForEntityLoadError<TData, TQueryKey>) => {
-  const onRetry = useRetryOfRouteOfEntity({
-    definitionOfEntity,
-    idOfRoute,
-    optionsOfQuery,
-  });
+}: PropsOfPageForEntityLoadError) => {
+  const router = useRouter();
+  const queryErrorResetBoundary = useQueryErrorResetBoundary();
   const classificationOfError = classifyErrorOfEntityLoad(definitionOfEntity, error);
+  const onRetry = async (): Promise<void> => {
+    queryErrorResetBoundary.reset();
+    await router.invalidate();
+  };
+
   const content = (() => {
     switch (classificationOfError) {
       case "load-error": {

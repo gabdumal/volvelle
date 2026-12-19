@@ -2,8 +2,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import type { MachineSettings } from "@/features/machine/data-access/schemas-of-machine-settings";
-import type { PreferenceOfTrialSlots } from "@/shared/api/types-of-machine-settings";
+import type {
+  PreferenceOfTrialSlots,
+  ResponseOfMachineSettings_Serialize as ResponseOfMachineSettings,
+} from "@/shared/api/generated/machine/commands";
 
 import { SectionOfPerformance } from "./section-of-performance";
 
@@ -27,7 +29,7 @@ const COUNT_OF_CUSTOM_TRIAL_SLOTS = 4;
 const COUNT_OF_TRIAL_SLOTS = COUNT_OF_AVAILABLE_PARALLELISM;
 const AVAILABLE_MEMORY_BYTES = "14500000000";
 const TOTAL_MEMORY_BYTES = "32900000000";
-const SETTINGS_OF_MACHINE: MachineSettings = {
+const SETTINGS_OF_MACHINE: ResponseOfMachineSettings = {
   activeTrialSlotCapacity: COUNT_OF_TRIAL_SLOTS,
   capabilities: {
     architecture: "x86_64",
@@ -101,7 +103,7 @@ describe("SectionOfPerformance", () => {
   });
 
   it("lets the user restore all CPU-available slots after choosing a lower ceiling", async () => {
-    const settingsWithCustomLimit: MachineSettings = {
+    const settingsWithCustomLimit: ResponseOfMachineSettings = {
       ...SETTINGS_OF_MACHINE,
       activeTrialSlotCapacity: COUNT_OF_CUSTOM_TRIAL_SLOTS,
       preference: { limit: COUNT_OF_CUSTOM_TRIAL_SLOTS, mode: "limited" },

@@ -12,11 +12,11 @@ import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of
 import { ProviderOfVariantWorkspaceState } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/state-of-variant-workspace";
 import { StateOfMissingEntity } from "@/shared/components/feedback/states/state-of-missing-entity";
 import { Page } from "@/shared/components/layout/page";
-import { loadEntityOfRoute } from "@/shared/router/loading-of-resource";
+import { loadEntityForRoute } from "@/shared/router/load-entity-for-route";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 
 const SEARCH_SCHEMA_OF_PROTOTYPE_DETAIL = z.object({
-  tab: z.enum(["overview", "variants"]).optional().catch("overview"),
+  tab: z.enum(["overview", "variants"]).catch("overview"),
 });
 
 const StateOfMissingPrototypeRoute = () => {
@@ -38,7 +38,7 @@ const StateOfMissingPrototypeRoute = () => {
 };
 
 const ErrorStateForRouteToViewPrototypeDetails = ({ error }: ErrorComponentProps) => {
-  const { idOfProject, idOfPrototype } = useParams({
+  const { idOfProject } = useParams({
     from: "/projects/$idOfProject/prototypes/$idOfPrototype",
   });
 
@@ -46,9 +46,7 @@ const ErrorStateForRouteToViewPrototypeDetails = ({ error }: ErrorComponentProps
     <PageForEntityLoadError
       definitionOfEntity={DEFINITION_OF_PROTOTYPE}
       error={error}
-      idOfRoute="/projects/$idOfProject/prototypes/$idOfPrototype"
       nameOfEntity={DEFINITION_OF_PROTOTYPE.names.singular}
-      optionsOfQuery={queriesOfPrototype.detail(idOfProject, idOfPrototype)}
       returnToParent={{
         nameOfParent: "project",
         renderLinkToParent: <Link params={{ idOfProject }} to="/projects/$idOfProject" />,
@@ -69,11 +67,14 @@ const OutletOfPrototypeRoute = () => {
   );
 };
 
+// TanStack Router must infer validated search before route loaders and child routes.
+/* oxlint-disable sort-keys */
 const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype")({
   component: OutletOfPrototypeRoute,
   errorComponent: ErrorStateForRouteToViewPrototypeDetails,
+  validateSearch: SEARCH_SCHEMA_OF_PROTOTYPE_DETAIL,
   loader: async ({ context, params }) => {
-    await loadEntityOfRoute({
+    await loadEntityForRoute({
       definitionOfEntity: DEFINITION_OF_PROTOTYPE,
       idOfRoute: "/projects/$idOfProject/prototypes/$idOfPrototype",
       optionsOfQuery: queriesOfPrototype.detail(params.idOfProject, params.idOfPrototype),
@@ -83,7 +84,7 @@ const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype"
     return null;
   },
   notFoundComponent: StateOfMissingPrototypeRoute,
-  validateSearch: SEARCH_SCHEMA_OF_PROTOTYPE_DETAIL,
 });
+/* oxlint-enable sort-keys */
 
 export { Route };

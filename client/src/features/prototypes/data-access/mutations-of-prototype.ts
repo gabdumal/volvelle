@@ -1,4 +1,4 @@
-import { mutationOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type {
   RequestToUpdatePrototype,
@@ -10,40 +10,20 @@ import {
   keysOfPrototype,
   queriesOfPrototype,
 } from "@/features/prototypes/data-access/queries-of-prototype";
-import {
-  invalidateEntityInQueryCache,
-  removeEntityFromQueryCache,
-} from "@/shared/query/operations-of-query-cache";
+import { keysOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
+import { keysOfVariant } from "@/features/variants/data-access/queries-of-variant";
 
 interface RequestOfDeletePrototype {
   idOfProject: ResponseOfPrototypeDetails["idOfProject"];
   idOfPrototype: ResponseOfPrototypeDetails["id"];
 }
 
-const mutationsOfPrototype = {
-  create: () =>
-    mutationOptions({
-      mutationFn: apiOfPrototype.create,
-      mutationKey: ["prototypes", "create"],
-    }),
-  delete: () =>
-    mutationOptions({
-      mutationFn: async ({ idOfProject, idOfPrototype }: RequestOfDeletePrototype) =>
-        await apiOfPrototype.delete(idOfProject, idOfPrototype),
-      mutationKey: ["prototypes", "delete"],
-    }),
-  update: () =>
-    mutationOptions({
-      mutationFn: async (request: RequestToUpdatePrototype) => await apiOfPrototype.update(request),
-      mutationKey: ["prototypes", "update"],
-    }),
-};
-
 const useCreateMutationOfPrototype = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    ...mutationsOfPrototype.create(),
+    mutationFn: apiOfPrototype.create,
+    mutationKey: ["prototypes", "create"],
     onSuccess: async (prototype) => {
       await queryClient.invalidateQueries({
         queryKey: keysOfPrototype.list(prototype.idOfProject),
@@ -56,13 +36,15 @@ const useUpdateMutationOfPrototype = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    ...mutationsOfPrototype.update(),
+    mutationFn: async (request: RequestToUpdatePrototype) => await apiOfPrototype.update(request),
+    mutationKey: ["prototypes", "update"],
     onSuccess: async (prototype) => {
-      await invalidateEntityInQueryCache({
-        keyOfDetailQuery: queriesOfPrototype.detail(prototype.idOfProject, prototype.id).queryKey,
-        keyOfListQuery: keysOfPrototype.list(prototype.idOfProject),
-        queryClient,
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: queriesOfPrototype.detail(prototype.idOfProject, prototype.id).queryKey,
+        }),
+        queryClient.invalidateQueries({ queryKey: keysOfPrototype.list(prototype.idOfProject) }),
+      ]);
     },
   });
 };
@@ -71,13 +53,19 @@ const useDeleteMutationOfPrototype = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    ...mutationsOfPrototype.delete(),
+    mutationFn: async ({ idOfProject, idOfPrototype }: RequestOfDeletePrototype) =>
+      await apiOfPrototype.delete(idOfProject, idOfPrototype),
+    mutationKey: ["prototypes", "delete"],
     onSuccess: async (_data, { idOfProject, idOfPrototype }) => {
-      await removeEntityFromQueryCache({
-        keyOfDetailQuery: queriesOfPrototype.detail(idOfProject, idOfPrototype).queryKey,
-        keyOfListQuery: keysOfPrototype.list(idOfProject),
-        queryClient,
+      queryClient.removeQueries({
+        exact: true,
+        queryKey: queriesOfPrototype.detail(idOfProject, idOfPrototype).queryKey,
       });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: keysOfPrototype.list(idOfProject) }),
+        queryClient.invalidateQueries({ queryKey: keysOfVariant.all }),
+        queryClient.invalidateQueries({ queryKey: keysOfSimulation.all }),
+      ]);
     },
   });
 };

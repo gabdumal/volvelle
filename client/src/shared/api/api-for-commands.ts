@@ -1,14 +1,8 @@
-import type { ZodType } from "zod";
-
 import type { ErrorFromTauriCommand, ResultOfCommand } from "@/shared/api/types-of-command-api";
 
 import { ErrorForInvalidCommandResponse } from "@/shared/api/error-for-invalid-command-response";
 import { ErrorFromCommandApi } from "@/shared/api/error-from-command-api";
 import { ErrorFromCommandTransport } from "@/shared/api/error-from-command-transport";
-import {
-  ErrorForInvalidApiResponse,
-  validateApiResponse,
-} from "@/shared/api/validation-of-api-response";
 import { reportError } from "@/shared/diagnostics/report-error";
 
 const isErrorFromTauriCommand = (error: unknown): error is ErrorFromTauriCommand => {
@@ -94,27 +88,45 @@ const executeCommand = async <TData, TError extends ErrorFromTauriCommand>({
   return unwrapResultOfCommand(result, createError, context);
 };
 
-interface PropsOfExecuteValidatedCommand<TData, TError extends ErrorFromTauriCommand> {
-  command: () => Promise<ResultOfCommand<TData, TError>>;
+const executeRawCommand = async <TData>({
+  command,
+  commandIdentifier,
+  commandName,
+  feature,
+  nameOfResource,
+}: {
+  command: () => Promise<TData>;
   commandIdentifier: string;
   commandName: string;
+  feature: string;
   nameOfResource: string;
-  schema: ZodType<TData>;
-}
+}): Promise<TData> => {
+  const context: ContextOfCommandExecution = {
+    boundary: "tauri-command",
+    commandIdentifier,
+    feature,
+    operation: commandName,
+    resource: nameOfResource,
+  };
 
-/**
- * Binds feature error adaptation, command reporting, and response validation into one API boundary.
- */
-const createValidatedCommandExecutor =
+  try {
+    return await command();
+  } catch (error) {
+    const transportError = new ErrorFromCommandTransport(commandName, error);
+    reportError(transportError, context);
+    throw transportError;
+  }
+};
+
+const createCommandExecutor =
   <TError extends ErrorFromTauriCommand>(feature: string, createError: (error: TError) => Error) =>
   async <TData>({
     command,
     commandIdentifier,
     commandName,
     nameOfResource,
-    schema,
-  }: PropsOfExecuteValidatedCommand<TData, TError>): Promise<TData> => {
-    const response = await executeCommand({
+  }: Omit<PropsOfExecuteCommand<TData, TError>, "createError" | "feature">): Promise<TData> =>
+    await executeCommand({
       command,
       commandIdentifier,
       commandName,
@@ -122,22 +134,10 @@ const createValidatedCommandExecutor =
       feature,
       nameOfResource,
     });
-    return validateApiResponse({
-      context: {
-        commandIdentifier,
-        feature,
-        operation: commandName,
-      },
-      nameOfResource,
-      response,
-      schema,
-    });
-  };
 
 const isCommandLoadError = (error: unknown): boolean =>
   error instanceof ErrorFromCommandApi ||
   error instanceof ErrorFromCommandTransport ||
-  error instanceof ErrorForInvalidApiResponse ||
   error instanceof ErrorForInvalidCommandResponse;
 
 export {
@@ -145,7 +145,8 @@ export {
   ErrorFromCommandTransport,
   ErrorForInvalidCommandResponse,
   executeCommand,
-  createValidatedCommandExecutor,
+  executeRawCommand,
+  createCommandExecutor,
   isCommandLoadError,
   isErrorFromTauriCommand,
 };

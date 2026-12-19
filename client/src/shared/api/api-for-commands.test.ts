@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { ZodError } from "zod";
 
 import {
   ErrorForInvalidCommandResponse,
@@ -9,7 +8,6 @@ import {
   isCommandLoadError,
   isErrorFromTauriCommand,
 } from "@/shared/api/api-for-commands";
-import { ErrorForInvalidApiResponse } from "@/shared/api/validation-of-api-response";
 import { mockConsoleError } from "@/test/mock-console-error";
 
 interface ErrorFromTestCommand {
@@ -68,11 +66,10 @@ describe("isErrorFromTauriCommand", () => {
 });
 
 describe("isCommandLoadError", () => {
-  it("recognizes command, transport, and response-validation failures", () => {
+  it("recognizes command and transport failures", () => {
     const errors = [
       new ErrorFromTestApi(ERROR_OF_COMMAND),
       new ErrorFromCommandTransport(NAME_OF_COMMAND, new Error("Transport failed.")),
-      new ErrorForInvalidApiResponse("test resource", new ZodError([])),
       new ErrorForInvalidCommandResponse("invalid payload"),
     ];
 

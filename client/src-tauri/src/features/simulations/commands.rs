@@ -3,8 +3,6 @@ use std::{collections::BTreeSet, time::Instant};
 use tauri::State;
 
 use crate::{
-    app::state::StateOfApp,
-    infrastructure::database_changes::{EventOfSimulationDataChanged, ScopeOfSimulationDataChange},
     integrations::ludii::{DiscoveryOfLudiiAgentsForGame, LudiiRegisteredAgent, RuntimeOfLudii},
     shared::domain::ids::{IdOfSimulation, IdOfTrial, IdOfVariant, parse_typed_id},
 };
@@ -74,18 +72,18 @@ where
 /// The richer discovery record stays inside Rust for create-time validation and snapshotting.
 #[tauri::command]
 pub async fn list_ludii_agents_for_variant(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     ludii_runtime: State<'_, RuntimeOfLudii>,
     id_of_variant: String,
 ) -> Result<LudiiAgentsForGame, CommandErrorOfSimulation> {
     let id_of_variant = parse_id_of_variant(&id_of_variant)?;
-    let variant = persistence::get_variant_snapshot(&state.workspace_database, id_of_variant)
+    let variant = persistence::get_variant_snapshot(state.inner(), id_of_variant)
         .await
         .map_err(|error| ErrorOfSimulationCommand::Operation(error.into()))?;
 
     let runtime = (*ludii_runtime).clone();
-    let content_of_source = variant.content_of_source;
-    let selections = variant.selections;
+    let content_of_source = variant.content_of_source.clone();
+    let selections = variant.selections.clone();
 
     run_ludii_operation_on_blocking_pool("simulation_creation_requirements", move || {
         let discovery = runtime
@@ -114,13 +112,13 @@ pub async fn list_ludii_agents_for_variant(
 
 #[tauri::command]
 pub async fn inspect_ludii_agents_for_variant(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     ludii_runtime: State<'_, RuntimeOfLudii>,
     id_of_variant: String,
     registered_names: Vec<String>,
 ) -> Result<Vec<LudiiRegisteredAgent>, CommandErrorOfSimulation> {
     let id_of_variant = parse_id_of_variant(&id_of_variant)?;
-    let variant = persistence::get_variant_snapshot(&state.workspace_database, id_of_variant)
+    let variant = persistence::get_variant_snapshot(state.inner(), id_of_variant)
         .await
         .map_err(|error| ErrorOfSimulationCommand::Operation(error.into()))?;
     let requested_names = unique_registered_agent_names(&registered_names);
@@ -144,7 +142,7 @@ pub async fn inspect_ludii_agents_for_variant(
 
 #[tauri::command]
 pub async fn create_simulation(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     ludii_runtime: State<'_, RuntimeOfLudii>,
     coordinator: State<'_, CoordinatorOfSimulations>,
     request: RequestToCreateSimulation,
@@ -152,7 +150,7 @@ pub async fn create_simulation(
     let request = operations::RequestToCreateSimulation::try_from(request)
         .map_err(ErrorOfSimulationCommand::InvalidRequest)?;
     let id_of_variant = request.id_of_variant;
-    let variant = persistence::get_variant_snapshot(&state.workspace_database, id_of_variant)
+    let variant = persistence::get_variant_snapshot(state.inner(), id_of_variant)
         .await
         .map_err(|error| ErrorOfSimulationCommand::Operation(error.into()))?;
     let requested_names = unique_registered_agent_names(
@@ -163,8 +161,8 @@ pub async fn create_simulation(
             .collect::<Vec<_>>(),
     );
     let runtime = (*ludii_runtime).clone();
-    let content_of_source = variant.content_of_source;
-    let selections = variant.selections;
+    let content_of_source = variant.content_of_source.clone();
+    let selections = variant.selections.clone();
     let (runtime_agents, inspected_agents) =
         run_ludii_operation_on_blocking_pool("simulation_creation_preparation", move || {
             let runtime_agents = runtime
@@ -229,30 +227,16 @@ pub async fn create_simulation(
         assessments_of_agents,
     };
 
-    let _workspace_execution_guard = state.workspace_execution_lock.lock().await;
-    let result = operations::create_simulation_in_workspace(
-        &state.workspace_database,
-        &state.execution_database,
-        request,
-        assessment,
-    )
-    .await;
+    let _activation_guard = coordinator.lock_activation().await;
+    let result =
+        operations::create_simulation_from_snapshot(state.inner(), request, assessment, variant)
+            .await;
     // Wake even when the post-insert reload failed: the transaction may already
     // have committed the queue entry, and the scheduler must not rely on polling.
     coordinator.notify_queue_changed();
     let simulation = result.map_err(|error| {
         CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
     })?;
-    state
-        .database_changes
-        .publish_simulation_data_after_commit(EventOfSimulationDataChanged::new(
-            Some(simulation.id().to_string()),
-            Some(simulation.configuration().variant.id.to_string()),
-            [
-                ScopeOfSimulationDataChange::Queue,
-                ScopeOfSimulationDataChange::Simulation,
-            ],
-        ));
     ResponseOfSimulationCreation::try_from(simulation).map_err(|error| {
         CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
     })
@@ -290,26 +274,19 @@ fn ensure_agents_are_compatible(
 
 #[tauri::command]
 pub async fn update_annotations_of_simulation(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     request: RequestToUpdateSimulationAnnotations,
 ) -> Result<ResponseOfSimulationUpdate, CommandErrorOfSimulation> {
     let id_of_simulation = parse_id_of_simulation(&request.id)?;
 
     let simulation = operations::update_annotations_of_simulation(
-        &state.execution_database,
+        state.inner(),
         id_of_simulation,
         request.name,
         request.notes,
     )
     .await
     .map_err(ErrorOfSimulationCommand::Operation)?;
-    state
-        .database_changes
-        .publish_simulation_data_after_commit(EventOfSimulationDataChanged::new(
-            Some(simulation.id().to_string()),
-            Some(simulation.configuration().variant.id.to_string()),
-            [ScopeOfSimulationDataChange::Simulation],
-        ));
     ResponseOfSimulationUpdate::try_from(simulation)
         .map_err(ErrorOfSimulationCommand::Serialization)
         .map_err(Into::into)
@@ -317,47 +294,27 @@ pub async fn update_annotations_of_simulation(
 
 #[tauri::command]
 pub async fn delete_simulation(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     id: String,
 ) -> Result<(), CommandErrorOfSimulation> {
     let id = parse_id_of_simulation(&id)?;
-    let simulation = operations::get_simulation(&state.execution_database, id)
+    operations::delete_simulation(state.inner(), id)
         .await
         .map_err(ErrorOfSimulationCommand::Operation)
-        .map_err(CommandErrorOfSimulation::from)?;
-    let id_of_variant = simulation.configuration().variant.id;
-
-    operations::delete_simulation(&state.execution_database, id)
-        .await
-        .map_err(ErrorOfSimulationCommand::Operation)
-        .map_err(CommandErrorOfSimulation::from)?;
-    state
-        .database_changes
-        .publish_simulation_data_after_commit(EventOfSimulationDataChanged::new(
-            Some(id.to_string()),
-            Some(id_of_variant.to_string()),
-            [
-                ScopeOfSimulationDataChange::Simulation,
-                ScopeOfSimulationDataChange::Trials,
-                ScopeOfSimulationDataChange::Summary,
-            ],
-        ));
-    Ok(())
+        .map_err(CommandErrorOfSimulation::from)
 }
 
 #[tauri::command]
 pub async fn get_simulation(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     id: String,
 ) -> Result<ResponseOfSimulationDetails, CommandErrorOfSimulation> {
     let id = parse_id_of_simulation(&id)?;
-    let simulation = operations::get_simulation_details_in_workspace(
-        &state.execution_database,
-        &state.workspace_database,
-        id,
-    )
-    .await
-    .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error)))?;
+    let simulation = operations::get_simulation_details(state.inner(), id)
+        .await
+        .map_err(|error| {
+            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
+        })?;
     ResponseOfSimulationDetails::try_from(simulation).map_err(|error| {
         CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
     })
@@ -365,16 +322,15 @@ pub async fn get_simulation(
 
 #[tauri::command]
 pub async fn list_simulations_of_variant(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     id_of_variant: String,
 ) -> Result<Vec<SimulationInVariantList>, CommandErrorOfSimulation> {
     let id_of_variant = parse_id_of_variant(&id_of_variant)?;
-    let simulations =
-        operations::list_simulations_of_variant(&state.execution_database, id_of_variant)
-            .await
-            .map_err(|error| {
-                CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
-            })?;
+    let simulations = operations::list_simulations_of_variant(state.inner(), id_of_variant)
+        .await
+        .map_err(|error| {
+            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
+        })?;
     simulations
         .into_iter()
         .map(SimulationInVariantList::try_from)
@@ -386,31 +342,32 @@ pub async fn list_simulations_of_variant(
 
 #[tauri::command]
 pub async fn list_queued_simulations(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
 ) -> Result<Vec<SimulationInQueue>, CommandErrorOfSimulation> {
-    operations::list_queued_simulations_in_workspace(
-        &state.execution_database,
-        &state.workspace_database,
-    )
-    .await
-    .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error)))?
-    .into_iter()
-    .map(|entry| {
-        Ok(SimulationInQueue {
-            queue_position: entry.queue_position,
-            simulation: ResponseOfSimulationDetails::try_from(entry.simulation)?,
+    operations::list_queued_simulations(state.inner())
+        .await
+        .map_err(|error| {
+            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
+        })?
+        .into_iter()
+        .map(|entry| {
+            Ok(SimulationInQueue {
+                queue_position: entry.queue_position,
+                simulation: ResponseOfSimulationDetails::try_from(entry.simulation)?,
+            })
         })
-    })
-    .collect::<Result<Vec<_>, serde_json::Error>>()
-    .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error)))
+        .collect::<Result<Vec<_>, serde_json::Error>>()
+        .map_err(|error| {
+            CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Serialization(error))
+        })
 }
 
 #[tauri::command]
 pub async fn get_simulation_queue_status(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     coordinator: State<'_, CoordinatorOfSimulations>,
 ) -> Result<ResponseOfSimulationQueueStatus, CommandErrorOfSimulation> {
-    let status = operations::get_simulation_queue_status(&state.execution_database)
+    let status = operations::get_simulation_queue_status(state.inner())
         .await
         .map_err(|error| {
             CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
@@ -426,14 +383,14 @@ pub async fn get_simulation_queue_status(
 
 #[tauri::command]
 pub async fn list_trials_of_simulation(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     id_of_simulation: String,
     limit: Option<u32>,
     offset: Option<u32>,
 ) -> Result<ResponseOfTrialPage, CommandErrorOfSimulation> {
     let id_of_simulation = parse_id_of_simulation(&id_of_simulation)?;
     let page = operations::get_trial_summaries(
-        &state.execution_database,
+        state.inner(),
         id_of_simulation,
         limit.unwrap_or(50),
         offset.unwrap_or(0),
@@ -445,24 +402,24 @@ pub async fn list_trials_of_simulation(
 
 #[tauri::command]
 pub async fn get_trial_result(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     id_of_trial: String,
 ) -> Result<Option<String>, CommandErrorOfSimulation> {
     let id_of_trial = id_of_trial.parse::<IdOfTrial>().map_err(|_| {
         ErrorOfSimulationCommand::InvalidRequest("Invalid Trial identifier.".to_owned())
     })?;
-    operations::get_trial_result_payload(&state.execution_database, id_of_trial)
+    operations::get_trial_result_payload(state.inner(), id_of_trial)
         .await
         .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error)))
 }
 
 #[tauri::command]
 pub async fn get_simulation_summary(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     id_of_simulation: String,
 ) -> Result<ResponseOfSimulationSummary, CommandErrorOfSimulation> {
     let id_of_simulation = parse_id_of_simulation(&id_of_simulation)?;
-    operations::get_simulation_summary(&state.execution_database, id_of_simulation)
+    operations::get_simulation_summary(state.inner(), id_of_simulation)
         .await
         .map(ResponseOfSimulationSummary::from)
         .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error)))
@@ -471,7 +428,7 @@ pub async fn get_simulation_summary(
 #[tauri::command]
 pub async fn pause_simulation(
     coordinator: State<'_, CoordinatorOfSimulations>,
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     id: String,
 ) -> Result<ResponseOfSimulationLifecycle, CommandErrorOfSimulation> {
     let id = parse_id_of_simulation(&id)?;
@@ -480,7 +437,7 @@ pub async fn pause_simulation(
         .await
         .map_err(ErrorOfSimulationCommand::Coordinator)
         .map_err(CommandErrorOfSimulation::from)?;
-    let simulation = operations::get_simulation(&state.execution_database, id)
+    let simulation = operations::get_simulation(state.inner(), id)
         .await
         .map_err(|error| {
             CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
@@ -493,7 +450,7 @@ pub async fn pause_simulation(
 #[tauri::command]
 pub async fn resume_simulation(
     coordinator: State<'_, CoordinatorOfSimulations>,
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     id: String,
 ) -> Result<ResponseOfSimulationLifecycle, CommandErrorOfSimulation> {
     let id = parse_id_of_simulation(&id)?;
@@ -502,7 +459,7 @@ pub async fn resume_simulation(
         .await
         .map_err(ErrorOfSimulationCommand::Coordinator)
         .map_err(CommandErrorOfSimulation::from)?;
-    let simulation = operations::get_simulation(&state.execution_database, id)
+    let simulation = operations::get_simulation(state.inner(), id)
         .await
         .map_err(|error| {
             CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))
@@ -515,7 +472,7 @@ pub async fn resume_simulation(
 #[tauri::command]
 pub async fn cancel_simulation(
     coordinator: State<'_, CoordinatorOfSimulations>,
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     id: String,
 ) -> Result<ResponseOfSimulationLifecycle, CommandErrorOfSimulation> {
     let id = parse_id_of_simulation(&id)?;
@@ -524,7 +481,7 @@ pub async fn cancel_simulation(
         .await
         .map_err(ErrorOfSimulationCommand::Coordinator)
         .map_err(CommandErrorOfSimulation::from)?;
-    let simulation = operations::get_simulation(&state.execution_database, id)
+    let simulation = operations::get_simulation(state.inner(), id)
         .await
         .map_err(|error| {
             CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error))

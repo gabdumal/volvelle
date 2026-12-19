@@ -1,7 +1,7 @@
 use tauri::State;
 
 use crate::{
-    app::{state::StateOfApp, workspace_execution_cleanup},
+    app::resource_deletion,
     features::simulations::coordinator::CoordinatorOfSimulations,
     integrations::ludii::RuntimeOfLudii,
     shared::domain::ids::{IdOfPrototype, IdOfVariant, parse_typed_id},
@@ -22,13 +22,13 @@ use super::{
 
 #[tauri::command]
 pub async fn create_variant_in_prototype(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     ludii_service: State<'_, RuntimeOfLudii>,
     request: RequestToCreateVariant,
 ) -> Result<ResponseOfVariantCreation, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&request.id_of_prototype)?;
     let result = operations::create_variant(
-        &state.workspace_database,
+        state.inner(),
         ludii_service.inner().clone(),
         id_of_prototype,
         request.option_selections,
@@ -46,11 +46,11 @@ pub async fn create_variant_in_prototype(
 
 #[tauri::command]
 pub async fn get_configuration_of_prototype(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     id_of_prototype: String,
 ) -> Result<ResponseOfPrototypeConfiguration, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
-    operations::get_configuration_of_prototype(&state.workspace_database, id_of_prototype)
+    operations::get_configuration_of_prototype(state.inner(), id_of_prototype)
         .await
         .map(|inspection| {
             ResponseOfPrototypeConfiguration::new(id_of_prototype.to_string(), inspection)
@@ -60,11 +60,11 @@ pub async fn get_configuration_of_prototype(
 
 #[tauri::command]
 pub async fn list_variants_in_prototype(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     id_of_prototype: String,
 ) -> Result<Vec<VariantInPrototypeList>, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
-    operations::list_variants_of_prototype(&state.workspace_database, id_of_prototype)
+    operations::list_variants_of_prototype(state.inner(), id_of_prototype)
         .await
         .map(|variants| variants.iter().map(VariantInPrototypeList::from).collect())
         .map_err(Into::into)
@@ -72,14 +72,14 @@ pub async fn list_variants_in_prototype(
 
 #[tauri::command]
 pub async fn delete_variant_in_prototype(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     coordinator: State<'_, CoordinatorOfSimulations>,
     id_of_prototype: String,
     id_of_variant: String,
 ) -> Result<(), CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
     let id_of_variant = parse_id_of_variant(&id_of_variant)?;
-    workspace_execution_cleanup::delete_variant(
+    resource_deletion::delete_variant(
         state.inner(),
         coordinator.inner(),
         id_of_prototype,
@@ -87,10 +87,10 @@ pub async fn delete_variant_in_prototype(
     )
     .await
     .map_err(|error| match error {
-        workspace_execution_cleanup::ErrorOfWorkspaceExecutionCleanup::Workspace(error) => {
+        resource_deletion::ErrorOfResourceDeletion::Database(error) => {
             CommandErrorOfVariant::from(error)
         }
-        workspace_execution_cleanup::ErrorOfWorkspaceExecutionCleanup::Execution(reason) => {
+        resource_deletion::ErrorOfResourceDeletion::Execution(reason) => {
             CommandErrorOfVariant::simulation_coordinator_failure(reason)
         }
     })?;
@@ -99,11 +99,11 @@ pub async fn delete_variant_in_prototype(
 
 #[tauri::command]
 pub async fn get_requirements_for_variant_creation(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     id_of_prototype: String,
 ) -> Result<ResponseOfVariantCreationRequirements, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&id_of_prototype)?;
-    operations::get_requirements_for_variant_creation(&state.workspace_database, id_of_prototype)
+    operations::get_requirements_for_variant_creation(state.inner(), id_of_prototype)
         .await
         .map(|inspection| {
             ResponseOfVariantCreationRequirements::new(id_of_prototype.to_string(), inspection)
@@ -113,7 +113,7 @@ pub async fn get_requirements_for_variant_creation(
 
 #[tauri::command]
 pub async fn update_activation_of_variants(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     request: RequestToUpdateVariantActivations,
 ) -> Result<(), CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&request.id_of_prototype)?;
@@ -131,7 +131,7 @@ pub async fn update_activation_of_variants(
     if updates.is_empty() {
         return Ok(());
     }
-    operations::update_activation_of_variants(&state.workspace_database, id_of_prototype, updates)
+    operations::update_activation_of_variants(state.inner(), id_of_prototype, updates)
         .await
         .map_err(CommandErrorOfVariant::from)?;
     Ok(())
@@ -139,14 +139,14 @@ pub async fn update_activation_of_variants(
 
 #[tauri::command]
 pub async fn update_annotations_of_variant(
-    state: State<'_, StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     request: RequestToUpdateVariantAnnotations,
 ) -> Result<ResponseOfVariantUpdate, CommandErrorOfVariant> {
     let id_of_prototype = parse_id_of_prototype(&request.id_of_prototype)?;
     let id_of_variant = parse_id_of_variant(&request.id_of_variant)?;
 
     let variant = operations::update_annotations_of_variant(
-        &state.workspace_database,
+        state.inner(),
         id_of_prototype,
         id_of_variant,
         AnnotationsOfVariant {

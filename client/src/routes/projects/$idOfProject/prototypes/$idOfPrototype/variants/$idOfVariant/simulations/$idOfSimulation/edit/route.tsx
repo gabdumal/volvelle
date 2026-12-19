@@ -21,21 +21,17 @@ import { StateOfMissingSimulation } from "@/routes/projects/$idOfProject/prototy
 import { Route as RouteOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route";
 import { FormOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/-shared/form-of-simulation";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
-import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
 import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
-import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 
 interface PropsOfPageToEditSimulation {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
   idOfPrototype: string;
-  onRetryPageData: () => Promise<void>;
-  refreshErrorOfPageData: Error | null;
   simulation: ResponseOfSimulationDetails;
 }
 
@@ -43,8 +39,6 @@ const PageToEditSimulation = ({
   ancestors,
   idOfProject,
   idOfPrototype,
-  onRetryPageData,
-  refreshErrorOfPageData,
   simulation,
 }: PropsOfPageToEditSimulation) => {
   const mutation = useUpdateAnnotationsMutationOfSimulation();
@@ -67,6 +61,7 @@ const PageToEditSimulation = ({
         idOfSimulation: simulation.id,
         idOfVariant: simulation.idOfVariant,
       },
+      search: (previous) => ({ ...previous, tab: "variants" }),
       to: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation",
     });
   };
@@ -77,14 +72,6 @@ const PageToEditSimulation = ({
       title="Edit simulation"
       width="limited"
     >
-      {refreshErrorOfPageData === null ? null : (
-        <DataRefreshWarning
-          description="The latest simulation or related project information could not be loaded. Previously loaded information remains available and may be out of date."
-          error={refreshErrorOfPageData}
-          headingLevel="h2"
-          onRetry={onRetryPageData}
-        />
-      )}
       <FormOfSimulation
         defaultValues={getValuesOfFormOfSimulationAnnotations(simulation)}
         key={simulation.id}
@@ -96,9 +83,6 @@ const PageToEditSimulation = ({
     </Page>
   );
 };
-
-const ID_OF_ROUTE_FOR_SIMULATION_EDIT =
-  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit" as const;
 
 const StateOfMissingSimulationRoute = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfSimulation.useParams();
@@ -117,21 +101,12 @@ const StateOfMissingSimulationRoute = () => {
 const ViewToEditSimulation = () => {
   const { idOfProject, idOfPrototype, idOfSimulation, idOfVariant } = RouteOfSimulation.useParams();
   const queryOfSimulation = useSuspenseQuery(queriesOfSimulation.detail(idOfSimulation));
-  const { project, prototype, refreshErrorOfContext, retryContext, variant } =
-    useVariantRouteContext({
-      idOfProject,
-      idOfPrototype,
-      idOfVariant,
-    });
-  const refreshErrorOfSimulation = throwIfQueryHasError(
-    queryOfSimulation,
-    DEFINITION_OF_SIMULATION.isNotFoundError,
-  );
-  const refreshErrorOfPageData = refreshErrorOfSimulation ?? refreshErrorOfContext;
+  const { project, prototype, variant } = useVariantRouteContext({
+    idOfProject,
+    idOfPrototype,
+    idOfVariant,
+  });
   const { data: simulation } = queryOfSimulation;
-  const retryPageData = async (): Promise<void> => {
-    await Promise.all([queryOfSimulation.refetch({ throwOnError: true }), retryContext()]);
-  };
 
   if (typeof variant === "undefined" || simulation.idOfVariant !== idOfVariant) {
     return <StateOfMissingSimulationRoute />;
@@ -145,8 +120,6 @@ const ViewToEditSimulation = () => {
       })}
       idOfProject={idOfProject}
       idOfPrototype={idOfPrototype}
-      onRetryPageData={retryPageData}
-      refreshErrorOfPageData={refreshErrorOfPageData}
       simulation={simulation}
     />
   );
@@ -159,9 +132,7 @@ const ErrorStateForRouteToEditSimulation = ({ error }: ErrorComponentProps) => {
     <PageForEntityLoadError
       definitionOfEntity={DEFINITION_OF_SIMULATION}
       error={error}
-      idOfRoute={ID_OF_ROUTE_FOR_SIMULATION_EDIT}
       nameOfEntity={DEFINITION_OF_SIMULATION.names.singular}
-      optionsOfQuery={queriesOfSimulation.detail(idOfSimulation)}
       returnToParent={{
         nameOfParent: "simulation",
         renderLinkToParent: (

@@ -1,5 +1,5 @@
 import { IconPlus } from "@tabler/icons-react";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import {
   Link,
   createFileRoute,
@@ -21,8 +21,6 @@ import { createAncestorsOfProject } from "@/routes/projects/-shared/ancestors-of
 import { DataTableOfEntities } from "@/shared/components/collections/data-table-of-entities";
 import { createColumnsOfEntity } from "@/shared/components/collections/data-table/columns/create-columns-of-entity";
 import { MobileRowOfResource } from "@/shared/components/collections/mobile-row-of-resource";
-import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
-import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
 import { ActionsOfDetailsOfResource } from "@/shared/components/resources/actions-of-details-of-resource";
@@ -32,9 +30,6 @@ import {
 } from "@/shared/components/resources/breadcrumbs-of-resource";
 import { SectionOfDetailsOfResource } from "@/shared/components/resources/section-of-details-of-resource";
 import { Button } from "@/shared/components/ui/button";
-import { stateOfQuery } from "@/shared/query/state-of-query";
-import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
-import { startQueryOfRoute } from "@/shared/router/loading-of-resource";
 import {
   DEFAULT_SEARCH_OF_COLLECTION,
   SCHEMA_OF_SEARCH_OF_COLLECTION,
@@ -44,11 +39,9 @@ import {
 interface PropsOfPageToViewProjectDetails {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
-  onRetryProject: () => Promise<void>;
   onSearchChange: (value: string) => void;
   project: ResponseOfProjectDetails;
   queryOfSearch: string;
-  refreshErrorOfProject: Error | null;
 }
 
 const DESCRIPTION_OF_EMPTY_PROTOTYPE_LIST =
@@ -60,6 +53,7 @@ const columnsOfPrototypes = createColumnsOfEntity<PrototypeInProjectList>({
   renderNameLink: (prototype) => (
     <Link
       params={{ idOfProject: prototype.idOfProject, idOfPrototype: prototype.id }}
+      search={{ tab: "overview" }}
       to="/projects/$idOfProject/prototypes/$idOfPrototype"
     />
   ),
@@ -71,6 +65,7 @@ const MobileRowOfPrototype = ({ record: prototype }: { record: PrototypeInProjec
     render={
       <Link
         params={{ idOfProject: prototype.idOfProject, idOfPrototype: prototype.id }}
+        search={{ tab: "overview" }}
         to="/projects/$idOfProject/prototypes/$idOfPrototype"
       />
     }
@@ -79,12 +74,10 @@ const MobileRowOfPrototype = ({ record: prototype }: { record: PrototypeInProjec
 
 const TableOfPrototypes = ({
   data,
-  isLoading,
   onSearchChange,
   valueOfSearch,
 }: {
   data: PrototypeInProjectList[];
-  isLoading?: boolean;
   onSearchChange: (value: string) => void;
   valueOfSearch: string;
 }) => (
@@ -94,7 +87,6 @@ const TableOfPrototypes = ({
     descriptionOfEmptyCollection={DESCRIPTION_OF_EMPTY_PROTOTYPE_LIST}
     getRowId={(prototype) => prototype.id}
     headingLevel="h3"
-    isLoading={isLoading}
     namesOfEntity={DEFINITION_OF_PROTOTYPE.names}
     onSearchChange={onSearchChange}
     rowForMobile={MobileRowOfPrototype}
@@ -107,71 +99,23 @@ const CollectionOfPrototypesOfProject = ({
   onSearchChange,
   queryOfSearch,
 }: Pick<PropsOfPageToViewProjectDetails, "idOfProject" | "onSearchChange" | "queryOfSearch">) => {
-  const queryOfPrototypes = useQuery(queriesOfPrototype.list(idOfProject));
-  const stateOfPrototypes = stateOfQuery(queryOfPrototypes);
-  const retryLoadingPrototypes = async (): Promise<void> => {
-    await queryOfPrototypes.refetch({ throwOnError: true });
-  };
+  const queryOfPrototypes = useSuspenseQuery(queriesOfPrototype.list(idOfProject));
 
-  const contentOfPrototypes = (() => {
-    switch (stateOfPrototypes.kind) {
-      case "loading":
-        return (
-          <TableOfPrototypes
-            data={[]}
-            isLoading
-            onSearchChange={onSearchChange}
-            valueOfSearch={queryOfSearch}
-          />
-        );
-
-      case "error":
-        return (
-          <StateOfDataLoadingError
-            description="The prototypes for this project could not be loaded. Check the application status and try again."
-            error={stateOfPrototypes.error}
-            headingLevel="h3"
-            onRetry={retryLoadingPrototypes}
-            title="Prototypes could not be loaded"
-          />
-        );
-
-      case "data":
-        return (
-          <>
-            {typeof stateOfPrototypes.refreshError === "undefined" ? null : (
-              <DataRefreshWarning
-                error={stateOfPrototypes.refreshError}
-                headingLevel="h3"
-                onRetry={retryLoadingPrototypes}
-              />
-            )}
-
-            <TableOfPrototypes
-              data={stateOfPrototypes.data}
-              onSearchChange={onSearchChange}
-              valueOfSearch={queryOfSearch}
-            />
-          </>
-        );
-
-      case "idle":
-      default:
-        throw new Error("Unexpected query state.", { cause: stateOfPrototypes });
-    }
-  })();
-
-  return contentOfPrototypes;
+  return (
+    <TableOfPrototypes
+      data={queryOfPrototypes.data}
+      onSearchChange={onSearchChange}
+      valueOfSearch={queryOfSearch}
+    />
+  );
 };
 
 const PageToViewProjectDetails = ({
   ancestors,
   idOfProject,
-  onRetryProject,
   onSearchChange,
   project,
   queryOfSearch,
-  refreshErrorOfProject,
 }: PropsOfPageToViewProjectDetails) => {
   const deleteMutation = useDeleteMutationOfProject();
   const navigate = useNavigate();
@@ -196,15 +140,6 @@ const PageToViewProjectDetails = ({
       title={project.name}
       width="full"
     >
-      {refreshErrorOfProject === null ? null : (
-        <DataRefreshWarning
-          description="The latest project information could not be loaded. The previously loaded project details remain available and may be out of date."
-          error={refreshErrorOfProject}
-          headingLevel="h2"
-          onRetry={onRetryProject}
-        />
-      )}
-
       <SectionOfDetailsOfResource notes={project.notes} />
 
       <Section
@@ -234,15 +169,7 @@ const ViewOfProjectDetails = () => {
   const { idOfProject } = RouteOfProject.useParams();
   const { searchTerm: termOfSearch } = useSearch({ from: "/projects/$idOfProject/" });
   const navigate = useNavigate({ from: "/projects/$idOfProject/" });
-  const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
-  const refreshErrorOfProject = throwIfQueryHasError(
-    queryOfProject,
-    DEFINITION_OF_PROJECT.isNotFoundError,
-  );
-  const { data: project } = queryOfProject;
-  const retryProject = async (): Promise<void> => {
-    await queryOfProject.refetch({ throwOnError: true });
-  };
+  const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
 
   const handleSearchChange = createHandlerForChangingCollectionSearch(async (termOfSearch) => {
     await navigate({
@@ -255,11 +182,9 @@ const ViewOfProjectDetails = () => {
     <PageToViewProjectDetails
       ancestors={createAncestorsOfProject()}
       idOfProject={idOfProject}
-      onRetryProject={retryProject}
       onSearchChange={handleSearchChange}
       project={project}
       queryOfSearch={termOfSearch}
-      refreshErrorOfProject={refreshErrorOfProject}
     />
   );
 };
@@ -273,14 +198,8 @@ const Route = createFileRoute("/projects/$idOfProject/")({
     middlewares: [stripSearchParams(DEFAULT_SEARCH_OF_COLLECTION)],
   },
   // Search filtering is client-side; the prototype collection does not depend on it.
-  loaderDeps: () => ({}),
-  loader: ({ context, params }) => {
-    startQueryOfRoute({
-      optionsOfQuery: queriesOfPrototype.list(params.idOfProject),
-      queryClient: context.queryClient,
-    });
-    return null;
-  },
+  loader: async ({ context, params }) =>
+    await context.queryClient.query(queriesOfPrototype.list(params.idOfProject)),
 });
 /* oxlint-enable sort-keys */
 

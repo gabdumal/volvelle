@@ -1,4 +1,4 @@
-import { mutationOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type { ResponseOfProjectDetails } from "@/shared/api/generated/projects/commands";
 
@@ -7,41 +7,19 @@ import {
   keysOfProject,
   queriesOfProject,
 } from "@/features/projects/data-access/queries-of-project";
-import {
-  removeEntityFromQueryCache,
-  synchronizeEntityInQueryCache,
-} from "@/shared/query/operations-of-query-cache";
-
-const mutationsOfProject = {
-  create: () =>
-    mutationOptions({
-      mutationFn: apiOfProject.create,
-      mutationKey: ["projects", "create"],
-    }),
-  delete: () =>
-    mutationOptions({
-      mutationFn: apiOfProject.delete,
-      mutationKey: ["projects", "delete"],
-    }),
-  update: () =>
-    mutationOptions({
-      mutationFn: apiOfProject.update,
-      mutationKey: ["projects", "update"],
-    }),
-};
+import { keysOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
+import { keysOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
+import { keysOfVariant } from "@/features/variants/data-access/queries-of-variant";
 
 const useCreateMutationOfProject = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    ...mutationsOfProject.create(),
+    mutationFn: apiOfProject.create,
+    mutationKey: ["projects", "create"],
     onSuccess: async (project) => {
-      await synchronizeEntityInQueryCache({
-        entity: project,
-        keyOfDetailQuery: queriesOfProject.detail(project.id).queryKey,
-        keyOfListQuery: keysOfProject.list(),
-        queryClient,
-      });
+      queryClient.setQueryData(queriesOfProject.detail(project.id).queryKey, project);
+      await queryClient.invalidateQueries({ queryKey: keysOfProject.list() });
     },
   });
 };
@@ -50,14 +28,11 @@ const useUpdateMutationOfProject = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    ...mutationsOfProject.update(),
+    mutationFn: apiOfProject.update,
+    mutationKey: ["projects", "update"],
     onSuccess: async (project) => {
-      await synchronizeEntityInQueryCache({
-        entity: project,
-        keyOfDetailQuery: queriesOfProject.detail(project.id).queryKey,
-        keyOfListQuery: keysOfProject.list(),
-        queryClient,
-      });
+      queryClient.setQueryData(queriesOfProject.detail(project.id).queryKey, project);
+      await queryClient.invalidateQueries({ queryKey: keysOfProject.list() });
     },
   });
 };
@@ -66,13 +41,19 @@ const useDeleteMutationOfProject = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    ...mutationsOfProject.delete(),
+    mutationFn: apiOfProject.delete,
+    mutationKey: ["projects", "delete"],
     onSuccess: async (_data, idOfProject: ResponseOfProjectDetails["id"]) => {
-      await removeEntityFromQueryCache({
-        keyOfDetailQuery: queriesOfProject.detail(idOfProject).queryKey,
-        keyOfListQuery: keysOfProject.list(),
-        queryClient,
+      queryClient.removeQueries({
+        exact: true,
+        queryKey: queriesOfProject.detail(idOfProject).queryKey,
       });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: keysOfProject.list() }),
+        queryClient.invalidateQueries({ queryKey: keysOfPrototype.all }),
+        queryClient.invalidateQueries({ queryKey: keysOfVariant.all }),
+        queryClient.invalidateQueries({ queryKey: keysOfSimulation.all }),
+      ]);
     },
   });
 };

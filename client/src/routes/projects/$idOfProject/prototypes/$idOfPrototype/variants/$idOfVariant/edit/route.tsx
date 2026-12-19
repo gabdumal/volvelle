@@ -12,7 +12,6 @@ import {
   useUpdateActivationMutationOfVariant,
   useUpdateAnnotationsMutationOfVariant,
 } from "@/features/variants/data-access/mutations-of-variant";
-import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
 import { getValuesOfFormOfVariant } from "@/features/variants/forms/schemas/schema-of-form-of-variant";
 import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
 import { StateOfMissingVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/state-of-missing-variant";
@@ -20,7 +19,6 @@ import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototype
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { FormOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/-shared/form-of-variant";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
-import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
 import {
   type AncestorOfResource,
@@ -32,18 +30,10 @@ import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-err
 interface PropsOfPageToEditVariant {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
-  onRetryContext: () => Promise<void>;
-  refreshErrorOfContext: Error | null;
   variant: VariantInPrototypeList;
 }
 
-const PageToEditVariant = ({
-  ancestors,
-  idOfProject,
-  onRetryContext,
-  refreshErrorOfContext,
-  variant,
-}: PropsOfPageToEditVariant) => {
+const PageToEditVariant = ({ ancestors, idOfProject, variant }: PropsOfPageToEditVariant) => {
   const mutationOfActivation = useUpdateActivationMutationOfVariant();
   const mutationOfAnnotations = useUpdateAnnotationsMutationOfVariant();
   const { idOfPrototype } = variant;
@@ -84,15 +74,6 @@ const PageToEditVariant = ({
       title="Edit variant"
       width="limited"
     >
-      {refreshErrorOfContext === null ? null : (
-        <DataRefreshWarning
-          description="The latest project, prototype, or variant information could not be loaded. Previously loaded information remains available and may be out of date."
-          error={refreshErrorOfContext}
-          headingLevel="h2"
-          onRetry={onRetryContext}
-        />
-      )}
-
       <FormOfVariant
         defaultValues={getValuesOfFormOfVariant(variant)}
         key={variant.id}
@@ -109,9 +90,6 @@ const PageToEditVariant = ({
   );
 };
 
-const ID_OF_ROUTE_FOR_VARIANT_EDIT =
-  "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/edit" as const;
-
 const StateOfMissingVariantRoute = () => {
   const { idOfProject, idOfPrototype } = RouteOfVariant.useParams();
   return (
@@ -123,12 +101,11 @@ const StateOfMissingVariantRoute = () => {
 
 const ViewToEditVariant = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
-  const { project, prototype, refreshErrorOfContext, retryContext, variant } =
-    useVariantRouteContext({
-      idOfProject,
-      idOfPrototype,
-      idOfVariant,
-    });
+  const { project, prototype, variant } = useVariantRouteContext({
+    idOfProject,
+    idOfPrototype,
+    idOfVariant,
+  });
 
   if (typeof variant === "undefined") {
     return <StateOfMissingVariantRoute />;
@@ -141,8 +118,6 @@ const ViewToEditVariant = () => {
         label: labelOfVariant(variant),
       })}
       idOfProject={idOfProject}
-      onRetryContext={retryContext}
-      refreshErrorOfContext={refreshErrorOfContext}
       variant={variant}
     />
   );
@@ -155,9 +130,7 @@ const ErrorStateForRouteToEditVariant = ({ error }: ErrorComponentProps) => {
     <PageForEntityLoadError
       definitionOfEntity={DEFINITION_OF_VARIANT}
       error={error}
-      idOfRoute={ID_OF_ROUTE_FOR_VARIANT_EDIT}
       nameOfEntity={DEFINITION_OF_VARIANT.names.singular}
-      optionsOfQuery={queriesOfVariant.list(idOfPrototype)}
       returnToParent={{
         nameOfParent: "variant",
         renderLinkToParent: (

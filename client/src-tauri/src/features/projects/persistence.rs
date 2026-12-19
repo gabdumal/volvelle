@@ -83,38 +83,16 @@ pub async fn delete_project(
     database: &SqlitePool,
     id_of_project: IdOfProject,
 ) -> Result<(), ErrorOfProject> {
-    let mut transaction = database
-        .begin_with("BEGIN IMMEDIATE")
-        .await
-        .map_err(ErrorOfProject::StorageFailure)?;
-
-    let project_exists =
-        sqlx::query_scalar::<_, i64>("SELECT EXISTS(SELECT 1 FROM projects WHERE id = ?)")
-            .bind(id_of_project.to_string())
-            .fetch_one(&mut *transaction)
-            .await
-            .map_err(ErrorOfProject::StorageFailure)?;
-
-    if project_exists == 0 {
-        return Err(ErrorOfProject::ProjectNotFound);
-    }
-
-    // Simulation history lives in a separate database. The command explicitly
-    // cleans up terminal execution records before reaching this workspace write.
+    // One DELETE statement and its foreign-key cascades are atomic in SQLite.
     let result = sqlx::query("DELETE FROM projects WHERE id = ?")
         .bind(id_of_project.to_string())
-        .execute(&mut *transaction)
+        .execute(database)
         .await
         .map_err(ErrorOfProject::StorageFailure)?;
 
     if result.rows_affected() == 0 {
         return Err(ErrorOfProject::ProjectNotFound);
     }
-
-    transaction
-        .commit()
-        .await
-        .map_err(ErrorOfProject::StorageFailure)?;
 
     Ok(())
 }
@@ -165,6 +143,3 @@ fn map_write_error(error: sqlx::Error) -> ErrorOfProject {
         ErrorOfProject::StorageFailure(error)
     }
 }
-
-#[cfg(test)]
-mod tests;

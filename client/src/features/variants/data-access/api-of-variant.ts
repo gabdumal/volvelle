@@ -1,16 +1,6 @@
-import { z } from "zod";
-
-import {
-  SCHEMA_OF_PROTOTYPE_CONFIGURATION,
-  SCHEMA_OF_REQUEST_TO_CREATE_VARIANT,
-  SCHEMA_OF_VARIANT_CREATION,
-  SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS,
-  SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST,
-  SCHEMA_OF_VARIANT_UPDATE,
-} from "@/features/variants/data-access/schemas-of-variant";
 import {
   ErrorFromCommandApi,
-  createValidatedCommandExecutor,
+  createCommandExecutor,
   isCommandLoadError,
 } from "@/shared/api/api-for-commands";
 import { ERROR_CODES_OF_PROTOTYPE } from "@/shared/api/generated/prototypes/errors";
@@ -19,11 +9,6 @@ import {
   type RequestToCreateVariant_Deserialize as RequestToCreateVariantDeserialize,
   type RequestToUpdateVariantActivations,
   type RequestToUpdateVariantAnnotations_Deserialize,
-  type ResponseOfPrototypeConfiguration_Serialize,
-  type ResponseOfVariantCreationRequirements_Serialize,
-  type ResponseOfVariantCreation_Serialize,
-  type ResponseOfVariantUpdate_Serialize,
-  type VariantInPrototypeList_Serialize,
   commands,
 } from "@/shared/api/generated/variants/commands";
 import { ERROR_CODES_OF_VARIANT } from "@/shared/api/generated/variants/errors";
@@ -36,59 +21,46 @@ class ErrorFromVariantApi extends ErrorFromCommandApi<CommandErrorOfVariant> {
   }
 }
 
-const executeVariantCommand = createValidatedCommandExecutor<CommandErrorOfVariant>(
+const executeVariantCommand = createCommandExecutor<CommandErrorOfVariant>(
   "variants",
   (error) => new ErrorFromVariantApi(error),
 );
 
 const apiOfVariant = {
-  create: async (
-    request: RequestToCreateVariantDeserialize,
-  ): Promise<ResponseOfVariantCreation_Serialize> => {
-    const validatedRequest = SCHEMA_OF_REQUEST_TO_CREATE_VARIANT.parse(request);
-    return await executeVariantCommand({
-      command: async () => await commands.createVariantInPrototype(validatedRequest),
+  create: async (request: RequestToCreateVariantDeserialize) =>
+    await executeVariantCommand({
+      command: async () => await commands.createVariantInPrototype(request),
       commandIdentifier: "create_variant_in_prototype",
       commandName: "create variant",
       nameOfResource: "variant creation",
-      schema: SCHEMA_OF_VARIANT_CREATION,
-    });
-  },
+    }),
   delete: async (idOfPrototype: string, idOfVariant: string): Promise<null> =>
     await executeVariantCommand({
       command: async () => await commands.deleteVariantInPrototype(idOfPrototype, idOfVariant),
       commandIdentifier: "delete_variant_in_prototype",
       commandName: "delete variant",
       nameOfResource: "variant deletion",
-      schema: z.null(),
     }),
-  getCreationRequirements: async (
-    idOfPrototype: string,
-  ): Promise<ResponseOfVariantCreationRequirements_Serialize> =>
+  getCreationRequirements: async (idOfPrototype: string) =>
     await executeVariantCommand({
       command: async () => await commands.getRequirementsForVariantCreation(idOfPrototype),
       commandIdentifier: "get_requirements_for_variant_creation",
       commandName: "load variant creation requirements",
       nameOfResource: "Variant creation requirements",
-      schema: SCHEMA_OF_VARIANT_CREATION_REQUIREMENTS,
     }),
-  getPrototypeConfiguration: async (
-    idOfPrototype: string,
-  ): Promise<ResponseOfPrototypeConfiguration_Serialize> =>
+  getPrototypeConfiguration: async (idOfPrototype: string) =>
     await executeVariantCommand({
       command: async () => await commands.getConfigurationOfPrototype(idOfPrototype),
       commandIdentifier: "get_configuration_of_prototype",
       commandName: "load prototype configuration",
       nameOfResource: "Prototype configuration",
-      schema: SCHEMA_OF_PROTOTYPE_CONFIGURATION,
     }),
-  list: async (idOfPrototype: string): Promise<VariantInPrototypeList_Serialize[]> =>
+  list: async (idOfPrototype: string) =>
     await executeVariantCommand({
       command: async () => await commands.listVariantsInPrototype(idOfPrototype),
       commandIdentifier: "list_variants_in_prototype",
       commandName: "load variants for this prototype",
       nameOfResource: "Variant list",
-      schema: SCHEMA_OF_VARIANT_IN_PROTOTYPE_LIST.array(),
     }),
   updateActivation: async (request: RequestToUpdateVariantActivations): Promise<null> =>
     await executeVariantCommand({
@@ -96,17 +68,13 @@ const apiOfVariant = {
       commandIdentifier: "update_activation_of_variants",
       commandName: "update variant inclusion",
       nameOfResource: "Variant activation update",
-      schema: z.null(),
     }),
-  updateAnnotations: async (
-    request: RequestToUpdateVariantAnnotationsDeserialize,
-  ): Promise<ResponseOfVariantUpdate_Serialize> =>
+  updateAnnotations: async (request: RequestToUpdateVariantAnnotationsDeserialize) =>
     await executeVariantCommand({
       command: async () => await commands.updateAnnotationsOfVariant(request),
       commandIdentifier: "update_annotations_of_variant",
       commandName: "update variant details",
       nameOfResource: "Variant update",
-      schema: SCHEMA_OF_VARIANT_UPDATE,
     }),
 };
 

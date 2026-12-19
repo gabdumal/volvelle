@@ -11,7 +11,7 @@ import { DEFINITION_OF_SIMULATION } from "@/features/simulations/data-access/def
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { StateOfMissingSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-shared/state-of-missing-simulation";
 import { Page } from "@/shared/components/layout/page";
-import { loadEntityOfRoute } from "@/shared/router/loading-of-resource";
+import { loadEntityForRoute } from "@/shared/router/load-entity-for-route";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 
 const ID_OF_ROUTE_FOR_SIMULATION =
@@ -34,7 +34,7 @@ const StateOfMissingSimulationRoute = () => {
 };
 
 const ErrorStateForRouteToViewSimulationDetails = ({ error }: ErrorComponentProps) => {
-  const { idOfProject, idOfPrototype, idOfSimulation, idOfVariant } = useParams({
+  const { idOfProject, idOfPrototype, idOfVariant } = useParams({
     from: ID_OF_ROUTE_FOR_SIMULATION,
   });
 
@@ -42,9 +42,7 @@ const ErrorStateForRouteToViewSimulationDetails = ({ error }: ErrorComponentProp
     <PageForEntityLoadError
       definitionOfEntity={DEFINITION_OF_SIMULATION}
       error={error}
-      idOfRoute={ID_OF_ROUTE_FOR_SIMULATION}
       nameOfEntity={DEFINITION_OF_SIMULATION.names.singular}
-      optionsOfQuery={queriesOfSimulation.detail(idOfSimulation)}
       returnToParent={{
         nameOfParent: "variant",
         renderLinkToParent: (
@@ -65,7 +63,7 @@ const Route = createFileRoute(
   component: Outlet,
   errorComponent: ErrorStateForRouteToViewSimulationDetails,
   loader: async ({ context, params }) => {
-    const simulation = await loadEntityOfRoute({
+    const simulation = await loadEntityForRoute({
       definitionOfEntity: DEFINITION_OF_SIMULATION,
       idOfRoute: ID_OF_ROUTE_FOR_SIMULATION,
       optionsOfQuery: queriesOfSimulation.detail(params.idOfSimulation),

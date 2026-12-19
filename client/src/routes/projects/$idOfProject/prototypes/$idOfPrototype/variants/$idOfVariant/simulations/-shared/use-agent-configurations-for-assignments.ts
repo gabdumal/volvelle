@@ -4,7 +4,6 @@ import type { LudiiRegisteredAgent_Serialize } from "@/shared/api/generated/simu
 
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { EMPTY } from "@/shared/lib/utils";
-import { stateOfQuery } from "@/shared/query/state-of-query";
 
 interface ModelOfAgentConfigurationsForAssignments {
   agentConfigurations: readonly LudiiRegisteredAgent_Serialize[];
@@ -27,52 +26,23 @@ const useAgentConfigurationsForAssignments = (
     ...queriesOfSimulation.agentConfigurations(idOfVariant, uniqueRegisteredAgentNames),
     enabled: uniqueRegisteredAgentNames.length > EMPTY,
   });
-  const stateOfAgentConfigurations = stateOfQuery(agentConfigurationsQuery);
-  const agentConfigurationsView = (() => {
-    switch (stateOfAgentConfigurations.kind) {
-      case "data":
-        return {
-          agentConfigurations: stateOfAgentConfigurations.data,
-          canEditCustomAgentLimits: typeof stateOfAgentConfigurations.refreshError === "undefined",
-          errorOfAgentConfigurations: null,
-          isLoadingAgentConfigurations: false,
-          refreshErrorOfAgentConfigurations: stateOfAgentConfigurations.refreshError ?? null,
-        };
-
-      case "error":
-        return {
-          agentConfigurations: [],
-          canEditCustomAgentLimits: false,
-          errorOfAgentConfigurations: stateOfAgentConfigurations.error,
-          isLoadingAgentConfigurations: false,
-          refreshErrorOfAgentConfigurations: null,
-        };
-
-      case "loading":
-        return {
-          agentConfigurations: [],
-          canEditCustomAgentLimits: false,
-          errorOfAgentConfigurations: null,
-          isLoadingAgentConfigurations: true,
-          refreshErrorOfAgentConfigurations: null,
-        };
-
-      case "idle":
-        // No agent-configuration request is needed until at least one agent is selected.
-        return {
-          agentConfigurations: [],
-          canEditCustomAgentLimits: false,
-          errorOfAgentConfigurations: null,
-          isLoadingAgentConfigurations: false,
-          refreshErrorOfAgentConfigurations: null,
-        };
-
-      default: {
-        const unhandledState: never = stateOfAgentConfigurations;
-        throw new Error("Unsupported query state.", { cause: unhandledState });
-      }
-    }
-  })();
+  const agentConfigurations = agentConfigurationsQuery.data ?? [];
+  const hasAgentConfigurationData = typeof agentConfigurationsQuery.data !== "undefined";
+  const errorOfAgentConfigurations =
+    !hasAgentConfigurationData && agentConfigurationsQuery.isError
+      ? agentConfigurationsQuery.error
+      : null;
+  const refreshErrorOfAgentConfigurations = agentConfigurationsQuery.isRefetchError
+    ? agentConfigurationsQuery.error
+    : null;
+  const agentConfigurationsView = {
+    agentConfigurations,
+    canEditCustomAgentLimits: hasAgentConfigurationData && !agentConfigurationsQuery.isError,
+    errorOfAgentConfigurations,
+    isLoadingAgentConfigurations:
+      uniqueRegisteredAgentNames.length > EMPTY && agentConfigurationsQuery.isLoading,
+    refreshErrorOfAgentConfigurations,
+  };
 
   const retryAgentConfigurations = async (): Promise<void> => {
     await agentConfigurationsQuery.refetch({ throwOnError: true });

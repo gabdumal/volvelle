@@ -15,10 +15,7 @@ export const commands = {
 	updateTrialSlotPreference: (request: RequestToUpdateTrialSlotPreference, options?: InvokeOptions) => typedError<ResponseOfMachineSettings_Serialize, CommandErrorOfMachineSettings>(__TAURI_INVOKE("update_trial_slot_preference", { request }, options)),
 	/** Creates a consistent backup in a new folder under the user-selected parent directory. */
 	createBackup: (pathOfParentDirectory: string, options?: InvokeOptions) => typedError<ResponseOfBackupCreation, CommandErrorOfMachineSettings>(__TAURI_INVOKE("create_backup", { pathOfParentDirectory }, options)),
-	/**
-	 * Validates and stages a backup, then restarts Volvelle. Startup installs the staged files
-	 * before opening either SQLite database, so no live connection can observe partial restore.
-	 */
+	/** Validates and stages a backup, then restarts Volvelle. Startup installs it before opening SQLite. */
 	restoreBackup: (pathOfBackupDirectory: string, options?: InvokeOptions) => typedError<null, CommandErrorOfMachineSettings>(__TAURI_INVOKE("restore_backup", { pathOfBackupDirectory }, options)),
 };
 

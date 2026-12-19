@@ -1,8 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import type { ResponseOfSimulationQueueStatus_Serialize } from "@/shared/api/generated/simulations/commands";
-
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { BadgeForSimulationStatus } from "@/features/simulations/views/badge-for-simulation-status";
 import { ProgressOfSimulation } from "@/features/simulations/views/progress-of-simulation";
@@ -16,33 +14,23 @@ import {
   ListOfDescriptionEntries,
 } from "@/shared/components/resources/list-of-description-entries";
 import { Alert } from "@/shared/components/ui/alert";
-import { type StateOfQuery, stateOfQuery } from "@/shared/query/state-of-query";
-
-type StateOfSimulationQueueStatus = StateOfQuery<ResponseOfSimulationQueueStatus_Serialize>;
 
 interface PropsOfSectionOfActiveSimulation {
-  onRetryQueueStatus: () => Promise<void>;
-  stateOfQueueStatus: StateOfSimulationQueueStatus;
+  idOfActiveSimulation: string | null;
 }
 
 export const SectionOfActiveSimulation = ({
-  onRetryQueueStatus,
-  stateOfQueueStatus,
+  idOfActiveSimulation,
 }: PropsOfSectionOfActiveSimulation) => {
-  const idOfActiveSimulation =
-    stateOfQueueStatus.kind === "data" ? stateOfQueueStatus.data.idOfActiveSimulation : null;
-
   const queryOfActiveSimulation = useQuery({
     ...queriesOfSimulation.detail(idOfActiveSimulation ?? ""),
     enabled: idOfActiveSimulation !== null,
   });
-  const stateOfActiveSimulation = stateOfQuery(queryOfActiveSimulation);
-
+  const simulation = queryOfActiveSimulation.data;
   const queryOfActiveSimulationSummary = useQuery({
     ...queriesOfSimulation.summary(idOfActiveSimulation ?? ""),
-    enabled: idOfActiveSimulation !== null && stateOfActiveSimulation.kind === "data",
+    enabled: Boolean(idOfActiveSimulation),
   });
-  const stateOfActiveSimulationSummary = stateOfQuery(queryOfActiveSimulationSummary);
 
   const retryActiveSimulation = async (): Promise<void> => {
     await queryOfActiveSimulation.refetch({ throwOnError: true });
@@ -51,169 +39,111 @@ export const SectionOfActiveSimulation = ({
     await queryOfActiveSimulationSummary.refetch({ throwOnError: true });
   };
 
-  const statusBadge = (() => {
-    if (idOfActiveSimulation === null) {
-      return null;
-    }
-
-    switch (stateOfActiveSimulation.kind) {
-      case "data":
-        return <BadgeForSimulationStatus status={stateOfActiveSimulation.data.status} />;
-
-      case "error":
-      case "loading":
-        return null;
-
-      case "idle":
-      default:
-        throw new Error("Unexpected active-simulation query state.", {
-          cause: stateOfActiveSimulation,
-        });
-    }
-  })();
-
   const content = (() => {
-    switch (stateOfQueueStatus.kind) {
-      case "loading":
-        return <StateOfPendingContent label="Loading active-simulation status…" tone="muted" />;
+    if (idOfActiveSimulation === null) {
+      return (
+        <Alert className="text-muted-foreground" role="note">
+          No simulation is currently active. A queued simulation will start when the execution slot
+          becomes available.
+        </Alert>
+      );
+    }
 
-      case "error":
-        return (
-          <StateOfDataLoadingError
-            description="The active simulation could not be identified because queue status is unavailable."
-            error={stateOfQueueStatus.error}
+    if (!simulation) {
+      return queryOfActiveSimulation.isError ? (
+        <StateOfDataLoadingError
+          description="The active simulation details could not be loaded."
+          error={queryOfActiveSimulation.error}
+          headingLevel="h3"
+          onRetry={retryActiveSimulation}
+          title="Active simulation unavailable"
+        />
+      ) : (
+        <StateOfPendingContent label="Loading active simulation…" tone="muted" />
+      );
+    }
+
+    return (
+      <div className="flex flex-col gap-3">
+        {queryOfActiveSimulation.isError ? (
+          <DataRefreshWarning
+            description="The latest active simulation details could not be loaded. Previously loaded information remain visible and may be out of date."
+            error={queryOfActiveSimulation.error}
             headingLevel="h3"
-            onRetry={onRetryQueueStatus}
-            title="Active simulation unavailable"
+            onRetry={retryActiveSimulation}
           />
-        );
+        ) : null}
 
-      case "data":
-        if (idOfActiveSimulation === null) {
-          return (
-            <Alert className="text-muted-foreground" role="note">
-              No simulation is currently active. A queued simulation will start when the execution
-              slot becomes available.
-            </Alert>
-          );
-        }
+        <ListOfDescriptionEntries>
+          <EntryOfDescriptionList term="Name">
+            <ButtonForEntityName
+              nativeButton={false}
+              render={
+                <Link
+                  params={{
+                    idOfProject: simulation.idOfProject,
+                    idOfPrototype: simulation.idOfPrototype,
+                    idOfSimulation: simulation.id,
+                    idOfVariant: simulation.idOfVariant,
+                  }}
+                  search={(previous) => ({ ...previous, tab: "variants" })}
+                  to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation"
+                />
+              }
+            >
+              {simulation.name}
+            </ButtonForEntityName>
+          </EntryOfDescriptionList>
+        </ListOfDescriptionEntries>
 
-        switch (stateOfActiveSimulation.kind) {
-          case "loading":
-            return <StateOfPendingContent label="Loading active simulation…" tone="muted" />;
+        <Section headingLevel="h3" title="Trial progress">
+          {(() => {
+            if (queryOfActiveSimulationSummary.data) {
+              return (
+                <div className="flex flex-col gap-3">
+                  {queryOfActiveSimulationSummary.isError ? (
+                    <DataRefreshWarning
+                      error={queryOfActiveSimulationSummary.error}
+                      headingLevel="h4"
+                      onRetry={retryActiveSimulationSummary}
+                    />
+                  ) : null}
+                  <ProgressOfSimulation summary={queryOfActiveSimulationSummary.data} />
+                </div>
+              );
+            }
 
-          case "error":
+            if (queryOfActiveSimulationSummary.isError) {
+              return (
+                <StateOfDataLoadingError
+                  description="Trial progress for the active simulation could not be loaded."
+                  error={queryOfActiveSimulationSummary.error}
+                  headingLevel="h4"
+                  onRetry={retryActiveSimulationSummary}
+                  title="Trial progress unavailable"
+                />
+              );
+            }
+
             return (
-              <StateOfDataLoadingError
-                description="The active simulation details could not be loaded."
-                error={stateOfActiveSimulation.error}
-                headingLevel="h3"
-                onRetry={retryActiveSimulation}
-                title="Active simulation unavailable"
+              <StateOfPendingContent
+                label="Loading active simulation trial progress…"
+                size="sm"
+                tone="muted"
               />
             );
-
-          case "data":
-            return (
-              <div className="flex flex-col gap-3">
-                {typeof stateOfActiveSimulation.refreshError !== "undefined" && (
-                  <DataRefreshWarning
-                    description="The latest active simulation details could not be loaded. Previously loaded information remains visible and may be out of date."
-                    error={stateOfActiveSimulation.refreshError}
-                    headingLevel="h3"
-                    onRetry={retryActiveSimulation}
-                  />
-                )}
-
-                <ListOfDescriptionEntries>
-                  <EntryOfDescriptionList term="Name">
-                    <ButtonForEntityName
-                      nativeButton={false}
-                      render={
-                        <Link
-                          params={{
-                            idOfProject: stateOfActiveSimulation.data.idOfProject,
-                            idOfPrototype: stateOfActiveSimulation.data.idOfPrototype,
-                            idOfSimulation: stateOfActiveSimulation.data.id,
-                            idOfVariant: stateOfActiveSimulation.data.idOfVariant,
-                          }}
-                          to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation"
-                        />
-                      }
-                    >
-                      {stateOfActiveSimulation.data.name}
-                    </ButtonForEntityName>
-                  </EntryOfDescriptionList>
-                </ListOfDescriptionEntries>
-
-                <Section headingLevel="h3" title="Trial progress">
-                  {(() => {
-                    switch (stateOfActiveSimulationSummary.kind) {
-                      case "idle":
-                      case "loading":
-                        return (
-                          <StateOfPendingContent
-                            label="Loading active simulation trial progress…"
-                            size="sm"
-                            tone="muted"
-                          />
-                        );
-
-                      case "error":
-                        return (
-                          <StateOfDataLoadingError
-                            description="Trial progress for the active simulation could not be loaded."
-                            error={stateOfActiveSimulationSummary.error}
-                            headingLevel="h4"
-                            onRetry={retryActiveSimulationSummary}
-                            title="Trial progress unavailable"
-                          />
-                        );
-
-                      case "data":
-                        return (
-                          <div className="flex flex-col gap-3">
-                            {typeof stateOfActiveSimulationSummary.refreshError !== "undefined" && (
-                              <DataRefreshWarning
-                                error={stateOfActiveSimulationSummary.refreshError}
-                                headingLevel="h4"
-                                onRetry={retryActiveSimulationSummary}
-                              />
-                            )}
-
-                            <ProgressOfSimulation summary={stateOfActiveSimulationSummary.data} />
-                          </div>
-                        );
-
-                      default:
-                        throw new Error("Unexpected active-simulation summary query state.", {
-                          cause: stateOfActiveSimulationSummary,
-                        });
-                    }
-                  })()}
-                </Section>
-              </div>
-            );
-
-          case "idle":
-          default:
-            throw new Error("Unexpected active-simulation query state.", {
-              cause: stateOfActiveSimulation,
-            });
-        }
-
-      case "idle":
-      default:
-        throw new Error("Unexpected queue-status query state.", { cause: stateOfQueueStatus });
-    }
+          })()}
+        </Section>
+      </div>
+    );
   })();
 
   return (
     <Section
-      {...(statusBadge === null ? {} : { pills: statusBadge })}
       className="gap-3"
       display="inline"
       displayOfPills="flex"
+      pills={simulation ? <BadgeForSimulationStatus status={simulation.status} /> : null}
       title="Active simulation"
     >
       {content}

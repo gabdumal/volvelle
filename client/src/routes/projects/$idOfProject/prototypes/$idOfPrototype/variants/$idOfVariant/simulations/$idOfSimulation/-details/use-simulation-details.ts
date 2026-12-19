@@ -5,7 +5,6 @@ import type { ResponseOfSimulationDetails } from "@/shared/api/generated/simulat
 
 import { useLifecycleMutationOfSimulation } from "@/features/simulations/data-access/mutations-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
-import { stateOfQuery } from "@/shared/query/state-of-query";
 
 type ActionOfLifecycle = "Cancel" | "Pause" | "Resume";
 
@@ -76,7 +75,6 @@ const useSimulationDetails = (simulation: ResponseOfSimulationDetails) => {
 
   return {
     errorOfLifecycleAction,
-    errorOfLoadingMoreTrials: trialsQuery.isFetchNextPageError ? trialsQuery.error : null,
     handleCancel: () => {
       executeLifecycleAction(cancelMutation);
     },
@@ -86,18 +84,12 @@ const useSimulationDetails = (simulation: ResponseOfSimulationDetails) => {
     handleResume: () => {
       executeLifecycleAction(resumeMutation);
     },
-    hasMoreTrials: trialsQuery.hasNextPage,
-    isLoadingMoreTrials: trialsQuery.isFetchingNextPage,
     isPendingMutation,
     loadMoreTrials,
     retrySummary,
     retryTrials,
-    stateOfSummary: stateOfQuery(summaryQuery),
-    stateOfTrials: stateOfQuery({
-      data: trialsQuery.data?.pages.flatMap((page) => page.items),
-      error: trialsQuery.isFetchNextPageError ? null : trialsQuery.error,
-      isLoading: trialsQuery.isLoading,
-    }),
+    summaryQuery,
+    trialsQuery,
   };
 };
 

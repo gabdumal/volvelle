@@ -10,9 +10,7 @@ import {
 
 import type { ResponseOfVariantCreationRequirements_Serialize } from "@/shared/api/generated/variants/commands";
 
-import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
-import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/definition-of-prototype";
 import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
 import { useCreateVariantMutationOfVariant } from "@/features/variants/data-access/mutations-of-variant";
 import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
@@ -20,22 +18,17 @@ import { createDefaultValuesOfFormOfVariantCreation } from "@/features/variants/
 import { Route as RouteOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
 import { FormOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/-shared/form-of-variant";
 import { createAncestorsOfPrototype } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
-import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Page } from "@/shared/components/layout/page";
 import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
-import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
-import { loadQueryOfRoute } from "@/shared/router/loading-of-resource";
 
 interface PropsOfPageToCreateVariant {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
   idOfPrototype: string;
-  onRetryContext: () => Promise<void>;
-  refreshErrorOfContext: Error | null;
   requirements: ResponseOfVariantCreationRequirements_Serialize;
 }
 
@@ -43,8 +36,6 @@ const PageToCreateVariant = ({
   ancestors,
   idOfProject,
   idOfPrototype,
-  onRetryContext,
-  refreshErrorOfContext,
   requirements,
 }: PropsOfPageToCreateVariant) => {
   const mutation = useCreateVariantMutationOfVariant();
@@ -66,15 +57,6 @@ const PageToCreateVariant = ({
       title="Create variant"
       width="limited"
     >
-      {refreshErrorOfContext === null ? null : (
-        <DataRefreshWarning
-          description="The latest project or prototype information could not be loaded. Previously loaded information remains available and may be out of date."
-          error={refreshErrorOfContext}
-          headingLevel="h2"
-          onRetry={onRetryContext}
-        />
-      )}
-
       <FormOfVariant
         defaultValues={createDefaultValuesOfFormOfVariantCreation(requirements)}
         mode="create"
@@ -103,33 +85,16 @@ const ViewToCreateVariant = () => {
   const requirements = useLoaderData({
     from: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/create",
   });
-  const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
-  const queryOfPrototype = useSuspenseQuery(queriesOfPrototype.detail(idOfProject, idOfPrototype));
-  const refreshErrorOfProject = throwIfQueryHasError(
-    queryOfProject,
-    DEFINITION_OF_PROJECT.isNotFoundError,
+  const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
+  const { data: prototype } = useSuspenseQuery(
+    queriesOfPrototype.detail(idOfProject, idOfPrototype),
   );
-  const refreshErrorOfPrototype = throwIfQueryHasError(
-    queryOfPrototype,
-    DEFINITION_OF_PROTOTYPE.isNotFoundError,
-  );
-
-  const { data: project } = queryOfProject;
-  const { data: prototype } = queryOfPrototype;
-  const retryContext = async (): Promise<void> => {
-    await Promise.all([
-      queryOfProject.refetch({ throwOnError: true }),
-      queryOfPrototype.refetch({ throwOnError: true }),
-    ]);
-  };
 
   return (
     <PageToCreateVariant
       ancestors={createAncestorsOfPrototype(project, prototype)}
       idOfProject={idOfProject}
       idOfPrototype={idOfPrototype}
-      onRetryContext={retryContext}
-      refreshErrorOfContext={refreshErrorOfProject ?? refreshErrorOfPrototype}
       requirements={requirements}
     />
   );
@@ -167,10 +132,7 @@ const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype/
   component: ViewToCreateVariant,
   errorComponent: ErrorStateForRouteToCreateVariant,
   loader: async ({ context, params }) =>
-    await loadQueryOfRoute({
-      optionsOfQuery: queriesOfVariant.creationRequirements(params.idOfPrototype),
-      queryClient: context.queryClient,
-    }),
+    await context.queryClient.query(queriesOfVariant.creationRequirements(params.idOfPrototype)),
 });
 
 export { Route };

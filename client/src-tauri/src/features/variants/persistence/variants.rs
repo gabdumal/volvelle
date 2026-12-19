@@ -23,7 +23,7 @@ pub(super) async fn insert_variant(
     variant: &Variant,
 ) -> Result<(), ErrorOfVariantPersistence> {
     sqlx::query(
-        "INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint, is_active) VALUES (?, ?, ?, ?, ?, ?, 0)",
+        "INSERT INTO variants_of_prototype (id, id_of_prototype, name, key_of_name, notes, fingerprint, is_active) VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(variant.id().to_string())
     .bind(variant.id_of_prototype().to_string())
@@ -31,6 +31,7 @@ pub(super) async fn insert_variant(
     .bind(variant.name().map(|name| key_of_canonical_name(name.as_ref())))
     .bind(variant.notes().as_ref())
     .bind(variant.fingerprint().as_ref())
+    .bind(variant.is_active())
     .execute(&mut *connection)
     .await
     .map_err(map_write_error)?;
@@ -55,14 +56,6 @@ pub(super) async fn insert_variant(
     )
     .await?;
 
-    if variant.is_active() {
-        sqlx::query("UPDATE variants_of_prototype SET is_active = 1 WHERE id = ?")
-            .bind(variant.id().to_string())
-            .execute(&mut *connection)
-            .await
-            .map_err(map_write_error)?;
-    }
-
     Ok(())
 }
 
@@ -83,6 +76,59 @@ async fn insert_origin_attributions(
     Ok(())
 }
 
+async fn find_existing_variant_id(
+    connection: &mut SqliteConnection,
+    variant: &Variant,
+) -> Result<Option<IdOfVariant>, ErrorOfVariantPersistence> {
+    let Some(id) = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM variants_of_prototype WHERE id_of_prototype = ? AND fingerprint = ?",
+    )
+    .bind(variant.id_of_prototype().to_string())
+    .bind(variant.fingerprint().as_ref())
+    .fetch_optional(&mut *connection)
+    .await?
+    else {
+        return Ok(None);
+    };
+
+    let id_of_existing_variant = parse_id::<IdOfVariant>(&id, "Variant")?;
+    let stored_selections = sqlx::query_as::<_, (String, String)>(
+        "SELECT id_of_option, id_of_option_item FROM option_selections_of_variant WHERE id_of_variant = ?",
+    )
+    .bind(&id)
+    .fetch_all(&mut *connection)
+    .await?
+    .into_iter()
+    .map(|(id_of_option, id_of_item)| {
+        Ok(OptionSelection {
+            id_of_option: parse_id::<IdOfOption>(&id_of_option, "Option")?,
+            id_of_option_item: parse_id::<IdOfOptionItem>(&id_of_item, "Option Item")?,
+        })
+    })
+    .collect::<Result<Vec<_>, ErrorOfVariantPersistence>>()?;
+
+    if canonicalize_selections(stored_selections)
+        != canonicalize_selections(variant.option_selections().to_vec())
+    {
+        return Err(ErrorOfVariantPersistence::FingerprintCollision);
+    }
+
+    Ok(Some(id_of_existing_variant))
+}
+
+/// Checks the indexed configuration identity before paying for Ludii compilation.
+pub async fn variant_configuration_exists(
+    database: &SqlitePool,
+    variant: &Variant,
+) -> Result<bool, ErrorOfVariantPersistence> {
+    let mut transaction = database.begin().await?;
+    let exists = find_existing_variant_id(&mut transaction, variant)
+        .await?
+        .is_some();
+    transaction.commit().await?;
+    Ok(exists)
+}
+
 /// Reuses an exact configuration when present, reconciling its complete Origin set.
 pub async fn insert_or_reuse_variant(
     database: &SqlitePool,
@@ -97,40 +143,13 @@ pub async fn insert_or_reuse_variant(
     }
 
     let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
-    let existing = sqlx::query_scalar::<_, String>(
-        "SELECT id FROM variants_of_prototype WHERE id_of_prototype = ? AND fingerprint = ?",
-    )
-    .bind(variant.id_of_prototype().to_string())
-    .bind(variant.fingerprint().as_ref())
-    .fetch_optional(&mut *transaction)
-    .await?;
-
-    if let Some(id) = existing {
-        let id_of_existing_variant = parse_id::<IdOfVariant>(&id, "Variant")?;
-        let stored_selections = sqlx::query_as::<_, (String, String)>(
-            "SELECT id_of_option, id_of_option_item FROM option_selections_of_variant WHERE id_of_variant = ?",
-        )
-        .bind(&id)
-        .fetch_all(&mut *transaction)
-        .await?
-        .into_iter()
-        .map(|(id_of_option, id_of_item)| {
-            Ok(OptionSelection {
-                id_of_option: parse_id::<IdOfOption>(&id_of_option, "Option")?,
-                id_of_option_item: parse_id::<IdOfOptionItem>(&id_of_item, "Option Item")?,
-            })
-        })
-        .collect::<Result<Vec<_>, ErrorOfVariantPersistence>>()?;
-        if canonicalize_selections(stored_selections)
-            != canonicalize_selections(variant.option_selections().to_vec())
-        {
-            return Err(ErrorOfVariantPersistence::FingerprintCollision);
-        }
-
+    if let Some(id_of_existing_variant) =
+        find_existing_variant_id(&mut transaction, variant).await?
+    {
         let stored_origin_ids = sqlx::query_scalar::<_, String>(
             "SELECT id_of_origin_definition FROM origins_of_variant WHERE id_of_variant = ?",
         )
-        .bind(&id)
+        .bind(id_of_existing_variant.to_string())
         .fetch_all(&mut *transaction)
         .await?;
         let expected_origin_ids = matching_origins
@@ -189,47 +208,30 @@ pub async fn get_prototype_source(
         .ok_or(ErrorOfVariantPersistence::PrototypeNotFound)
 }
 
-/// Deletes a Variant from the workspace database. The command explicitly removes
-/// its terminal execution history from the separate execution database beforehand.
+/// Deletes a Variant and its dependent Simulation history through foreign-key cascades.
 pub async fn delete_variant(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,
     id_of_variant: IdOfVariant,
 ) -> Result<(), ErrorOfVariantPersistence> {
-    let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
-
-    let prototype_exists =
-        sqlx::query_scalar::<_, i64>("SELECT EXISTS(SELECT 1 FROM prototypes WHERE id = ?)")
-            .bind(id_of_prototype.to_string())
-            .fetch_one(&mut *transaction)
-            .await?;
-    if prototype_exists == 0 {
-        return Err(ErrorOfVariantPersistence::PrototypeNotFound);
-    }
-
-    let variant_exists = sqlx::query_scalar::<_, i64>(
-        "SELECT EXISTS(SELECT 1 FROM variants_of_prototype WHERE id = ? AND id_of_prototype = ?)",
-    )
-    .bind(id_of_variant.to_string())
-    .bind(id_of_prototype.to_string())
-    .fetch_one(&mut *transaction)
-    .await?;
-    if variant_exists == 0 {
-        return Err(ErrorOfVariantPersistence::VariantNotFound);
-    }
-
-    // Simulation history belongs to the separate execution database. The
-    // command tears down workers and deletes terminal history before this write.
     let result =
         sqlx::query("DELETE FROM variants_of_prototype WHERE id = ? AND id_of_prototype = ?")
             .bind(id_of_variant.to_string())
             .bind(id_of_prototype.to_string())
-            .execute(&mut *transaction)
+            .execute(database)
             .await?;
-    if result.rows_affected() == 0 {
-        return Err(ErrorOfVariantPersistence::VariantNotFound);
-    }
 
-    transaction.commit().await?;
+    if result.rows_affected() == 0 {
+        let prototype_exists =
+            sqlx::query_scalar::<_, i64>("SELECT EXISTS(SELECT 1 FROM prototypes WHERE id = ?)")
+                .bind(id_of_prototype.to_string())
+                .fetch_one(database)
+                .await?;
+        return Err(if prototype_exists == 0 {
+            ErrorOfVariantPersistence::PrototypeNotFound
+        } else {
+            ErrorOfVariantPersistence::VariantNotFound
+        });
+    }
     Ok(())
 }

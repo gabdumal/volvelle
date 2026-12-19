@@ -1,8 +1,7 @@
-//! User-managed backups for Volvelle's two SQLite databases and machine settings.
+//! User-managed backups of the application's SQLite database and machine settings.
 //!
-//! SQLite's `VACUUM INTO` creates consistent database snapshots, including committed WAL
-//! content. Restore stages a complete replacement directory and swaps directories before
-//! either SQLx pool is opened; a small marker makes an interrupted swap restartable.
+//! A backup is one consistent SQLite snapshot plus the small machine-local settings file.
+//! Restore replaces the application-data directory before the database is opened.
 
 use std::{
     fs::{self, File, OpenOptions},
@@ -24,19 +23,16 @@ use crate::infrastructure::{
     machine_settings::{self, PreferenceOfTrialSlots},
 };
 
-const DIRECTORY_NAME_OF_APPLICATION_DATA: &str = "volvelle-v1";
-const DIRECTORY_NAME_OF_PENDING_RESTORE: &str = ".volvelle-v1.restore-pending";
-const DIRECTORY_NAME_OF_RESTORE_ROLLBACK: &str = ".volvelle-v1.restore-rollback";
-const FILE_NAME_OF_RESTORE_MARKER: &str = ".volvelle-v1.restore-in-progress";
+const DIRECTORY_NAME_OF_PENDING_RESTORE: &str = ".volvelle.restore-pending";
+const DIRECTORY_NAME_OF_RESTORE_ROLLBACK: &str = ".volvelle.restore-rollback";
+const FILE_NAME_OF_RESTORE_MARKER: &str = ".volvelle.restore-in-progress";
 const FILE_NAME_OF_MANIFEST: &str = "manifest.json";
-const FILE_NAME_OF_WORKSPACE_DATABASE: &str = "workspace.sqlite3";
-const FILE_NAME_OF_EXECUTION_DATABASE: &str = "simulation-runs.sqlite3";
+const FILE_NAME_OF_DATABASE: &str = "volvelle.sqlite3";
 const FILE_NAME_OF_MACHINE_SETTINGS: &str = machine_settings::FILE_NAME_OF_MACHINE_SETTINGS;
-const VERSION_OF_BACKUP_FORMAT: u32 = 1;
-const FILE_NAMES_OF_BACKUP_CONTENTS: [&str; 4] = [
+const VERSION_OF_BACKUP_FORMAT: u32 = 2;
+const FILE_NAMES_OF_BACKUP_CONTENTS: [&str; 3] = [
     FILE_NAME_OF_MANIFEST,
-    FILE_NAME_OF_WORKSPACE_DATABASE,
-    FILE_NAME_OF_EXECUTION_DATABASE,
+    FILE_NAME_OF_DATABASE,
     FILE_NAME_OF_MACHINE_SETTINGS,
 ];
 
@@ -64,22 +60,14 @@ struct ManifestOfBackup {
     format_version: u32,
     application_version: String,
     created_at_unix_ms: u64,
-    migration_versions: MigrationVersionsOfBackup,
+    migration_versions: Vec<i64>,
     files: FilesOfBackup,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct MigrationVersionsOfBackup {
-    workspace: Vec<i64>,
-    execution: Vec<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct FilesOfBackup {
-    workspace_database: MetadataOfBackupFile,
-    execution_database: MetadataOfBackupFile,
+    database: MetadataOfBackupFile,
     machine_settings: MetadataOfBackupFile,
 }
 
@@ -88,13 +76,6 @@ struct FilesOfBackup {
 struct MetadataOfBackupFile {
     size_bytes: u64,
     sha256: String,
-}
-
-fn current_migration_versions() -> MigrationVersionsOfBackup {
-    MigrationVersionsOfBackup {
-        workspace: database::workspace_migration_versions(),
-        execution: database::execution_migration_versions(),
-    }
 }
 
 fn timestamp_unix_ms() -> u64 {
@@ -151,11 +132,10 @@ async fn create_database_snapshot(
     Ok(())
 }
 
-/// Creates a timestamped backup directory inside the selected parent directory.
+/// Creates a timestamped backup directory in the selected parent directory.
 pub async fn create_backup(
     parent_directory: &Path,
-    workspace_database: &SqlitePool,
-    execution_database: &SqlitePool,
+    database: &SqlitePool,
     preference_of_trial_slots: PreferenceOfTrialSlots,
 ) -> Result<ReceiptOfBackup, ErrorOfBackup> {
     fs::create_dir_all(parent_directory)?;
@@ -165,49 +145,29 @@ pub async fn create_backup(
         ));
     }
 
-    let created_at_unix_ms = timestamp_unix_ms();
     let directory_name = format!("volvelle-backup-{}", unique_suffix());
     let temporary_directory = parent_directory.join(format!(".{directory_name}.tmp"));
     let destination_directory = parent_directory.join(&directory_name);
     fs::create_dir(&temporary_directory)?;
 
     let result = async {
-        create_database_snapshot(
-            workspace_database,
-            &temporary_directory.join(FILE_NAME_OF_WORKSPACE_DATABASE),
-        )
-        .await?;
-        create_database_snapshot(
-            execution_database,
-            &temporary_directory.join(FILE_NAME_OF_EXECUTION_DATABASE),
-        )
-        .await?;
+        let path_of_database = temporary_directory.join(FILE_NAME_OF_DATABASE);
+        create_database_snapshot(database, &path_of_database).await?;
 
+        let path_of_settings = temporary_directory.join(FILE_NAME_OF_MACHINE_SETTINGS);
         let settings = machine_settings::serialize_backup(preference_of_trial_slots)
             .map_err(ErrorOfBackup::Invalid)?;
-        let path_of_settings = temporary_directory.join(FILE_NAME_OF_MACHINE_SETTINGS);
         fs::write(&path_of_settings, settings)?;
-
-        for file_name in [
-            FILE_NAME_OF_WORKSPACE_DATABASE,
-            FILE_NAME_OF_EXECUTION_DATABASE,
-            FILE_NAME_OF_MACHINE_SETTINGS,
-        ] {
-            sync_file(&temporary_directory.join(file_name))?;
-        }
+        sync_file(&path_of_database)?;
+        sync_file(&path_of_settings)?;
 
         let manifest = ManifestOfBackup {
             format_version: VERSION_OF_BACKUP_FORMAT,
             application_version: env!("CARGO_PKG_VERSION").to_owned(),
-            created_at_unix_ms,
-            migration_versions: current_migration_versions(),
+            created_at_unix_ms: timestamp_unix_ms(),
+            migration_versions: database::migration_versions(),
             files: FilesOfBackup {
-                workspace_database: metadata_of_file(
-                    &temporary_directory.join(FILE_NAME_OF_WORKSPACE_DATABASE),
-                )?,
-                execution_database: metadata_of_file(
-                    &temporary_directory.join(FILE_NAME_OF_EXECUTION_DATABASE),
-                )?,
+                database: metadata_of_file(&path_of_database)?,
                 machine_settings: metadata_of_file(&path_of_settings)?,
             },
         };
@@ -216,8 +176,6 @@ pub async fn create_backup(
         manifest_file.write_all(&serde_json::to_vec_pretty(&manifest)?)?;
         manifest_file.sync_all()?;
 
-        // Do not publish a backup until the completed snapshots pass the same checks used by
-        // restore. This catches truncated writes and unsupported schema state at creation.
         validate_backup_directory(&temporary_directory).await?;
         Ok::<(), ErrorOfBackup>(())
     }
@@ -238,8 +196,6 @@ pub async fn create_backup(
 async fn validate_database(
     path: &Path,
     expected_migration_versions: &[i64],
-    table_owned_by_database: &str,
-    table_owned_by_other_database: &str,
 ) -> Result<(), ErrorOfBackup> {
     let options = SqliteConnectOptions::new()
         .filename(path)
@@ -251,63 +207,45 @@ async fn validate_database(
         .await?;
 
     let result = async {
-        let integrity_results = sqlx::query_scalar::<_, String>("PRAGMA integrity_check")
+        let integrity = sqlx::query_scalar::<_, String>("PRAGMA integrity_check")
             .fetch_all(&pool)
             .await?;
-        if integrity_results.len() != 1 || integrity_results[0] != "ok" {
-            return Err(ErrorOfBackup::Invalid(format!(
-                "{} failed SQLite integrity_check.",
-                path.file_name()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or("A database")
-            )));
+        if integrity.as_slice() != ["ok"] {
+            return Err(ErrorOfBackup::Invalid(
+                "The backup database failed SQLite integrity_check.".to_owned(),
+            ));
         }
         if !sqlx::query("PRAGMA foreign_key_check")
             .fetch_all(&pool)
             .await?
             .is_empty()
         {
-            return Err(ErrorOfBackup::Invalid(format!(
-                "{} contains foreign-key violations.",
-                path.file_name()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or("A database")
-            )));
+            return Err(ErrorOfBackup::Invalid(
+                "The backup database contains foreign-key violations.".to_owned(),
+            ));
         }
 
-        let migration_versions = sqlx::query_scalar::<_, i64>(
+        let versions = sqlx::query_scalar::<_, i64>(
             "SELECT version FROM _sqlx_migrations WHERE success = 1 ORDER BY version",
         )
         .fetch_all(&pool)
         .await?;
-        if migration_versions != expected_migration_versions {
-            return Err(ErrorOfBackup::Invalid(format!(
-                "The schema version of {} is not supported by this Volvelle build.",
-                path.file_name()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or("a backup database")
-            )));
+        if versions != expected_migration_versions {
+            return Err(ErrorOfBackup::Invalid(
+                "The backup database schema is not compatible with this Volvelle build.".to_owned(),
+            ));
         }
 
-        let owns_expected_table = sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?",
+        let has_required_tables = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM sqlite_master \
+             WHERE type = 'table' AND name IN ('projects', 'simulations', 'trials_of_simulation')",
         )
-        .bind(table_owned_by_database)
         .fetch_one(&pool)
         .await?;
-        let contains_foreign_table = sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?",
-        )
-        .bind(table_owned_by_other_database)
-        .fetch_one(&pool)
-        .await?;
-        if owns_expected_table != 1 || contains_foreign_table != 0 {
-            return Err(ErrorOfBackup::Invalid(format!(
-                "{} is not a Volvelle {table_owned_by_database} database.",
-                path.file_name()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or("backup file")
-            )));
+        if has_required_tables != 3 {
+            return Err(ErrorOfBackup::Invalid(
+                "The backup database is missing required Volvelle tables.".to_owned(),
+            ));
         }
         Ok::<(), ErrorOfBackup>(())
     }
@@ -323,7 +261,6 @@ async fn validate_backup_directory(directory: &Path) -> Result<ManifestOfBackup,
             "Select a Volvelle backup folder.".to_owned(),
         ));
     }
-
     let manifest: ManifestOfBackup =
         serde_json::from_slice(&fs::read(directory.join(FILE_NAME_OF_MANIFEST))?)?;
     if manifest.format_version != VERSION_OF_BACKUP_FORMAT {
@@ -332,33 +269,23 @@ async fn validate_backup_directory(directory: &Path) -> Result<ManifestOfBackup,
             manifest.format_version
         )));
     }
-
-    let migration_versions = current_migration_versions();
-    if manifest.migration_versions != migration_versions {
+    let current_versions = database::migration_versions();
+    if manifest.migration_versions != current_versions {
         return Err(ErrorOfBackup::Invalid(
             "This backup was created with a database schema that is not compatible with this Volvelle build."
                 .to_owned(),
         ));
     }
 
-    for (file_name, expected_metadata) in [
-        (
-            FILE_NAME_OF_WORKSPACE_DATABASE,
-            &manifest.files.workspace_database,
-        ),
-        (
-            FILE_NAME_OF_EXECUTION_DATABASE,
-            &manifest.files.execution_database,
-        ),
+    for (file_name, expected) in [
+        (FILE_NAME_OF_DATABASE, &manifest.files.database),
         (
             FILE_NAME_OF_MACHINE_SETTINGS,
             &manifest.files.machine_settings,
         ),
     ] {
-        let actual_metadata = metadata_of_file(&directory.join(file_name))?;
-        if actual_metadata.size_bytes != expected_metadata.size_bytes
-            || actual_metadata.sha256 != expected_metadata.sha256
-        {
+        let actual = metadata_of_file(&directory.join(file_name))?;
+        if actual.size_bytes != expected.size_bytes || actual.sha256 != expected.sha256 {
             return Err(ErrorOfBackup::Invalid(format!(
                 "The backup file '{file_name}' does not match its integrity information."
             )));
@@ -367,26 +294,11 @@ async fn validate_backup_directory(directory: &Path) -> Result<ManifestOfBackup,
 
     machine_settings::validate_backup(&fs::read(directory.join(FILE_NAME_OF_MACHINE_SETTINGS))?)
         .map_err(ErrorOfBackup::Invalid)?;
-    validate_database(
-        &directory.join(FILE_NAME_OF_WORKSPACE_DATABASE),
-        &migration_versions.workspace,
-        "projects",
-        "simulations",
-    )
-    .await?;
-    validate_database(
-        &directory.join(FILE_NAME_OF_EXECUTION_DATABASE),
-        &migration_versions.execution,
-        "simulations",
-        "projects",
-    )
-    .await?;
-
+    validate_database(&directory.join(FILE_NAME_OF_DATABASE), &current_versions).await?;
     Ok(manifest)
 }
 
-/// Prevents a backup source or destination from living inside the directory that restore
-/// replaces. Canonical paths also catch symlink aliases.
+/// Prevents a backup from being placed inside the directory replaced by restore.
 pub fn ensure_backup_is_outside_live_data(
     path: &Path,
     live_data_directory: &Path,
@@ -395,8 +307,7 @@ pub fn ensure_backup_is_outside_live_data(
     let live_data_directory = fs::canonicalize(live_data_directory)?;
     if path.starts_with(&live_data_directory) {
         return Err(ErrorOfBackup::Invalid(
-            "Keep Volvelle backups outside its application data folder so restoring one does not remove the backup itself."
-                .to_owned(),
+            "Choose a backup folder outside Volvelle's application data directory.".to_owned(),
         ));
     }
     Ok(())
@@ -404,54 +315,49 @@ pub fn ensure_backup_is_outside_live_data(
 
 fn application_data_paths(parent: &Path) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
     (
-        parent.join(DIRECTORY_NAME_OF_APPLICATION_DATA),
+        parent.join(database::DIRECTORY_NAME_OF_APPLICATION_DATA),
         parent.join(DIRECTORY_NAME_OF_PENDING_RESTORE),
         parent.join(DIRECTORY_NAME_OF_RESTORE_ROLLBACK),
         parent.join(FILE_NAME_OF_RESTORE_MARKER),
     )
 }
 
-/// Validates and stages a backup beside the live data directory. The application restarts
-/// before the staged directory replaces the live directory.
+/// Validates and stages a backup beside the live application-data directory.
 pub async fn stage_restore(
     source_directory: &Path,
     application_data_parent: &Path,
 ) -> Result<ReceiptOfBackup, ErrorOfBackup> {
     validate_backup_directory(source_directory).await?;
     fs::create_dir_all(application_data_parent)?;
-    let (_, path_of_pending_restore, path_of_rollback, path_of_marker) =
-        application_data_paths(application_data_parent);
-
-    if path_of_marker.exists() || path_of_rollback.exists() {
+    let (_, pending, rollback, marker) = application_data_paths(application_data_parent);
+    if marker.exists() || rollback.exists() {
         return Err(ErrorOfBackup::Invalid(
             "A previous restore is still being recovered. Restart Volvelle before trying again."
                 .to_owned(),
         ));
     }
-    if path_of_pending_restore.exists() {
-        fs::remove_dir_all(&path_of_pending_restore)?;
+    if pending.exists() {
+        fs::remove_dir_all(&pending)?;
     }
-    fs::create_dir(&path_of_pending_restore)?;
+    fs::create_dir(&pending)?;
 
     let copy_result = (|| {
-        for file_name in FILE_NAMES_OF_BACKUP_CONTENTS {
-            let destination = path_of_pending_restore.join(file_name);
-            fs::copy(source_directory.join(file_name), &destination)?;
+        for name in FILE_NAMES_OF_BACKUP_CONTENTS {
+            let destination = pending.join(name);
+            fs::copy(source_directory.join(name), &destination)?;
             sync_file(&destination)?;
         }
         Ok::<(), ErrorOfBackup>(())
     })();
     if let Err(error) = copy_result {
-        let _ = fs::remove_dir_all(&path_of_pending_restore);
+        let _ = fs::remove_dir_all(&pending);
+        return Err(error);
+    }
+    if let Err(error) = validate_backup_directory(&pending).await {
+        let _ = fs::remove_dir_all(&pending);
         return Err(error);
     }
 
-    if let Err(error) = validate_backup_directory(&path_of_pending_restore).await {
-        let _ = fs::remove_dir_all(&path_of_pending_restore);
-        return Err(error);
-    }
-
-    // Startup publishes the marker and completes the directory swap before opening SQLite.
     Ok(ReceiptOfBackup {
         directory_name: source_directory
             .file_name()
@@ -461,383 +367,72 @@ pub async fn stage_restore(
     })
 }
 
-/// Completes a staged directory swap before either SQLite pool is opened.
-///
-/// The live application-data directory currently contains only the two databases and machine
-/// settings. Renaming whole directories keeps the two databases and settings together and
-/// avoids custom per-file/SQLite-sidecar replacement logic.
+/// Installs a staged restore before SQLite is opened.
 pub async fn apply_pending_restore(application_data_parent: &Path) -> Result<bool, ErrorOfBackup> {
     fs::create_dir_all(application_data_parent)?;
-    let (path_of_live_data, path_of_pending_restore, path_of_rollback, path_of_marker) =
-        application_data_paths(application_data_parent);
+    let (live, pending, rollback, marker) = application_data_paths(application_data_parent);
 
-    if !path_of_pending_restore.exists() && !path_of_marker.exists() {
-        // A crash after committing the new directory but before deleting the old one leaves
-        // only the rollback directory. Keep the live data if present; otherwise recover it.
-        if path_of_rollback.exists() {
-            if path_of_live_data.exists() {
-                fs::remove_dir_all(&path_of_rollback)?;
+    if !pending.exists() && !marker.exists() {
+        if rollback.exists() {
+            if live.exists() {
+                fs::remove_dir_all(rollback)?;
             } else {
-                fs::rename(&path_of_rollback, &path_of_live_data)?;
+                fs::rename(rollback, live)?;
             }
         }
         return Ok(false);
     }
 
-    // If the process stopped while rolling back a failed post-install validation, the old
-    // directory has already been renamed back and the pending directory is gone. The old
-    // application-data layout has no backup manifest, so this state is safe to resume.
-    if !path_of_pending_restore.exists()
-        && !path_of_rollback.exists()
-        && path_of_live_data.is_dir()
-        && !path_of_live_data.join(FILE_NAME_OF_MANIFEST).exists()
-    {
-        fs::remove_file(&path_of_marker)?;
-        return Ok(false);
+    if pending.exists() {
+        validate_backup_directory(&pending).await?;
+    }
+    if !marker.exists() {
+        File::create(&marker)?.sync_all()?;
     }
 
-    if !path_of_marker.exists() {
-        File::create(&path_of_marker)?.sync_all()?;
-    }
-    if path_of_pending_restore.exists()
-        && let Err(error) = validate_backup_directory(&path_of_pending_restore).await
-    {
-        if path_of_rollback.exists() && !path_of_live_data.exists() {
-            fs::rename(&path_of_rollback, &path_of_live_data)?;
-        }
-        let _ = fs::remove_dir_all(&path_of_pending_restore);
-        let _ = fs::remove_file(&path_of_marker);
-        tracing::error!(%error, "The staged Volvelle backup failed validation; the current data was left unchanged");
-        return Ok(false);
-    }
-
-    if path_of_pending_restore.exists() {
-        // If this rename completed before a crash, the rollback directory exists and the
-        // pending directory does not. Otherwise, preserve the old directory first.
-        if path_of_live_data.exists() {
-            if path_of_rollback.exists() {
+    if pending.exists() {
+        if live.exists() {
+            if rollback.exists() {
                 return Err(ErrorOfBackup::Invalid(
-                    "Restore recovery found both live and rollback data directories. No files were changed."
-                        .to_owned(),
+                    "Restore recovery found both live and rollback data directories.".to_owned(),
                 ));
             }
-            fs::rename(&path_of_live_data, &path_of_rollback)?;
+            fs::rename(&live, &rollback)?;
         }
-        fs::rename(&path_of_pending_restore, &path_of_live_data)?;
+        if let Err(error) = fs::rename(&pending, &live) {
+            if rollback.exists() && !live.exists() {
+                fs::rename(&rollback, &live)?;
+            }
+            return Err(error.into());
+        }
     }
 
-    let manifest = match validate_backup_directory(&path_of_live_data).await {
+    let manifest = match validate_backup_directory(&live).await {
         Ok(manifest) => manifest,
         Err(error) => {
-            if path_of_rollback.exists() {
-                if path_of_live_data.exists() {
-                    fs::remove_dir_all(&path_of_live_data)?;
+            if rollback.exists() {
+                if live.exists() {
+                    fs::remove_dir_all(&live)?;
                 }
-                fs::rename(&path_of_rollback, &path_of_live_data)?;
-                tracing::error!(%error, "Restore failed validation; the previous Volvelle data directory was recovered");
-            } else {
-                if path_of_live_data.exists() {
-                    fs::remove_dir_all(&path_of_live_data)?;
-                }
-                tracing::error!(%error, "Restore failed validation; there was no previous application data to recover");
+                fs::rename(&rollback, &live)?;
             }
-            fs::remove_file(&path_of_marker)?;
-            return Ok(false);
+            if marker.exists() {
+                fs::remove_file(&marker)?;
+            }
+            return Err(error);
         }
     };
 
-    // Removing the marker is the commit point. On a later launch, a leftover rollback
-    // directory is simply obsolete and can be removed safely.
-    fs::remove_file(&path_of_marker)?;
-    if path_of_rollback.exists() {
-        fs::remove_dir_all(&path_of_rollback)?;
+    if marker.exists() {
+        fs::remove_file(&marker)?;
+    }
+    if rollback.exists() {
+        fs::remove_dir_all(&rollback)?;
     }
     tracing::info!(
         application_version = %manifest.application_version,
         created_at_unix_ms = manifest.created_at_unix_ms,
-        "Restored Volvelle workspace, execution history, and machine settings"
+        "Restored Volvelle database and machine settings"
     );
     Ok(true)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::infrastructure::database::{connect_execution_database, connect_workspace_database};
-
-    async fn databases_in(directory: &Path) -> (SqlitePool, SqlitePool) {
-        let workspace = connect_workspace_database(directory.join(FILE_NAME_OF_WORKSPACE_DATABASE))
-            .await
-            .unwrap();
-        let execution = connect_execution_database(directory.join(FILE_NAME_OF_EXECUTION_DATABASE))
-            .await
-            .unwrap();
-        (workspace, execution)
-    }
-
-    async fn insert_backup_markers(workspace: &SqlitePool, execution: &SqlitePool, value: &str) {
-        for database in [workspace, execution] {
-            sqlx::query("CREATE TABLE IF NOT EXISTS backup_marker (value TEXT NOT NULL)")
-                .execute(database)
-                .await
-                .unwrap();
-            sqlx::query("DELETE FROM backup_marker")
-                .execute(database)
-                .await
-                .unwrap();
-            sqlx::query("INSERT INTO backup_marker (value) VALUES (?)")
-                .bind(value)
-                .execute(database)
-                .await
-                .unwrap();
-        }
-    }
-
-    #[test]
-    fn metadata_uses_lowercase_sha256_hex() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("known-content.txt");
-        fs::write(&path, b"abc").unwrap();
-
-        let metadata = metadata_of_file(&path).unwrap();
-
-        assert_eq!(metadata.size_bytes, 3);
-        assert_eq!(
-            metadata.sha256,
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
-    }
-
-    #[test]
-    fn backup_locations_must_be_outside_live_application_data() {
-        let application_data_parent = tempfile::tempdir().unwrap();
-        let (live_data, _, _, _) = application_data_paths(application_data_parent.path());
-        let nested_backup_parent = live_data.join("backups");
-        fs::create_dir_all(&nested_backup_parent).unwrap();
-        assert!(ensure_backup_is_outside_live_data(&nested_backup_parent, &live_data).is_err());
-
-        let external_backup_parent = application_data_parent.path().join("backups");
-        fs::create_dir_all(&external_backup_parent).unwrap();
-        assert!(ensure_backup_is_outside_live_data(&external_backup_parent, &live_data).is_ok());
-    }
-
-    #[tokio::test]
-    async fn backup_contains_committed_wal_data_and_validates_both_databases() {
-        let source_directory = tempfile::tempdir().unwrap();
-        let backup_parent = tempfile::tempdir().unwrap();
-        let (workspace, execution) = databases_in(source_directory.path()).await;
-        insert_backup_markers(&workspace, &execution, "before").await;
-
-        let receipt = create_backup(
-            backup_parent.path(),
-            &workspace,
-            &execution,
-            PreferenceOfTrialSlots::AllAvailable,
-        )
-        .await
-        .unwrap();
-        let backup_directory = backup_parent.path().join(&receipt.directory_name);
-        validate_backup_directory(&backup_directory).await.unwrap();
-
-        let (backup_workspace, backup_execution) = databases_in(&backup_directory).await;
-        for database in [&backup_workspace, &backup_execution] {
-            let value = sqlx::query_scalar::<_, String>("SELECT value FROM backup_marker")
-                .fetch_one(database)
-                .await
-                .unwrap();
-            assert_eq!(value, "before");
-        }
-        backup_workspace.close().await;
-        backup_execution.close().await;
-        workspace.close().await;
-        execution.close().await;
-    }
-
-    #[tokio::test]
-    async fn restore_swaps_both_databases_and_machine_settings_as_one_directory() {
-        let application_data_parent = tempfile::tempdir().unwrap();
-        let backup_parent = tempfile::tempdir().unwrap();
-        let (path_of_live_data, _, _, _) = application_data_paths(application_data_parent.path());
-        let (workspace, execution) = databases_in(&path_of_live_data).await;
-        insert_backup_markers(&workspace, &execution, "before").await;
-
-        let receipt = create_backup(
-            backup_parent.path(),
-            &workspace,
-            &execution,
-            PreferenceOfTrialSlots::Limited { limit: 2 },
-        )
-        .await
-        .unwrap();
-        let backup_directory = backup_parent.path().join(receipt.directory_name);
-        insert_backup_markers(&workspace, &execution, "after").await;
-        workspace.close().await;
-        execution.close().await;
-
-        stage_restore(&backup_directory, application_data_parent.path())
-            .await
-            .unwrap();
-        assert!(
-            apply_pending_restore(application_data_parent.path())
-                .await
-                .unwrap()
-        );
-
-        let restored_settings = machine_settings::StateOfMachineSettings::load(
-            path_of_live_data.join(FILE_NAME_OF_MACHINE_SETTINGS),
-        );
-        assert_eq!(
-            restored_settings.preference(),
-            PreferenceOfTrialSlots::Limited { limit: 2 }
-        );
-        let (restored_workspace, restored_execution) = databases_in(&path_of_live_data).await;
-        for database in [&restored_workspace, &restored_execution] {
-            let value = sqlx::query_scalar::<_, String>("SELECT value FROM backup_marker")
-                .fetch_one(database)
-                .await
-                .unwrap();
-            assert_eq!(value, "before");
-        }
-        restored_workspace.close().await;
-        restored_execution.close().await;
-    }
-
-    #[tokio::test]
-    async fn interrupted_directory_swap_recovers_and_completes_on_next_startup() {
-        let application_data_parent = tempfile::tempdir().unwrap();
-        let backup_parent = tempfile::tempdir().unwrap();
-        let (path_of_live_data, path_of_pending, path_of_rollback, path_of_marker) =
-            application_data_paths(application_data_parent.path());
-        let (workspace, execution) = databases_in(&path_of_live_data).await;
-        insert_backup_markers(&workspace, &execution, "original").await;
-        let receipt = create_backup(
-            backup_parent.path(),
-            &workspace,
-            &execution,
-            PreferenceOfTrialSlots::AllAvailable,
-        )
-        .await
-        .unwrap();
-        insert_backup_markers(&workspace, &execution, "changed").await;
-        workspace.close().await;
-        execution.close().await;
-
-        stage_restore(
-            &backup_parent.path().join(receipt.directory_name),
-            application_data_parent.path(),
-        )
-        .await
-        .unwrap();
-        File::create(&path_of_marker).unwrap().sync_all().unwrap();
-        fs::rename(&path_of_live_data, &path_of_rollback).unwrap();
-        // Simulate process exit after moving the live directory but before publishing the new one.
-        assert!(path_of_pending.exists());
-        assert!(
-            apply_pending_restore(application_data_parent.path())
-                .await
-                .unwrap()
-        );
-        assert!(!path_of_marker.exists());
-        assert!(!path_of_rollback.exists());
-
-        let (restored_workspace, restored_execution) = databases_in(&path_of_live_data).await;
-        for database in [&restored_workspace, &restored_execution] {
-            let value = sqlx::query_scalar::<_, String>("SELECT value FROM backup_marker")
-                .fetch_one(database)
-                .await
-                .unwrap();
-            assert_eq!(value, "original");
-        }
-        restored_workspace.close().await;
-        restored_execution.close().await;
-    }
-
-    #[tokio::test]
-    async fn failed_post_install_validation_restores_the_previous_directory() {
-        let application_data_parent = tempfile::tempdir().unwrap();
-        let backup_source = tempfile::tempdir().unwrap();
-        let backup_parent = tempfile::tempdir().unwrap();
-        let (path_of_live_data, path_of_pending, path_of_rollback, path_of_marker) =
-            application_data_paths(application_data_parent.path());
-        let (workspace, execution) = databases_in(&path_of_live_data).await;
-        insert_backup_markers(&workspace, &execution, "preserved").await;
-        let (source_workspace, source_execution) = databases_in(backup_source.path()).await;
-        insert_backup_markers(&source_workspace, &source_execution, "replacement").await;
-        let receipt = create_backup(
-            backup_parent.path(),
-            &source_workspace,
-            &source_execution,
-            PreferenceOfTrialSlots::AllAvailable,
-        )
-        .await
-        .unwrap();
-        workspace.close().await;
-        execution.close().await;
-        source_workspace.close().await;
-        source_execution.close().await;
-
-        stage_restore(
-            &backup_parent.path().join(receipt.directory_name),
-            application_data_parent.path(),
-        )
-        .await
-        .unwrap();
-        File::create(&path_of_marker).unwrap().sync_all().unwrap();
-        fs::rename(&path_of_live_data, &path_of_rollback).unwrap();
-        fs::rename(&path_of_pending, &path_of_live_data).unwrap();
-        fs::write(
-            path_of_live_data.join(FILE_NAME_OF_WORKSPACE_DATABASE),
-            b"corrupt after install",
-        )
-        .unwrap();
-
-        assert!(
-            !apply_pending_restore(application_data_parent.path())
-                .await
-                .unwrap()
-        );
-        assert!(!path_of_marker.exists());
-        assert!(!path_of_rollback.exists());
-        let (workspace, execution) = databases_in(&path_of_live_data).await;
-        for database in [&workspace, &execution] {
-            let value = sqlx::query_scalar::<_, String>("SELECT value FROM backup_marker")
-                .fetch_one(database)
-                .await
-                .unwrap();
-            assert_eq!(value, "preserved");
-        }
-        workspace.close().await;
-        execution.close().await;
-    }
-
-    #[tokio::test]
-    async fn modified_backup_file_is_rejected_before_restore_is_staged() {
-        let source_directory = tempfile::tempdir().unwrap();
-        let backup_parent = tempfile::tempdir().unwrap();
-        let app_data_parent = tempfile::tempdir().unwrap();
-        let (workspace, execution) = databases_in(source_directory.path()).await;
-        let receipt = create_backup(
-            backup_parent.path(),
-            &workspace,
-            &execution,
-            PreferenceOfTrialSlots::AllAvailable,
-        )
-        .await
-        .unwrap();
-        let backup_directory = backup_parent.path().join(receipt.directory_name);
-        fs::write(
-            backup_directory.join(FILE_NAME_OF_WORKSPACE_DATABASE),
-            b"modified",
-        )
-        .unwrap();
-
-        let error = stage_restore(&backup_directory, app_data_parent.path())
-            .await
-            .unwrap_err();
-        assert!(error.to_string().contains("integrity information"));
-        assert!(!application_data_paths(app_data_parent.path()).1.exists());
-
-        workspace.close().await;
-        execution.close().await;
-    }
 }

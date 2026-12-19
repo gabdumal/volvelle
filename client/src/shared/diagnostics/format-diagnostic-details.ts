@@ -1,7 +1,6 @@
 import { ErrorForInvalidCommandResponse } from "@/shared/api/error-for-invalid-command-response";
 import { ErrorFromCommandApi } from "@/shared/api/error-from-command-api";
 import { ErrorFromCommandTransport } from "@/shared/api/error-from-command-transport";
-import { ErrorForInvalidApiResponse } from "@/shared/api/validation-of-api-response";
 import { describeUnknownValue } from "@/shared/lib/describe-unknown-value";
 import { EMPTY } from "@/shared/lib/utils";
 
@@ -36,21 +35,10 @@ const getDiagnosticDetails = (error: unknown): string => {
       lines.push(`Received response: ${error.responseDescription}`);
     }
 
-    if (error instanceof ErrorForInvalidApiResponse) {
-      lines.push("Response validation issues:");
-      for (const issue of error.issues) {
-        const path = issue.path.map((segment) => String(segment)).join(".");
-        lines.push(
-          `- ${path.length > EMPTY ? path : "<response>"}: ${issue.message} (${issue.code})`,
-        );
-      }
-    }
-
     if (
       (error instanceof ErrorFromCommandTransport ||
         (!(error instanceof ErrorFromCommandApi) &&
-          !(error instanceof ErrorForInvalidCommandResponse) &&
-          !(error instanceof ErrorForInvalidApiResponse))) &&
+          !(error instanceof ErrorForInvalidCommandResponse))) &&
       "cause" in error
     ) {
       lines.push(`Underlying cause: ${describeCause(error.cause)}`);

@@ -58,24 +58,25 @@ where
     S: ServiceForLudiiGame + Send + 'static,
 {
     let inspection = persistence::get_inspection_of_prototype(database, id_of_prototype).await?;
-    let existing_variants =
-        persistence::list_variants_of_prototype(database, id_of_prototype).await?;
     let selections_for_ludii = inspection
         .selections_for_ludii(&option_selections)
         .map_err(|error| ErrorOfVariantPersistence::InvalidOptionSelection(error.to_string()))?;
     let matching_origins = inspection.all_matching_origins(&option_selections);
+    let variant = Variant::build(AttributesOfVariant {
+        id_of_prototype,
+        name,
+        notes,
+        option_selections,
+        origins: matching_origins,
+        is_active,
+    })
+    .map_err(|error| ErrorOfVariantPersistence::InvalidOptionSelection(error.to_string()))?;
 
-    if let Some(existing_variant) = existing_variants.into_iter().find(|variant| {
-        canonicalize_selections(variant.option_selections().to_vec())
-            == canonicalize_selections(option_selections.clone())
-    }) {
+    if persistence::variant_configuration_exists(database, &variant).await? {
         let (id_of_variant, already_existed) =
-            persistence::insert_or_reuse_variant(database, &existing_variant, &inspection).await?;
-        let variants = persistence::list_variants_of_prototype(database, id_of_prototype).await?;
-        let variant = variants
-            .into_iter()
-            .find(|variant| variant.id() == &id_of_variant)
-            .ok_or(ErrorOfVariantPersistence::VariantNotFound)?;
+            persistence::insert_or_reuse_variant(database, &variant, &inspection).await?;
+        let variant =
+            persistence::get_variant_of_prototype(database, id_of_prototype, id_of_variant).await?;
         return Ok(ResultOfVariantCreation {
             variant,
             already_existed,
@@ -85,9 +86,8 @@ where
     // Keep JVM work outside SQLite transactions; the immutable inspection/source snapshot
     // is sufficient to compile the requested structured configuration.
     let content_of_source = persistence::get_prototype_source(database, id_of_prototype).await?;
-    let selections_for_compilation = selections_for_ludii.clone();
     let compilation = tauri::async_runtime::spawn_blocking(move || {
-        ludii_service.compile_game(&content_of_source, &selections_for_compilation)
+        ludii_service.compile_game(&content_of_source, &selections_for_ludii)
     })
     .await
     .map_err(|error| {
@@ -133,23 +133,11 @@ where
         ));
     }
 
-    let variant = Variant::build(AttributesOfVariant {
-        id_of_prototype,
-        name,
-        notes,
-        option_selections,
-        origins: matching_origins,
-        is_active,
-    })
-    .map_err(|error| ErrorOfVariantPersistence::InvalidOptionSelection(error.to_string()))?;
-
+    // Another request may have created this configuration while Ludii compiled it.
     let (id_of_variant, already_existed) =
         persistence::insert_or_reuse_variant(database, &variant, &inspection).await?;
-    let variants = persistence::list_variants_of_prototype(database, id_of_prototype).await?;
-    let variant = variants
-        .into_iter()
-        .find(|variant| variant.id() == &id_of_variant)
-        .ok_or(ErrorOfVariantPersistence::VariantNotFound)?;
+    let variant =
+        persistence::get_variant_of_prototype(database, id_of_prototype, id_of_variant).await?;
     Ok(ResultOfVariantCreation {
         variant,
         already_existed,
@@ -177,19 +165,5 @@ pub async fn update_annotations_of_variant(
         annotations,
     )
     .await?;
-    let variants = persistence::list_variants_of_prototype(database, id_of_prototype).await?;
-    variants
-        .into_iter()
-        .find(|variant| variant.id() == &id_of_variant)
-        .ok_or(ErrorOfVariantPersistence::VariantNotFound)
-}
-
-fn canonicalize_selections(mut selections: Vec<OptionSelection>) -> Vec<OptionSelection> {
-    selections.sort_by_key(|selection| {
-        (
-            selection.id_of_option.to_string(),
-            selection.id_of_option_item.to_string(),
-        )
-    });
-    selections
+    persistence::get_variant_of_prototype(database, id_of_prototype, id_of_variant).await
 }

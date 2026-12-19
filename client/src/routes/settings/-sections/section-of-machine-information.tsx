@@ -1,4 +1,4 @@
-import type { MachineSettings } from "@/features/machine/data-access/schemas-of-machine-settings";
+import type { ResponseOfMachineSettings_Serialize as ResponseOfMachineSettings } from "@/shared/api/generated/machine/commands";
 
 import {
   EntryOfDescriptionList,
@@ -7,7 +7,7 @@ import {
 import { FieldLegend, FieldSet } from "@/shared/components/ui/field";
 import { formatMemoryInGibibytes } from "@/shared/lib/format-memory-in-gibibytes";
 
-type Props = Pick<MachineSettings, "capabilities">;
+type Props = Pick<ResponseOfMachineSettings, "capabilities">;
 
 const SectionOfMachineInformation = ({ capabilities }: Props) => (
   <FieldSet>

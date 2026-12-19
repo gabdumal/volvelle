@@ -66,7 +66,7 @@ pub async fn insert_simulation(
 }
 
 /// Persists the immutable Simulation snapshot and all initial Trial identities atomically.
-pub(crate) async fn insert_simulation_with_trial_ids_and_seeds(
+async fn insert_simulation_with_trial_ids_and_seeds(
     database: &SqlitePool,
     simulation: &Simulation,
     trial_ids: &[IdOfTrial],
@@ -244,92 +244,6 @@ pub async fn list_simulations_of_variant(
     rows.into_iter().map(build_simulation_from_row).collect()
 }
 
-/// Deletes terminal Simulation history for a Variant in the execution database.
-/// The workspace database is deliberately not involved in this transaction.
-pub async fn delete_simulations_of_variant(
-    execution_database: &SqlitePool,
-    id_of_variant: IdOfVariant,
-) -> Result<(), ErrorOfSimulationPersistence> {
-    delete_simulations_of_variants(execution_database, &[id_of_variant]).await
-}
-
-pub async fn delete_simulations_of_variants(
-    execution_database: &SqlitePool,
-    id_of_variants: &[IdOfVariant],
-) -> Result<(), ErrorOfSimulationPersistence> {
-    let variant_ids = id_of_variants
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>();
-    delete_simulations_for_variant_ids(execution_database, &variant_ids).await
-}
-
-/// Performs explicit best-effort cross-database cleanup before a workspace Project
-/// is deleted. No cross-database transaction or foreign key is involved.
-pub async fn delete_simulations_of_project_in_workspace(
-    execution_database: &SqlitePool,
-    workspace_database: &SqlitePool,
-    id_of_project: IdOfProject,
-) -> Result<(), ErrorOfSimulationPersistence> {
-    let variant_ids = sqlx::query_scalar::<_, String>(
-        "SELECT variants.id FROM variants_of_prototype AS variants \
-         INNER JOIN prototypes ON prototypes.id = variants.id_of_prototype \
-         WHERE prototypes.id_of_project = ?",
-    )
-    .bind(id_of_project.to_string())
-    .fetch_all(workspace_database)
-    .await?;
-    delete_simulations_for_variant_ids(execution_database, &variant_ids).await
-}
-
-async fn delete_simulations_for_variant_ids(
-    execution_database: &SqlitePool,
-    variant_ids: &[String],
-) -> Result<(), ErrorOfSimulationPersistence> {
-    if variant_ids.is_empty() {
-        return Ok(());
-    }
-
-    // Stay below SQLite's conservative bind-parameter limit even for a Prototype
-    // or Project with a very large number of Variants. One transaction still makes
-    // the complete execution-history cleanup atomic within this database.
-    const MAXIMUM_VARIANTS_PER_QUERY: usize = 500;
-    let mut transaction = execution_database.begin_with("BEGIN IMMEDIATE").await?;
-
-    for variant_id_chunk in variant_ids.chunks(MAXIMUM_VARIANTS_PER_QUERY) {
-        let mut query = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
-            "SELECT EXISTS(SELECT 1 FROM simulations WHERE id_of_variant IN (",
-        );
-        let mut separated = query.separated(", ");
-        for id in variant_id_chunk {
-            separated.push_bind(id);
-        }
-        separated.push_unseparated(") AND status NOT IN ('completed','cancelled','failed'))");
-        let has_active = query
-            .build_query_scalar::<i64>()
-            .fetch_one(&mut *transaction)
-            .await?;
-        if has_active != 0 {
-            return Err(ErrorOfSimulationPersistence::SimulationNotInactive);
-        }
-    }
-
-    for variant_id_chunk in variant_ids.chunks(MAXIMUM_VARIANTS_PER_QUERY) {
-        let mut query = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
-            "DELETE FROM simulations WHERE id_of_variant IN (",
-        );
-        let mut separated = query.separated(", ");
-        for id in variant_id_chunk {
-            separated.push_bind(id);
-        }
-        separated.push_unseparated(")");
-        query.build().execute(&mut *transaction).await?;
-    }
-
-    transaction.commit().await?;
-    Ok(())
-}
-
 pub async fn update_lifecycle_status(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
@@ -409,75 +323,71 @@ pub async fn update_lifecycle_status(
     Ok(())
 }
 
-/// Resolves Simulation ancestry only against the workspace database. The execution
-/// record contains an opaque Variant ID and remains readable even after workspace edits.
-pub async fn get_simulation_with_workspace(
-    execution_database: &SqlitePool,
-    workspace_database: &SqlitePool,
+/// Loads a Simulation together with the workspace ancestry used by its navigation links.
+pub async fn get_simulation_with_ancestry(
+    database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
 ) -> Result<SimulationWithAncestry, ErrorOfSimulationPersistence> {
-    let simulation = get_simulation(execution_database, id_of_simulation).await?;
-    let row = sqlx::query_as::<_, (String, String)>(
-        "SELECT variants.id_of_prototype, prototypes.id_of_project \
-         FROM variants_of_prototype AS variants \
+    let row = sqlx::query_as::<_, RowOfSimulationWithAncestry>(
+        "SELECT simulations.id, simulations.name, simulations.notes, \
+         simulations.json_of_configuration, simulations.fingerprint_of_configuration, \
+         simulations.status, simulations.message_of_failure, simulations.created_at, \
+         simulations.updated_at, simulations.started_at, simulations.finished_at, \
+         variants.id_of_prototype, prototypes.id_of_project \
+         FROM simulations \
+         INNER JOIN variants_of_prototype AS variants ON variants.id = simulations.id_of_variant \
          INNER JOIN prototypes ON prototypes.id = variants.id_of_prototype \
-         WHERE variants.id = ?",
+         WHERE simulations.id = ?",
     )
-    .bind(simulation.configuration().variant.id.to_string())
-    .fetch_optional(workspace_database)
+    .bind(id_of_simulation.to_string())
+    .fetch_optional(database)
     .await?
-    .ok_or(ErrorOfSimulationPersistence::VariantNotFound)?;
-    let id_of_prototype = row.0.parse::<IdOfPrototype>().map_err(|error| {
-        ErrorOfSimulationPersistence::InvalidStoredData(format!(
-            "invalid owning prototype identifier: {error}"
-        ))
-    })?;
-    let id_of_project = row.1.parse::<IdOfProject>().map_err(|error| {
-        ErrorOfSimulationPersistence::InvalidStoredData(format!(
-            "invalid owning project identifier: {error}"
-        ))
-    })?;
-    Ok(SimulationWithAncestry {
-        simulation,
-        id_of_project,
-        id_of_prototype,
-    })
+    .ok_or(ErrorOfSimulationPersistence::SimulationNotFound)?;
+    build_simulation_with_ancestry(row)
 }
 
-pub async fn list_ids_of_simulations_of_project_in_workspace(
-    execution_database: &SqlitePool,
-    workspace_database: &SqlitePool,
+pub async fn list_ids_of_simulations_of_project(
+    database: &SqlitePool,
     id_of_project: IdOfProject,
 ) -> Result<Vec<IdOfSimulation>, ErrorOfSimulationPersistence> {
-    let variants = sqlx::query_scalar::<_, String>(
-        "SELECT variants.id FROM variants_of_prototype AS variants \
+    let ids = sqlx::query_scalar::<_, String>(
+        "SELECT simulations.id FROM simulations \
+         INNER JOIN variants_of_prototype AS variants ON variants.id = simulations.id_of_variant \
          INNER JOIN prototypes ON prototypes.id = variants.id_of_prototype \
-         WHERE prototypes.id_of_project = ?",
+         WHERE prototypes.id_of_project = ? \
+         ORDER BY CASE simulations.status WHEN 'queued' THEN 0 WHEN 'paused' THEN 1 WHEN 'pausing' THEN 2 WHEN 'running' THEN 3 ELSE 4 END, simulations.created_at, simulations.id",
     )
     .bind(id_of_project.to_string())
-    .fetch_all(workspace_database)
+    .fetch_all(database)
     .await?;
-    if variants.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let mut query = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
-        "SELECT id FROM simulations WHERE id_of_variant IN (",
-    );
-    let mut separated = query.separated(", ");
-    for variant in &variants {
-        separated.push_bind(variant);
-    }
-    separated.push_unseparated(") ORDER BY CASE status WHEN 'queued' THEN 0 WHEN 'paused' THEN 1 WHEN 'pausing' THEN 2 WHEN 'running' THEN 3 ELSE 4 END, created_at, id");
-    let ids = query
-        .build_query_scalar::<String>()
-        .fetch_all(execution_database)
-        .await?;
     ids.into_iter()
         .map(|id| {
             id.parse::<IdOfSimulation>().map_err(|error| {
                 ErrorOfSimulationPersistence::InvalidStoredData(format!(
                     "invalid simulation identifier: {error}"
+                ))
+            })
+        })
+        .collect()
+}
+
+pub async fn list_ids_of_simulations_of_prototype(
+    database: &SqlitePool,
+    id_of_prototype: IdOfPrototype,
+) -> Result<Vec<IdOfSimulation>, ErrorOfSimulationPersistence> {
+    let ids = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM simulations WHERE id_of_variant IN ( \
+         SELECT id FROM variants_of_prototype WHERE id_of_prototype = ? \
+         ) ORDER BY CASE status WHEN 'queued' THEN 0 WHEN 'paused' THEN 1 WHEN 'pausing' THEN 2 WHEN 'running' THEN 3 ELSE 4 END, created_at, id",
+    )
+    .bind(id_of_prototype.to_string())
+    .fetch_all(database)
+    .await?;
+    ids.into_iter()
+        .map(|id| {
+            id.parse::<IdOfSimulation>().map_err(|error| {
+                ErrorOfSimulationPersistence::InvalidStoredData(format!(
+                    "invalid Simulation identifier: {error}"
                 ))
             })
         })

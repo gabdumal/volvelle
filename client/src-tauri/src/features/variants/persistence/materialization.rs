@@ -84,11 +84,7 @@ async fn insert_options_and_origin_definitions(
             .execute(&mut *connection)
             .await?;
 
-            for id_of_item in option_definition
-                .ids_of_allowed_items
-                .iter()
-                .filter(|id_of_item| **id_of_item != option_definition.id_of_base_item)
-            {
+            for id_of_item in &option_definition.ids_of_allowed_items {
                 sqlx::query(
                     "INSERT INTO items_allowed_by_origin_option (id_of_origin_definition, id_of_option, id_of_option_item, id_of_prototype) VALUES (?, ?, ?, ?)",
                 )

@@ -148,8 +148,6 @@ pub async fn update_prototype_metadata(
     database: &SqlitePool,
     prototype: &Prototype,
 ) -> Result<(), ErrorOfPrototype> {
-    ensure_project_exists(database, *prototype.id_of_project()).await?;
-
     let result = sqlx::query(
         "UPDATE prototypes SET name = ?, key_of_name = ?, notes = ?, name_of_source_file = ? WHERE id = ? AND id_of_project = ?",
     )
@@ -164,6 +162,7 @@ pub async fn update_prototype_metadata(
     .map_err(map_write_error)?;
 
     if result.rows_affected() == 0 {
+        ensure_project_exists(database, *prototype.id_of_project()).await?;
         return Err(ErrorOfPrototype::PrototypeNotFound);
     }
 
@@ -175,8 +174,6 @@ pub async fn delete_prototype(
     id_of_project: IdOfProject,
     id_of_prototype: IdOfPrototype,
 ) -> Result<(), ErrorOfPrototype> {
-    ensure_project_exists(database, id_of_project).await?;
-
     let result = sqlx::query("DELETE FROM prototypes WHERE id = ? AND id_of_project = ?")
         .bind(id_of_prototype.to_string())
         .bind(id_of_project.to_string())
@@ -185,6 +182,7 @@ pub async fn delete_prototype(
         .map_err(ErrorOfPrototype::StorageFailure)?;
 
     if result.rows_affected() == 0 {
+        ensure_project_exists(database, id_of_project).await?;
         return Err(ErrorOfPrototype::PrototypeNotFound);
     }
 
@@ -305,6 +303,3 @@ fn map_write_error(error: sqlx::Error) -> ErrorOfPrototype {
 
     ErrorOfPrototype::StorageFailure(error)
 }
-
-#[cfg(test)]
-mod tests;

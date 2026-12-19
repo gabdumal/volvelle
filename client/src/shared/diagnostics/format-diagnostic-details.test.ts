@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-import { z } from "zod";
 
 import { ErrorForInvalidCommandResponse } from "@/shared/api/error-for-invalid-command-response";
 import { ErrorFromCommandApi } from "@/shared/api/error-from-command-api";
 import { ErrorFromCommandTransport } from "@/shared/api/error-from-command-transport";
-import { ErrorForInvalidApiResponse } from "@/shared/api/validation-of-api-response";
 import { getDiagnosticDetails } from "@/shared/diagnostics/format-diagnostic-details";
 
 interface ErrorFromTestCommand {
@@ -25,18 +23,6 @@ class ErrorFromTestApi extends ErrorFromCommandApi<ErrorFromTestCommand> {
     );
   }
 }
-
-const SCHEMA_OF_TEST_RESPONSE = z.object({ name: z.string() });
-const VALUE_OF_INVALID_NAME = 42;
-
-const getInvalidResponseError = (): ErrorForInvalidApiResponse => {
-  const result = SCHEMA_OF_TEST_RESPONSE.safeParse({ name: VALUE_OF_INVALID_NAME });
-  if (result.success) {
-    throw new Error("The test fixture unexpectedly satisfied the schema.");
-  }
-
-  return new ErrorForInvalidApiResponse("test resource", result.error);
-};
 
 describe("getDiagnosticDetails", () => {
   it("includes a transport cause without exposing a stack trace", () => {
@@ -69,14 +55,6 @@ describe("getDiagnosticDetails", () => {
 
     expect(details).toContain("Backend error code: NAME_IS_REQUIRED");
     expect(details).toContain("Affected field: name");
-  });
-
-  it("includes validation issue paths without serializing the rejected payload", () => {
-    const details = getDiagnosticDetails(getInvalidResponseError());
-
-    expect(details).toContain("Response validation issues:");
-    expect(details).toContain("name: Invalid input: expected string, received number");
-    expect(details).not.toContain("42");
   });
 
   it("summarizes malformed object responses without exposing their values", () => {

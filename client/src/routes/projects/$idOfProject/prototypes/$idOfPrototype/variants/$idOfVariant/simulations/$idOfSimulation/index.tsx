@@ -21,7 +21,6 @@ import { useSimulationDetails } from "@/routes/projects/$idOfProject/prototypes/
 import { Route as RouteOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
 import { Feedback } from "@/shared/components/feedback/feedback";
-import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
 import { ActionsOfDetailsOfResource } from "@/shared/components/resources/actions-of-details-of-resource";
 import {
@@ -31,15 +30,11 @@ import {
 import { EntryOfDescriptionList } from "@/shared/components/resources/list-of-description-entries";
 import { SectionOfDetailsOfResource } from "@/shared/components/resources/section-of-details-of-resource";
 import { EMPTY } from "@/shared/lib/utils";
-import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
-import { startInfiniteQueryOfRoute, startQueryOfRoute } from "@/shared/router/loading-of-resource";
 
 interface PropsOfPageToViewSimulationDetails {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
   idOfPrototype: string;
-  onRetryPageData: () => Promise<void>;
-  refreshErrorOfPageData: Error | null;
   simulation: ResponseOfSimulationDetails;
 }
 
@@ -50,24 +45,19 @@ const PageToViewSimulationDetails = ({
   ancestors,
   idOfProject,
   idOfPrototype,
-  onRetryPageData,
-  refreshErrorOfPageData,
   simulation,
 }: PropsOfPageToViewSimulationDetails) => {
   const {
     errorOfLifecycleAction,
-    errorOfLoadingMoreTrials,
     handleCancel,
     handlePause,
     handleResume,
-    hasMoreTrials,
-    isLoadingMoreTrials,
     isPendingMutation,
     loadMoreTrials,
     retrySummary,
     retryTrials,
-    stateOfSummary,
-    stateOfTrials,
+    summaryQuery,
+    trialsQuery,
   } = useSimulationDetails(simulation);
   const configuration = parseConfigurationOfSimulation(simulation.configurationJson);
   const deleteMutation = useDeleteMutationOfSimulation();
@@ -85,6 +75,7 @@ const PageToViewSimulationDetails = ({
         idOfPrototype,
         idOfVariant,
       },
+      search: (previous) => ({ ...previous, tab: "variants" }),
       to: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant",
     });
   };
@@ -104,6 +95,7 @@ const PageToViewSimulationDetails = ({
                 idOfSimulation: simulation.id,
                 idOfVariant: simulation.idOfVariant,
               }}
+              search={(previous) => ({ ...previous, tab: "variants" })}
               to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/edit"
             />
           }
@@ -117,15 +109,6 @@ const PageToViewSimulationDetails = ({
       title={simulation.name}
       width="full"
     >
-      {refreshErrorOfPageData === null ? null : (
-        <DataRefreshWarning
-          description="The latest simulation or related project information could not be loaded. Previously loaded information remains available and may be out of date."
-          error={refreshErrorOfPageData}
-          headingLevel="h2"
-          onRetry={onRetryPageData}
-        />
-      )}
-
       <SectionOfSimulationStatus
         errorOfLifecycleAction={errorOfLifecycleAction}
         isPending={isPendingMutation}
@@ -156,7 +139,7 @@ const PageToViewSimulationDetails = ({
         </EntryOfDescriptionList>
       </SectionOfDetailsOfResource>
 
-      <SectionOfSimulationSummary onRetry={retrySummary} stateOfSummary={stateOfSummary} />
+      <SectionOfSimulationSummary onRetry={retrySummary} query={summaryQuery} />
 
       <SectionOfSimulationConfiguration
         configuration={configuration}
@@ -166,12 +149,10 @@ const PageToViewSimulationDetails = ({
       <SectionOfSimulationPlayerAssignments configuration={configuration} />
 
       <SectionOfSimulationTrialHistory
-        errorOfLoadingMore={errorOfLoadingMoreTrials}
-        hasMoreTrials={hasMoreTrials}
-        isLoadingMore={isLoadingMoreTrials}
+        idOfSimulation={simulation.id}
         onLoadMore={loadMoreTrials}
         onRetry={retryTrials}
-        stateOfTrials={stateOfTrials}
+        query={trialsQuery}
       />
     </Page>
   );
@@ -181,21 +162,12 @@ const ViewOfSimulationDetails = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const { idOfSimulation } = RouteOfSimulation.useParams();
   const queryOfSimulation = useSuspenseQuery(queriesOfSimulation.detail(idOfSimulation));
-  const { project, prototype, refreshErrorOfContext, retryContext, variant } =
-    useVariantRouteContext({
-      idOfProject,
-      idOfPrototype,
-      idOfVariant,
-    });
-  const refreshErrorOfSimulation = throwIfQueryHasError(
-    queryOfSimulation,
-    DEFINITION_OF_SIMULATION.isNotFoundError,
-  );
-  const refreshErrorOfPageData = refreshErrorOfSimulation ?? refreshErrorOfContext;
+  const { project, prototype, variant } = useVariantRouteContext({
+    idOfProject,
+    idOfPrototype,
+    idOfVariant,
+  });
   const { data: simulation } = queryOfSimulation;
-  const retryPageData = async (): Promise<void> => {
-    await Promise.all([queryOfSimulation.refetch({ throwOnError: true }), retryContext()]);
-  };
 
   if (typeof variant === "undefined") {
     return (
@@ -213,8 +185,6 @@ const ViewOfSimulationDetails = () => {
       })}
       idOfProject={idOfProject}
       idOfPrototype={idOfPrototype}
-      onRetryPageData={retryPageData}
-      refreshErrorOfPageData={refreshErrorOfPageData}
       simulation={simulation}
     />
   );
@@ -224,23 +194,6 @@ const Route = createFileRoute(
   "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/",
 )({
   component: ViewOfSimulationDetails,
-  loader: ({ abortController, context, params }) => {
-    // Simulation metadata is required to render the page; summary and trial history are not.
-    // Start those section queries without delaying the page shell.
-    startQueryOfRoute({
-      optionsOfQuery: queriesOfSimulation.summary(params.idOfSimulation),
-      queryClient: context.queryClient,
-    });
-
-    if (!abortController.signal.aborted) {
-      startInfiniteQueryOfRoute({
-        optionsOfQuery: queriesOfSimulation.trials(params.idOfSimulation),
-        queryClient: context.queryClient,
-      }).catch(() => null);
-    }
-    return null;
-  },
-  loaderDeps: () => ({}),
 });
 
 export { Route };

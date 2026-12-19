@@ -5,16 +5,14 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { TabOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-preferences/preference-for-prototype-tab";
 import type { ResponseOfPrototypeDetails } from "@/shared/api/generated/prototypes/commands";
 
-import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
 import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/definition-of-prototype";
 import { useDeleteMutationOfPrototype } from "@/features/prototypes/data-access/mutations-of-prototype";
 import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
-import { usePrototypeTabPreference } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-preferences/use-prototype-tab-preference";
+import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
 import { SectionsOfVariants } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/sections-of-variants";
 import { Route as RouteOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
 import { createAncestorsOfPrototype } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
-import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
 import { Section } from "@/shared/components/layout/section";
 import { ActionsOfDetailsOfResource } from "@/shared/components/resources/actions-of-details-of-resource";
@@ -33,16 +31,14 @@ import {
   CodeBlockTitle,
 } from "@/shared/components/ui/code-block";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
-import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
+import { reportError } from "@/shared/diagnostics/report-error";
 
 const TIMEOUT_TO_DOWNLOAD = 1_000;
 
 interface PropsOfPageToViewPrototypeDetails {
   ancestors: readonly AncestorOfResource[];
-  onRetryResources: () => Promise<void>;
   prototype: ResponseOfPrototypeDetails;
-  refreshErrorOfResources: Error | null;
-  tab?: TabOfPrototype;
+  tab: TabOfPrototype;
 }
 
 const SectionOfLudiiDescription = ({
@@ -104,15 +100,30 @@ const OverviewOfPrototype = ({ prototype }: { prototype: ResponseOfPrototypeDeta
 
 const PageToViewPrototypeDetails = ({
   ancestors,
-  onRetryResources,
   prototype,
-  refreshErrorOfResources,
   tab,
 }: PropsOfPageToViewPrototypeDetails) => {
   const { id: idOfPrototype, idOfProject } = prototype;
   const navigate = useNavigate({ from: "/projects/$idOfProject/prototypes/$idOfPrototype" });
   const deleteMutation = useDeleteMutationOfPrototype();
-  const { handleTabChange, selectedTab } = usePrototypeTabPreference(tab);
+  const selectedTab = tab;
+  const handleTabChange = (value: string): void => {
+    if (value === "overview" || value === "variants") {
+      navigate({
+        replace: true,
+        search: (previous) => ({ ...previous, tab: value }),
+        viewTransition: false,
+      }).catch((error: unknown) => {
+        reportError(error, {
+          boundary: "route",
+          component: "PageToViewPrototypeDetails",
+          feature: "prototypes",
+          operation: "changeTab",
+          resource: idOfPrototype,
+        });
+      });
+    }
+  };
   const deleteRecord = async () => await deleteMutation.mutateAsync({ idOfProject, idOfPrototype });
   const handleDeleteSuccess = async (): Promise<void> => {
     await navigate({
@@ -130,7 +141,7 @@ const PageToViewPrototypeDetails = ({
           editLink={
             <Link
               params={{ idOfProject, idOfPrototype }}
-              search={(previous) => previous}
+              search={(previous) => ({ ...previous, tab: previous.tab ?? "overview" })}
               to="/projects/$idOfProject/prototypes/$idOfPrototype/edit"
             />
           }
@@ -144,15 +155,6 @@ const PageToViewPrototypeDetails = ({
       title={prototype.name}
       width="full"
     >
-      {refreshErrorOfResources === null ? null : (
-        <DataRefreshWarning
-          description="The latest project or prototype information could not be loaded. Previously loaded information remains available and may be out of date."
-          error={refreshErrorOfResources}
-          headingLevel="h2"
-          onRetry={onRetryResources}
-        />
-      )}
-
       <Tabs className="gap-3" onValueChange={handleTabChange} value={selectedTab}>
         <TabsList className="max-w-full overflow-x-auto">
           <TabsTrigger value="overview">Overview</TabsTrigger>
@@ -184,39 +186,34 @@ const PageToViewPrototypeDetails = ({
 const ViewOfPrototypeDetails = () => {
   const { idOfProject, idOfPrototype } = RouteOfPrototype.useParams();
   const { tab } = RouteOfPrototype.useSearch();
-  const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
-  const queryOfPrototype = useSuspenseQuery(queriesOfPrototype.detail(idOfProject, idOfPrototype));
-  const refreshErrorOfProject = throwIfQueryHasError(
-    queryOfProject,
-    DEFINITION_OF_PROJECT.isNotFoundError,
+  const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
+  const { data: prototype } = useSuspenseQuery(
+    queriesOfPrototype.detail(idOfProject, idOfPrototype),
   );
-  const refreshErrorOfPrototype = throwIfQueryHasError(
-    queryOfPrototype,
-    DEFINITION_OF_PROTOTYPE.isNotFoundError,
-  );
-  const refreshErrorOfResources = refreshErrorOfProject ?? refreshErrorOfPrototype;
-  const { data: project } = queryOfProject;
-  const { data: prototype } = queryOfPrototype;
-  const retryResources = async (): Promise<void> => {
-    await Promise.all([
-      queryOfProject.refetch({ throwOnError: true }),
-      queryOfPrototype.refetch({ throwOnError: true }),
-    ]);
-  };
 
   return (
     <PageToViewPrototypeDetails
       ancestors={createAncestorsOfPrototype(project)}
-      onRetryResources={retryResources}
       prototype={prototype}
-      refreshErrorOfResources={refreshErrorOfResources}
       tab={tab}
     />
   );
 };
 
+// TanStack Router infers `loader` from the preceding `loaderDeps` declaration.
+/* oxlint-disable sort-keys */
 const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype/")({
   component: ViewOfPrototypeDetails,
+  loaderDeps: ({ search }) => ({ tab: search.tab }),
+  loader: async ({ context, deps, params }) => {
+    if (deps.tab === "variants") {
+      await Promise.all([
+        context.queryClient.query(queriesOfVariant.list(params.idOfPrototype)),
+        context.queryClient.query(queriesOfVariant.prototypeConfiguration(params.idOfPrototype)),
+      ]);
+    }
+  },
 });
+/* oxlint-enable sort-keys */
 
 export { Route };

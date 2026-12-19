@@ -72,26 +72,24 @@ fn response_of_machine_settings(
 pub async fn create_backup(
     application: tauri::AppHandle,
     path_of_parent_directory: String,
-    state: State<'_, crate::app::state::StateOfApp>,
+    state: State<'_, sqlx::SqlitePool>,
     settings: State<'_, StateOfMachineSettings>,
 ) -> Result<ResponseOfBackupCreation, CommandErrorOfMachineSettings> {
     let application_data_parent = application
         .path()
         .app_data_dir()
         .map_err(|error| CommandErrorOfMachineSettings::backup(error.to_string()))?;
-    let live_data_directory = application_data_parent.join("volvelle-v1");
+    let live_data_directory = application_data_parent
+        .join(crate::infrastructure::database::DIRECTORY_NAME_OF_APPLICATION_DATA);
     let path_of_parent_directory = Path::new(&path_of_parent_directory);
     std::fs::create_dir_all(path_of_parent_directory)
         .map_err(|error| CommandErrorOfMachineSettings::backup(error.to_string()))?;
     backup::ensure_backup_is_outside_live_data(path_of_parent_directory, &live_data_directory)
         .map_err(|error| CommandErrorOfMachineSettings::backup(error.to_string()))?;
 
-    // Keep cross-database Simulation creation/deletion on one side of this snapshot.
-    let _guard = state.workspace_execution_lock.lock().await;
     let receipt = backup::create_backup(
         path_of_parent_directory,
-        &state.workspace_database,
-        &state.execution_database,
+        state.inner(),
         settings.preference(),
     )
     .await
@@ -102,8 +100,7 @@ pub async fn create_backup(
     })
 }
 
-/// Validates and stages a backup, then restarts Volvelle. Startup installs the staged files
-/// before opening either SQLite database, so no live connection can observe partial restore.
+/// Validates and stages a backup, then restarts Volvelle. Startup installs it before opening SQLite.
 #[tauri::command]
 pub async fn restore_backup(
     application: tauri::AppHandle,
@@ -116,7 +113,8 @@ pub async fn restore_backup(
 
     backup::ensure_backup_is_outside_live_data(
         Path::new(&path_of_backup_directory),
-        &parent_directory_of_application_data.join("volvelle-v1"),
+        &parent_directory_of_application_data
+            .join(crate::infrastructure::database::DIRECTORY_NAME_OF_APPLICATION_DATA),
     )
     .map_err(|error| CommandErrorOfMachineSettings::backup(error.to_string()))?;
 

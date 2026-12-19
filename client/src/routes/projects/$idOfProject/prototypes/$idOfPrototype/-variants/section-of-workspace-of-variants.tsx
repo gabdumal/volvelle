@@ -1,5 +1,5 @@
 import { IconPlus } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import type {
@@ -13,33 +13,10 @@ import {
   type VariantsForWorkspace,
   WorkspaceOfVariants,
 } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/workspace-of-variants";
-import { SkeletonOfDataTable } from "@/shared/components/collections/data-table-of-records";
 import { EmptyStateForCollection } from "@/shared/components/collections/empty-state-for-collection";
-import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
-import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Section } from "@/shared/components/layout/section";
 import { Button } from "@/shared/components/ui/button";
-import { Skeleton } from "@/shared/components/ui/skeleton";
 import { EMPTY } from "@/shared/lib/utils";
-import { stateOfQuery } from "@/shared/query/state-of-query";
-
-const SkeletonOfWorkspaceOfVariants = () => (
-  <div className="flex flex-col gap-3">
-    <Skeleton className="h-9 w-[179.81px]" />
-    <div className="flex flex-col gap-3">
-      <div aria-hidden="true" className="flex flex-col gap-2">
-        <Skeleton className="h-6.75 w-[166.22px]" />
-        <Skeleton className="h-[18.5px] w-44" />
-      </div>
-      <SkeletonOfDataTable
-        countOfColumns={3}
-        countOfFilters={2}
-        label="Loading variants…"
-        responsiveMode="horizontal-scroll"
-      />
-    </div>
-  </div>
-);
 
 const EmptyStateForWorkspaceOfVariants = () => (
   <EmptyStateForCollection
@@ -64,16 +41,7 @@ const SectionOfWorkspaceOfVariants = ({
   idOfPrototype,
   options,
 }: PropsOfSectionOfWorkspaceOfVariants) => {
-  const queryOfVariants = useQuery({
-    ...queriesOfVariant.list(idOfPrototype),
-    retry: false,
-  });
-
-  const stateOfVariants = stateOfQuery(queryOfVariants);
-
-  const retryVariants = async (): Promise<void> => {
-    await queryOfVariants.refetch({ throwOnError: true });
-  };
+  const { data: variants } = useSuspenseQuery(queriesOfVariant.list(idOfPrototype));
 
   return (
     <Section
@@ -96,51 +64,17 @@ const SectionOfWorkspaceOfVariants = ({
       subtitle="Browse generated variants, include the ones you recommend, and create new ones."
       title="Variants"
     >
-      {(() => {
-        switch (stateOfVariants.kind) {
-          case "loading":
-            return <SkeletonOfWorkspaceOfVariants />;
-
-          case "error":
-            return (
-              <StateOfDataLoadingError
-                description="The list of variants could not be loaded."
-                error={stateOfVariants.error}
-                onRetry={retryVariants}
-                title="Could not load variants"
-              />
-            );
-
-          case "data":
-            return (
-              <>
-                {typeof stateOfVariants.refreshError === "undefined" ? null : (
-                  <DataRefreshWarning
-                    error={stateOfVariants.refreshError}
-                    headingLevel="h3"
-                    onRetry={retryVariants}
-                  />
-                )}
-
-                {hasVariantsForWorkspace(stateOfVariants.data) ? (
-                  <WorkspaceOfVariants
-                    idOfProject={idOfProject}
-                    idOfPrototype={idOfPrototype}
-                    key={idOfPrototype}
-                    options={options}
-                    variants={stateOfVariants.data}
-                  />
-                ) : (
-                  <EmptyStateForWorkspaceOfVariants />
-                )}
-              </>
-            );
-
-          case "idle":
-          default:
-            throw new Error("Unexpected query state.", { cause: stateOfVariants });
-        }
-      })()}
+      {hasVariantsForWorkspace(variants) ? (
+        <WorkspaceOfVariants
+          idOfProject={idOfProject}
+          idOfPrototype={idOfPrototype}
+          key={idOfPrototype}
+          options={options}
+          variants={variants}
+        />
+      ) : (
+        <EmptyStateForWorkspaceOfVariants />
+      )}
     </Section>
   );
 };

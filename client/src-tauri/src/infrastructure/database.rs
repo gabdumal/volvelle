@@ -1,7 +1,6 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    time::Duration,
 };
 
 use sqlx::{
@@ -11,9 +10,9 @@ use sqlx::{
 };
 use thiserror::Error;
 
-static WORKSPACE_MIGRATOR: Migrator = sqlx::migrate!("./migrations/workspace");
-static EXECUTION_MIGRATOR: Migrator = sqlx::migrate!("./migrations/execution");
-const MAXIMUM_COUNT_OF_DATABASE_CONNECTIONS: u32 = 8;
+pub const DIRECTORY_NAME_OF_APPLICATION_DATA: &str = "volvelle-v2";
+
+static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
 #[derive(Debug, Error)]
 pub enum ErrorOfDatabaseInitialization {
@@ -29,7 +28,11 @@ pub enum ErrorOfDatabaseInitialization {
     Migration(#[from] sqlx::migrate::MigrateError),
 }
 
-async fn connect_pool(path: &Path) -> Result<SqlitePool, ErrorOfDatabaseInitialization> {
+/// Opens the application's one SQLite database and applies its schema.
+pub async fn connect_database(
+    path: impl AsRef<Path>,
+) -> Result<SqlitePool, ErrorOfDatabaseInitialization> {
+    let path = path.as_ref();
     if let Some(directory) = path.parent()
         && !directory.as_os_str().is_empty()
     {
@@ -45,11 +48,9 @@ async fn connect_pool(path: &Path) -> Result<SqlitePool, ErrorOfDatabaseInitiali
         .filename(path)
         .create_if_missing(true)
         .foreign_keys(true)
-        .journal_mode(SqliteJournalMode::Wal)
-        .busy_timeout(Duration::from_secs(5));
+        .journal_mode(SqliteJournalMode::Wal);
 
     let pool = SqlitePoolOptions::new()
-        .max_connections(MAXIMUM_COUNT_OF_DATABASE_CONNECTIONS)
         .after_connect(|connection, _metadata| {
             Box::pin(async move {
                 sqlx::query("PRAGMA trusted_schema = OFF")
@@ -61,128 +62,14 @@ async fn connect_pool(path: &Path) -> Result<SqlitePool, ErrorOfDatabaseInitiali
         .connect_with(options)
         .await?;
 
-    let journal_mode = sqlx::query_scalar::<_, String>("PRAGMA journal_mode")
-        .fetch_one(&pool)
-        .await?;
-    if !journal_mode.eq_ignore_ascii_case("wal") {
-        pool.close().await;
-        return Err(ErrorOfDatabaseInitialization::Connection(
-            sqlx::Error::Protocol(format!(
-                "SQLite did not enable WAL mode for {}",
-                path.display()
-            )),
-        ));
-    }
-    Ok(pool)
-}
-
-/// Returns the SQLx migration IDs applied to the workspace database.
-pub fn workspace_migration_versions() -> Vec<i64> {
-    WORKSPACE_MIGRATOR
-        .iter()
-        .map(|migration| migration.version)
-        .collect()
-}
-
-/// Returns the SQLx migration IDs applied to the execution database.
-pub fn execution_migration_versions() -> Vec<i64> {
-    EXECUTION_MIGRATOR
-        .iter()
-        .map(|migration| migration.version)
-        .collect()
-}
-
-pub async fn connect_workspace_database(
-    path: impl AsRef<Path>,
-) -> Result<SqlitePool, ErrorOfDatabaseInitialization> {
-    let pool = connect_pool(path.as_ref()).await?;
-    if let Err(error) = WORKSPACE_MIGRATOR.run(&pool).await {
+    if let Err(error) = MIGRATOR.run(&pool).await {
         pool.close().await;
         return Err(ErrorOfDatabaseInitialization::Migration(error));
     }
+
     Ok(pool)
 }
 
-pub async fn connect_execution_database(
-    path: impl AsRef<Path>,
-) -> Result<SqlitePool, ErrorOfDatabaseInitialization> {
-    let pool = connect_pool(path.as_ref()).await?;
-    if let Err(error) = EXECUTION_MIGRATOR.run(&pool).await {
-        pool.close().await;
-        return Err(ErrorOfDatabaseInitialization::Migration(error));
-    }
-    Ok(pool)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{connect_execution_database, connect_workspace_database};
-
-    #[tokio::test]
-    async fn production_database_files_are_independent_and_use_wal() {
-        let directory =
-            tempfile::tempdir().expect("temporary database directory should be created");
-        let workspace = connect_workspace_database(directory.path().join("workspace.sqlite3"))
-            .await
-            .expect("workspace database should initialize");
-        let execution =
-            connect_execution_database(directory.path().join("simulation-runs.sqlite3"))
-                .await
-                .expect("execution database should initialize");
-
-        let workspace_has_projects = sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='projects'",
-        )
-        .fetch_one(&workspace)
-        .await
-        .unwrap();
-        let workspace_has_simulations = sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='simulations'",
-        )
-        .fetch_one(&workspace)
-        .await
-        .unwrap();
-        let execution_has_simulations = sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='simulations'",
-        )
-        .fetch_one(&execution)
-        .await
-        .unwrap();
-        let execution_has_projects = sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='projects'",
-        )
-        .fetch_one(&execution)
-        .await
-        .unwrap();
-        let execution_foreign_key_count = sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(*) FROM pragma_foreign_key_list('simulations')",
-        )
-        .fetch_one(&execution)
-        .await
-        .unwrap();
-
-        assert_eq!(workspace_has_projects, 1);
-        assert_eq!(workspace_has_simulations, 0);
-        assert_eq!(execution_has_simulations, 1);
-        assert_eq!(execution_has_projects, 0);
-        assert_eq!(execution_foreign_key_count, 0);
-    }
-
-    #[tokio::test]
-    async fn enables_wal_and_a_bounded_busy_wait() {
-        let directory = tempfile::tempdir().unwrap();
-        let database = connect_workspace_database(directory.path().join("workspace.sqlite3"))
-            .await
-            .unwrap();
-        let journal_mode = sqlx::query_scalar::<_, String>("PRAGMA journal_mode")
-            .fetch_one(&database)
-            .await
-            .unwrap();
-        let busy_timeout = sqlx::query_scalar::<_, i64>("PRAGMA busy_timeout")
-            .fetch_one(&database)
-            .await
-            .unwrap();
-        assert_eq!(journal_mode.to_ascii_lowercase(), "wal");
-        assert_eq!(busy_timeout, 5_000);
-    }
+pub fn migration_versions() -> Vec<i64> {
+    MIGRATOR.iter().map(|migration| migration.version).collect()
 }

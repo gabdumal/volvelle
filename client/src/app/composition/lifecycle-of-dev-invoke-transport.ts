@@ -1,6 +1,6 @@
 import { reportError } from "@/shared/diagnostics/report-error";
 
-export const DEFAULT_URL_OF_DEV_INVOKE = "http://localhost:3030";
+const DEFAULT_URL_OF_DEV_INVOKE = "http://localhost:3030";
 const COUNT_OF_ZERO = 0;
 const COUNT_OF_ONE = 1;
 const MILLISECONDS_BETWEEN_READINESS_CHECKS = 3_000;
@@ -20,7 +20,7 @@ const RETRY_DELAYS_IN_MILLISECONDS = [
 
 type StatusOfDevInvokeTransport = "connecting" | "disconnected" | "ready" | "reconnecting";
 
-export interface OptionsOfDevInvokeTransportLifecycle {
+interface OptionsOfDevInvokeTransportLifecycle {
   initializeDevInvoke: () => Promise<void>;
   onStatusChange: (status: StatusOfDevInvokeTransport) => void;
   url: string;
@@ -51,7 +51,7 @@ const hasAvailableWebview = (metadata: unknown): boolean => {
   );
 };
 
-export class LifecycleOfDevInvokeTransport {
+class LifecycleOfDevInvokeTransport {
   private activeRequest: AbortController | null = null;
   private countOfFailedAttempts = COUNT_OF_ZERO;
   private hasBeenReady = false;
@@ -60,14 +60,18 @@ export class LifecycleOfDevInvokeTransport {
   private isDisconnected = false;
   private isStopped = false;
   private scheduledCheck: ReturnType<typeof setTimeout> | null = null;
+  private readonly options: OptionsOfDevInvokeTransportLifecycle;
   private readonly urlOfReadinessMetadata: string;
 
-  public constructor(private readonly options: OptionsOfDevInvokeTransportLifecycle) {
+  public constructor(options: OptionsOfDevInvokeTransportLifecycle) {
+    this.options = options;
     this.urlOfReadinessMetadata = getUrlOfReadinessMetadata(options.url);
   }
 
   public start(): () => void {
-    this.checkReadiness().catch(() => undefined);
+    this.checkReadiness().catch(() => {
+      // Readiness failures are handled by the lifecycle and its retry schedule.
+    });
     return () => {
       this.stop();
     };
@@ -80,7 +84,9 @@ export class LifecycleOfDevInvokeTransport {
   private scheduleCheck(delay: number): void {
     this.scheduledCheck = setTimeout(() => {
       this.scheduledCheck = null;
-      this.checkReadiness().catch(() => undefined);
+      this.checkReadiness().catch(() => {
+        // Readiness failures are handled by the lifecycle and its retry schedule.
+      });
     }, delay);
   }
 
@@ -208,3 +214,5 @@ export class LifecycleOfDevInvokeTransport {
     this.activeRequest?.abort();
   }
 }
+
+export { DEFAULT_URL_OF_DEV_INVOKE, LifecycleOfDevInvokeTransport };

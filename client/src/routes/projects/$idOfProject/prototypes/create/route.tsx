@@ -3,7 +3,6 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import type { ResponseOfPrototypeCreation } from "@/shared/api/generated/prototypes/commands";
 
-import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
 import { useCreateMutationOfPrototype } from "@/features/prototypes/data-access/mutations-of-prototype";
 import {
@@ -13,27 +12,18 @@ import {
 import { FormOfPrototype } from "@/routes/projects/$idOfProject/prototypes/-shared/form-of-prototype";
 import { Route as RouteOfProject } from "@/routes/projects/$idOfProject/route";
 import { createAncestorsOfPrototype } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
-import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { Page } from "@/shared/components/layout/page";
 import {
   type AncestorOfResource,
   BreadcrumbsOfResource,
 } from "@/shared/components/resources/breadcrumbs-of-resource";
-import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 
 interface PropsOfPageToCreatePrototype {
   ancestors: readonly AncestorOfResource[];
   idOfProject: string;
-  onRetryProject: () => Promise<void>;
-  refreshErrorOfProject: Error | null;
 }
 
-const PageToCreatePrototype = ({
-  ancestors,
-  idOfProject,
-  onRetryProject,
-  refreshErrorOfProject,
-}: PropsOfPageToCreatePrototype) => {
+const PageToCreatePrototype = ({ ancestors, idOfProject }: PropsOfPageToCreatePrototype) => {
   const mutation = useCreateMutationOfPrototype();
   const navigate = useNavigate();
 
@@ -43,6 +33,7 @@ const PageToCreatePrototype = ({
   const handleSuccess = async (prototype: ResponseOfPrototypeCreation): Promise<void> => {
     await navigate({
       params: { idOfProject, idOfPrototype: prototype.id },
+      search: { tab: "overview" },
       to: "/projects/$idOfProject/prototypes/$idOfPrototype",
     });
   };
@@ -53,15 +44,6 @@ const PageToCreatePrototype = ({
       title="Create prototype"
       width="limited"
     >
-      {refreshErrorOfProject === null ? null : (
-        <DataRefreshWarning
-          description="The latest project information could not be loaded. The previously loaded project details remain available and may be out of date."
-          error={refreshErrorOfProject}
-          headingLevel="h2"
-          onRetry={onRetryProject}
-        />
-      )}
-
       <FormOfPrototype
         defaultValues={DEFAULT_VALUES_OF_FORM_OF_PROTOTYPE}
         mode="create"
@@ -80,22 +62,12 @@ const PageToCreatePrototype = ({
 
 const ViewToCreatePrototype = () => {
   const { idOfProject } = RouteOfProject.useParams();
-  const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
-  const refreshErrorOfProject = throwIfQueryHasError(
-    queryOfProject,
-    DEFINITION_OF_PROJECT.isNotFoundError,
-  );
-  const { data: project } = queryOfProject;
-  const retryProject = async (): Promise<void> => {
-    await queryOfProject.refetch({ throwOnError: true });
-  };
+  const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
 
   return (
     <PageToCreatePrototype
       ancestors={createAncestorsOfPrototype(project)}
       idOfProject={idOfProject}
-      onRetryProject={retryProject}
-      refreshErrorOfProject={refreshErrorOfProject}
     />
   );
 };

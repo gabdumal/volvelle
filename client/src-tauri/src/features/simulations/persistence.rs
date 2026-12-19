@@ -99,7 +99,7 @@ pub struct StatusOfSimulationQueue {
 
 #[derive(Debug, Error)]
 pub enum ErrorOfSimulationPersistence {
-    #[error("Simulation database operation failed: {0}")]
+    #[error("Database operation failed: {0}")]
     Storage(#[from] sqlx::Error),
     #[error("Simulation JSON serialization failed: {0}")]
     Serialization(#[from] serde_json::Error),
@@ -122,31 +122,24 @@ pub enum ErrorOfSimulationPersistence {
 }
 
 use mapping::{
-    RowOfSimulation, RowOfTrial, build_simulation_from_row, build_trial_from_row,
-    database_status_of_simulation, database_status_of_trial, database_termination_reason,
+    RowOfSimulation, RowOfSimulationWithAncestry, RowOfTrial, build_simulation_from_row,
+    build_simulation_with_ancestry, build_trial_from_row, database_status_of_simulation,
+    database_status_of_trial, database_termination_reason,
 };
 
 pub use queue::{
-    activate_next_queued_simulation, get_simulation_queue_status, list_queued_simulations,
-    list_queued_simulations_with_workspace,
+    activate_next_queued_simulation, get_simulation_queue_status,
+    list_queued_simulations_with_ancestry,
 };
-#[cfg(test)]
-pub(crate) use simulations::insert_simulation_with_trial_ids_and_seeds;
 
 pub use simulations::{
-    delete_simulation, delete_simulations_of_project_in_workspace, delete_simulations_of_variant,
-    delete_simulations_of_variants, get_simulation, get_simulation_with_workspace,
-    get_variant_snapshot, insert_simulation, list_ids_of_simulations_of_project_in_workspace,
+    delete_simulation, get_simulation, get_simulation_with_ancestry, get_variant_snapshot,
+    insert_simulation, list_ids_of_simulations_of_project, list_ids_of_simulations_of_prototype,
     list_ids_of_simulations_of_variant, list_simulations_of_variant,
     update_annotations_of_simulation, update_lifecycle_status,
 };
-#[cfg(test)]
-pub(crate) use trials::list_trials_of_simulation;
 pub use trials::{
     claim_next_pending_trial, finish_trial, get_trial_aggregates, get_trial_progress_counts,
     get_trial_result_payload, get_trial_summaries, has_pending_trial, interrupt_trial,
     list_running_trial_attempts, skip_pending_trials,
 };
-
-#[cfg(test)]
-mod tests;

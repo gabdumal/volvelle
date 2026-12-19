@@ -106,27 +106,20 @@ mod lifecycle;
 mod queue;
 mod reads;
 
-#[cfg(test)]
-mod tests;
-
 pub use creation::{
-    create_simulation_in_workspace, delete_simulation, update_annotations_of_simulation,
+    create_simulation_from_snapshot, delete_simulation, update_annotations_of_simulation,
 };
-#[cfg(test)]
-pub use lifecycle::claim_trial_for_test;
 pub use lifecycle::{
     claim_next_pending_trial, finish_trial, has_pending_trial, interrupt_trial,
     skip_pending_trials, transition_simulation,
 };
 pub use queue::{
     QueuedSimulation, activate_next_queued_simulation, get_simulation_queue_status,
-    list_queued_simulations_in_workspace,
+    list_queued_simulations,
 };
-#[cfg(test)]
-pub(crate) use reads::list_trials_of_simulation;
 pub use reads::{
-    get_simulation, get_simulation_details_in_workspace, get_simulation_progress,
-    get_simulation_summary, get_trial_result_payload, get_trial_summaries,
-    list_ids_of_simulations_of_project_in_workspace, list_ids_of_simulations_of_variant,
+    get_simulation, get_simulation_details, get_simulation_progress, get_simulation_summary,
+    get_trial_result_payload, get_trial_summaries, list_ids_of_simulations_of_project,
+    list_ids_of_simulations_of_prototype, list_ids_of_simulations_of_variant,
     list_running_trial_attempts, list_simulations_of_variant,
 };

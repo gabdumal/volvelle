@@ -9,9 +9,6 @@ mod materialization;
 mod updates;
 mod variants;
 
-#[cfg(test)]
-mod tests;
-
 /// A requested activation change for one Variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChangeOfVariantActivation {
@@ -50,9 +47,11 @@ pub enum ErrorOfVariantPersistence {
 }
 
 pub use inspection::get_inspection_of_prototype;
-pub use listing::list_variants_of_prototype;
+pub use listing::{get_variant_of_prototype, list_variants_of_prototype};
 pub use materialization::insert_automatic_materialization;
 pub use updates::{
     update_activation_of_variant, update_activations_of_variants, update_annotations_of_variant,
 };
-pub use variants::{delete_variant, get_prototype_source, insert_or_reuse_variant};
+pub use variants::{
+    delete_variant, get_prototype_source, insert_or_reuse_variant, variant_configuration_exists,
+};

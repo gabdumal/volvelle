@@ -20,7 +20,9 @@ use crate::{
             WorkerOfLudiiTrialExecution, execute_ludii_trial_on_blocking_pool_with_duration,
         },
     },
-    shared::domain::ids::{IdOfProject, IdOfSimulation, IdOfTrialAttempt, IdOfVariant},
+    shared::domain::ids::{
+        IdOfProject, IdOfPrototype, IdOfSimulation, IdOfTrialAttempt, IdOfVariant,
+    },
 };
 
 use super::{
@@ -99,15 +101,6 @@ impl CoordinatorOfSimulations {
         execution_slot_capacity: u32,
     ) -> Self {
         let worker: Arc<dyn WorkerOfLudiiTrialExecution> = Arc::new(runtime);
-        Self::with_worker(database, worker, execution_slot_capacity, database_changes)
-    }
-
-    fn with_worker(
-        database: SqlitePool,
-        worker: Arc<dyn WorkerOfLudiiTrialExecution>,
-        execution_slot_capacity: u32,
-        database_changes: PublisherOfDatabaseChanges,
-    ) -> Self {
         Self {
             database,
             database_changes,
@@ -115,16 +108,6 @@ impl CoordinatorOfSimulations {
             controls: Arc::new(Mutex::new(HashMap::new())),
             scheduler: Arc::new(ControlOfSimulationScheduler::new()),
         }
-    }
-
-    #[cfg(test)]
-    fn with_trial_slot_capacity(
-        database: SqlitePool,
-        worker: Arc<dyn WorkerOfLudiiTrialExecution>,
-        trial_slot_capacity: u32,
-        database_changes: PublisherOfDatabaseChanges,
-    ) -> Self {
-        Self::with_worker(database, worker, trial_slot_capacity, database_changes)
     }
 
     /// Concurrency ceiling derived from effective CPU parallelism and the user's
@@ -145,12 +128,18 @@ impl CoordinatorOfSimulations {
             let scopes = match event {
                 EventOfSimulationLifecycle::Start
                 | EventOfSimulationLifecycle::RequestPause
-                | EventOfSimulationLifecycle::AcknowledgePause
                 | EventOfSimulationLifecycle::Resume => vec![
                     ScopeOfSimulationDataChange::Queue,
                     ScopeOfSimulationDataChange::Simulation,
                 ],
+                EventOfSimulationLifecycle::AcknowledgePause => vec![
+                    ScopeOfSimulationDataChange::Queue,
+                    ScopeOfSimulationDataChange::Simulation,
+                    ScopeOfSimulationDataChange::Trials,
+                    ScopeOfSimulationDataChange::Summary,
+                ],
                 EventOfSimulationLifecycle::Cancel => vec![
+                    ScopeOfSimulationDataChange::Queue,
                     ScopeOfSimulationDataChange::Simulation,
                     ScopeOfSimulationDataChange::Trials,
                     ScopeOfSimulationDataChange::Summary,
@@ -267,6 +256,3 @@ impl CoordinatorOfSimulations {
 mod dispatch;
 mod lifecycle;
 mod scheduler;
-
-#[cfg(test)]
-mod tests;

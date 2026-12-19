@@ -5,16 +5,16 @@ use std::{
 };
 
 use specta_typescript::{Layout, Typescript};
+use sqlx::SqlitePool;
 use tauri::{Emitter, Manager};
 use tauri_specta::{Builder, ErrorHandlingMode, collect_commands};
 
 use crate::features::simulations::coordinator::CoordinatorOfSimulations;
 use crate::{
-    app::state::StateOfApp,
     features::{machine, projects, prototypes, simulations, variants},
     infrastructure::{
         backup::apply_pending_restore,
-        database::{connect_execution_database, connect_workspace_database},
+        database::{DIRECTORY_NAME_OF_APPLICATION_DATA, connect_database},
         database_changes::PublisherOfDatabaseChanges,
         jvm_memory::ConfigurationOfLudiiJvm,
         logging::initialize_logging,
@@ -278,12 +278,9 @@ pub fn run() {
                 &parent_directory_of_application_data,
             ))?;
             let directory_of_application_data =
-                parent_directory_of_application_data.join("volvelle-v1");
+                parent_directory_of_application_data.join(DIRECTORY_NAME_OF_APPLICATION_DATA);
             fs::create_dir_all(&directory_of_application_data)?;
-            let path_of_workspace_database =
-                directory_of_application_data.join("workspace.sqlite3");
-            let path_of_execution_database =
-                directory_of_application_data.join("simulation-runs.sqlite3");
+            let path_of_database = directory_of_application_data.join("volvelle.sqlite3");
             let path_of_machine_settings =
                 directory_of_application_data.join(FILE_NAME_OF_MACHINE_SETTINGS);
 
@@ -307,20 +304,10 @@ pub fn run() {
             application.manage(capabilities_of_machine);
             application.manage(state_of_machine_settings);
 
-            let workspace_database = tauri::async_runtime::block_on(connect_workspace_database(
-                &path_of_workspace_database,
-            ))?;
-            let execution_database = tauri::async_runtime::block_on(connect_execution_database(
-                &path_of_execution_database,
-            ))?;
+            let database = tauri::async_runtime::block_on(connect_database(&path_of_database))?;
             let publisher_of_database_changes =
                 PublisherOfDatabaseChanges::new(application.handle().clone());
-            application.manage(StateOfApp {
-                workspace_database: workspace_database.clone(),
-                execution_database: execution_database.clone(),
-                workspace_execution_lock: tokio::sync::Mutex::new(()),
-                database_changes: publisher_of_database_changes.clone(),
-            });
+            application.manage(database.clone());
 
             // One lazy runtime serves prototype inspection, compilation, agent discovery,
             // and trial execution. Merely launching the desktop application does not start Java.
@@ -333,7 +320,7 @@ pub fn run() {
 
             let coordinator = CoordinatorOfSimulations::new(
                 ludii_runtime,
-                execution_database.clone(),
+                database.clone(),
                 publisher_of_database_changes.clone(),
                 execution_slot_capacity,
             );
@@ -376,10 +363,9 @@ pub fn run() {
             if let Some(ludii_runtime) = application_handle.try_state::<RuntimeOfLudii>() {
                 ludii_runtime.shutdown_and_wait();
             }
-            if let Some(state) = application_handle.try_state::<StateOfApp>() {
+            if let Some(state) = application_handle.try_state::<SqlitePool>() {
                 tauri::async_runtime::block_on(async {
-                    state.workspace_database.close().await;
-                    state.execution_database.close().await;
+                    state.inner().close().await;
                 });
             }
         }

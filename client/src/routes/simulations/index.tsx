@@ -1,66 +1,41 @@
-import { useQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
-import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
+import {
+  MILLISECONDS_BETWEEN_WORKER_USAGE_REFRESHES,
+  queriesOfSimulation,
+} from "@/features/simulations/data-access/queries-of-simulation";
 import { Page } from "@/shared/components/layout/page";
-import { stateOfQuery } from "@/shared/query/state-of-query";
 
 import { SectionOfActiveSimulation } from "./-sections/section-of-active-simulation";
 import { SectionOfUsage } from "./-sections/section-of-usage";
 import { SectionOfWaitingQueue } from "./-sections/section-of-waiting-queue";
 
 const OverviewOfSimulationQueue = () => {
-  const queryOfQueueStatus = useQuery(queriesOfSimulation.queueStatus());
-  const stateOfQueueStatus = stateOfQuery(queryOfQueueStatus);
-  const queryOfQueue = useQuery(queriesOfSimulation.queue());
-  const stateOfQueue = stateOfQuery(queryOfQueue);
-
-  const retryQueueStatus = async (): Promise<void> => {
-    await queryOfQueueStatus.refetch({ throwOnError: true });
-  };
-  const retryQueue = async (): Promise<void> => {
-    await queryOfQueue.refetch({ throwOnError: true });
-  };
-
-  const countOfQueuedSimulations = (() => {
-    switch (stateOfQueue.kind) {
-      case "data":
-        return stateOfQueue.data.length;
-
-      case "error":
-      case "loading":
-        switch (stateOfQueueStatus.kind) {
-          case "data":
-            return stateOfQueueStatus.data.countOfQueuedSimulations;
-
-          case "error":
-          case "loading":
-            return null;
-
-          case "idle":
-          default:
-            throw new Error("Unexpected queue-status query state.", { cause: stateOfQueueStatus });
-        }
-
-      case "idle":
-      default:
-        throw new Error("Unexpected waiting-queue query state.", { cause: stateOfQueue });
-    }
-  })();
+  const queryOfQueueStatus = useSuspenseQuery({
+    ...queriesOfSimulation.queueStatus(),
+    refetchInterval: MILLISECONDS_BETWEEN_WORKER_USAGE_REFRESHES,
+  });
+  const queryOfQueue = useSuspenseQuery(queriesOfSimulation.queue());
 
   return (
     <>
-      <SectionOfUsage onRetry={retryQueueStatus} stateOfQueueStatus={stateOfQueueStatus} />
-
-      <SectionOfActiveSimulation
-        onRetryQueueStatus={retryQueueStatus}
-        stateOfQueueStatus={stateOfQueueStatus}
+      <SectionOfUsage
+        onRetry={async () => {
+          await queryOfQueueStatus.refetch({ throwOnError: true });
+        }}
+        queueStatus={queryOfQueueStatus.data}
+        refreshError={queryOfQueueStatus.isError ? queryOfQueueStatus.error : null}
       />
-
+      <SectionOfActiveSimulation
+        idOfActiveSimulation={queryOfQueueStatus.data.idOfActiveSimulation}
+      />
       <SectionOfWaitingQueue
-        countOfQueuedSimulations={countOfQueuedSimulations}
-        onRetry={retryQueue}
-        stateOfQueue={stateOfQueue}
+        onRetry={async () => {
+          await queryOfQueue.refetch({ throwOnError: true });
+        }}
+        queue={queryOfQueue.data}
+        refreshError={queryOfQueue.isError ? queryOfQueue.error : null}
       />
     </>
   );

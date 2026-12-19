@@ -1,12 +1,8 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 
-import { DEFINITION_OF_PROJECT } from "@/features/projects/data-access/definition-of-project";
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
-import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/definition-of-prototype";
 import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
-import { DEFINITION_OF_VARIANT } from "@/features/variants/data-access/definition-of-variant";
 import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
-import { throwIfQueryHasError } from "@/shared/query/throw-if-query-has-error";
 
 interface PropsOfUseVariantRouteContext {
   idOfProject: string;
@@ -14,43 +10,18 @@ interface PropsOfUseVariantRouteContext {
   idOfVariant: string;
 }
 
-/** Composes the project/prototype/variant context required by nested variant routes. */
 const useVariantRouteContext = ({
   idOfProject,
   idOfPrototype,
   idOfVariant,
 }: PropsOfUseVariantRouteContext) => {
-  const queryOfProject = useSuspenseQuery(queriesOfProject.detail(idOfProject));
-  const queryOfPrototype = useSuspenseQuery(queriesOfPrototype.detail(idOfProject, idOfPrototype));
-  const queryOfVariants = useSuspenseQuery(queriesOfVariant.list(idOfPrototype));
-  const refreshErrorOfProject = throwIfQueryHasError(
-    queryOfProject,
-    DEFINITION_OF_PROJECT.isNotFoundError,
+  const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
+  const { data: prototype } = useSuspenseQuery(
+    queriesOfPrototype.detail(idOfProject, idOfPrototype),
   );
-  const refreshErrorOfPrototype = throwIfQueryHasError(
-    queryOfPrototype,
-    DEFINITION_OF_PROTOTYPE.isNotFoundError,
-  );
-  const refreshErrorOfVariants = throwIfQueryHasError(
-    queryOfVariants,
-    DEFINITION_OF_VARIANT.isNotFoundError,
-  );
-  const refreshErrorOfContext =
-    refreshErrorOfProject ?? refreshErrorOfPrototype ?? refreshErrorOfVariants;
-  const { data: project } = queryOfProject;
-  const { data: prototype } = queryOfPrototype;
-  const { data: variants } = queryOfVariants;
-  const variant = variants.find((candidate) => candidate.id === idOfVariant);
+  const { data: variants } = useSuspenseQuery(queriesOfVariant.list(idOfPrototype));
 
-  const retryContext = async (): Promise<void> => {
-    await Promise.all([
-      queryOfProject.refetch({ throwOnError: true }),
-      queryOfPrototype.refetch({ throwOnError: true }),
-      queryOfVariants.refetch({ throwOnError: true }),
-    ]);
-  };
-
-  return { project, prototype, refreshErrorOfContext, retryContext, variant };
+  return { project, prototype, variant: variants.find((variant) => variant.id === idOfVariant) };
 };
 
 export { useVariantRouteContext };

@@ -62,42 +62,29 @@ impl EventOfSimulationDataChanged {
 
 /// Publishes lightweight invalidations after application-owned database writes.
 /// The payload carries identifiers and scopes only; SQLite remains authoritative.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct PublisherOfDatabaseChanges {
-    application: Option<AppHandle>,
+    application: AppHandle,
 }
 
 impl PublisherOfDatabaseChanges {
     pub fn new(application: AppHandle) -> Self {
-        Self {
-            application: Some(application),
-        }
-    }
-
-    /// Creates a no-op publisher for coordinator tests that do not have a Tauri runtime.
-    #[cfg(test)]
-    pub(crate) fn without_application() -> Self {
-        Self::default()
+        Self { application }
     }
 
     /// Emits the scoped simulation invalidation consumed by the app-level listener.
     pub fn publish_simulation_data_after_commit(&self, event: EventOfSimulationDataChanged) {
-        let Some(application) = &self.application else {
-            return;
-        };
-
-        if let Err(error) = application.emit(EVENT_OF_SIMULATION_DATA_CHANGE, event) {
+        if let Err(error) = self
+            .application
+            .emit(EVENT_OF_SIMULATION_DATA_CHANGE, event)
+        {
             tracing::warn!(%error, "Could not publish the simulation-data-change event");
         }
     }
 
     /// Publishes a compact live progress snapshot; clients coalesce refreshes of durable data.
     pub fn publish_simulation_progress(&self, event: EventOfSimulationProgress) {
-        let Some(application) = &self.application else {
-            return;
-        };
-
-        if let Err(error) = application.emit(EVENT_OF_SIMULATION_PROGRESS, event) {
+        if let Err(error) = self.application.emit(EVENT_OF_SIMULATION_PROGRESS, event) {
             tracing::warn!(%error, "Could not publish the simulation-progress event");
         }
     }

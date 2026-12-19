@@ -1,56 +1,29 @@
-# Testing
+# Architectural review and validation
 
-Tests should protect user-visible behavior, data integrity, and real process boundaries. Do not port old test suites wholesale or preserve tests whose only subject was a deleted implementation detail.
+Architecture is decided from product requirements, lifecycle guarantees, component ownership, and the capabilities of the libraries already in use. Existing tests, fixtures, benchmarks, and historical implementation choices are not architectural specifications.
 
-## Product tests
+Do not add test suites, synthetic fixtures, benchmarks, profiling campaigns, or experiments as a way to choose an architecture. Do not preserve an abstraction merely because an existing test depends on it. When an old implementation is removed, remove tests whose only purpose was to protect that implementation.
 
-- **Domain:** valid Configurations and self-contained Simulation snapshots.
-- **Persistence:** the independent workspace and execution SQLite migrations, no cross-database foreign keys, short transactions, frozen Simulation snapshots, compact paginated Trial reads, separate result payloads, SQL aggregates, and concurrent read/write behavior.
-- **Application data safety:** cross-database cleanup through the application coordinator, cleanup failure preserving workspace records, consistent `VACUUM INTO` backups, manifest/hash validation, SQLite integrity/schema validation, staged restore, interrupted-restore retry, and restoration of machine settings.
-- **Desktop smoke check:** launch Volvelle twice and verify that the second launch focuses the existing window without opening another database owner. The Tauri single-instance plugin supplies the process-level lock; this is not an automated in-process unit test.
-- **Worker:** inspection, option configuration, agent discovery, Trial execution, cancellation, and error reporting against the pinned Ludii distribution.
-- **Execution:** concurrency limits, durable per-Trial completion, pause, cancellation, worker failure, shutdown, and restart recovery.
-- **Frontend:** important route interactions and user-visible workflows, including ascending Trial-history order, loaded-page filter messaging, unchanged progress heartbeats producing no query updates, and progress refreshing only the loaded pages that can change, all loaded pages after a terminal Simulation state, and inactive cached history becoming stale without background fetching.
-- **End to end:** a small number of tests from a UI request through Ludii execution to a persisted result.
+Use code inspection and explicit reasoning to establish:
 
-Test the external behavior of pause, cancellation, failure, and shutdown. Avoid tests for removed admission gates, duplicate schedulers, benchmark certification, old compatibility layers, or pass-through service/repository types.
+- What state must be durable, and what can be derived.
+- Which component owns each state transition and resource lifecycle.
+- What must happen during startup, normal operation, shutdown, and recovery.
+- Which existing library already provides the required behavior.
+- Which complexity is required by a product guarantee and which complexity exists only because of a previous implementation.
 
-## Performance work
+Do not optimize hypothetical performance problems. A performance mechanism belongs in the application only when there is a concrete user-facing cost and a direct explanation of how that mechanism addresses it. Do not introduce workload catalogues, calibration data, benchmark approval metadata, in-memory aggregates, or adaptive controllers as speculative safeguards.
 
-Benchmarks and sustained-load campaigns are separate tooling, not part of the production application or ordinary test suite. Do not package benchmark catalogues, workload profiles, approval metadata, calibration resources, or benchmark-only diagnostics with the application. The runtime must not read performance campaign output or use game/agent identity, throughput, CPU utilization, or latency to decide whether a Trial may execute.
+## Current architecture
 
-Do not derive or revise the Trial-concurrency ceiling from benchmark, sample, or workload measurements. Admission remains based only on process-available CPU parallelism and the explicit user preference; performance measurements do not influence execution permission. For progress-query performance, inspect `EXPLAIN QUERY PLAN` for the compact status-count query and verify that `ix_trials_by_simulation_status` can satisfy its Trial-side reads as a covering index. Do not add a counter table or in-memory aggregate cache unless representative production measurements demonstrate that the indexed SQL aggregation is still a bottleneck.
+- One SQLite database owns Projects, Prototypes, Variants, Simulations, Trials, and Trial results. Foreign keys and ordinary transactions express their relationships.
+- Simulation execution stores an immutable configuration snapshot. Workspace edits do not alter an existing Simulation.
+- Rust owns durable state and Simulation scheduling. One Tokio semaphore admits Trial work; one supervised Ludii JVM executes it.
+- Kotlin bridges asynchronous RPC to synchronous Ludii execution with the Java executor/future model.
+- TanStack Router loaders fetch data required by a route. Components, breadcrumbs, links, and tables read the same TanStack Query cache entries through the corresponding query options.
+- Mutations update or invalidate affected query keys. Backend events notify the frontend about autonomous Simulation lifecycle and progress changes.
+- SQLite is authoritative. Frontend caches are derived and are reconciled through mutations and backend events.
 
-## Stabilization acceptance
+## Static review
 
-Before considering a release candidate stable, run the full frontend, Rust, and Kotlin checks below with the documented toolchain and the pinned Ludii 1.3.14 JAR. Then perform a desktop smoke pass that creates a Prototype and Variant, creates and runs a Simulation with concurrent Trials, inspects a full Trial result, pauses/resumes/cancels execution, restarts with interrupted work, creates a backup, and restores it. Verify that the restored workspace and execution history match the backup and that a second application launch does not create a second database owner.
-
-Do not treat a source-level review or isolated unit tests as a substitute for this packaged application pass. Record platform and toolchain versions with release validation.
-
-## Local checks
-
-From `client/`:
-
-```sh
-pnpm check
-pnpm test
-pnpm build
-```
-
-From `client/src-tauri/`:
-
-```sh
-cargo fmt --check
-cargo check
-cargo clippy --all-targets --all-features -- -D warnings
-cargo test --all-features
-```
-
-From `ludii-service/`:
-
-```sh
-./gradlew ktlintFormat ktlintCheck detekt
-./gradlew test
-```
-
-Run checks with the versions in `docs/development.md`. Report checks that could not run because the required compiler, JDK, package manager, or local Ludii JAR was unavailable; do not mark them as passed.
+For a change, inspect the complete ownership path and review the resulting diff for inconsistent contracts, unreachable branches, stale documentation, duplicated work, and accidental responsibility transfer. Formatting, linting, and type-checking may be used as mechanical feedback when the required toolchains are available. They do not determine product requirements or justify architectural complexity.

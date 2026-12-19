@@ -1,5 +1,7 @@
+import type { UseQueryResult } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+
 import type { ResponseOfSimulationSummary } from "@/shared/api/generated/simulations/commands";
-import type { StateOfQuery } from "@/shared/query/state-of-query";
 
 import { ProgressOfSimulation } from "@/features/simulations/views/progress-of-simulation";
 import { SectionOfSimulationResults } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-results";
@@ -10,66 +12,50 @@ import { Section } from "@/shared/components/layout/section";
 
 interface PropsOfSectionOfSimulationSummary {
   onRetry: () => Promise<void>;
-  stateOfSummary: StateOfQuery<ResponseOfSimulationSummary>;
+  query: UseQueryResult<ResponseOfSimulationSummary>;
 }
 
-const SectionOfSimulationSummary = ({
-  onRetry,
-  stateOfSummary,
-}: PropsOfSectionOfSimulationSummary) => {
-  const content = (() => {
-    switch (stateOfSummary.kind) {
-      case "error":
-        return {
-          content: (
-            <StateOfDataLoadingError
-              description="The simulation summary could not be loaded. Trial progress and results are unavailable."
-              error={stateOfSummary.error}
+const SectionOfSimulationSummary = ({ onRetry, query }: PropsOfSectionOfSimulationSummary) => {
+  const getContent = (): ReactNode => {
+    if (query.data) {
+      return (
+        <>
+          {query.isError ? (
+            <DataRefreshWarning
+              description="The latest simulation summary could not be loaded. Previously loaded progress and results remain visible and may be out of date."
+              error={query.error}
               headingLevel="h3"
               onRetry={onRetry}
-              title="Simulation summary unavailable"
             />
-          ),
-          sectionOfResults: null,
-        };
-
-      case "loading":
-        return {
-          content: <StateOfPendingContent label="Loading trial progress…" tone="muted" />,
-          sectionOfResults: null,
-        };
-
-      case "data":
-        return {
-          content: (
-            <>
-              {typeof stateOfSummary.refreshError === "undefined" ? null : (
-                <DataRefreshWarning
-                  description="The latest simulation summary could not be loaded. Previously loaded progress and results remain visible and may be out of date."
-                  error={stateOfSummary.refreshError}
-                  headingLevel="h3"
-                  onRetry={onRetry}
-                />
-              )}
-
-              <ProgressOfSimulation summary={stateOfSummary.data} />
-            </>
-          ),
-          sectionOfResults: <SectionOfSimulationResults summary={stateOfSummary.data} />,
-        };
-
-      case "idle":
-      default:
-        throw new Error("Unexpected query state.", { cause: stateOfSummary });
+          ) : null}
+          <ProgressOfSimulation summary={query.data} />
+        </>
+      );
     }
-  })();
+
+    if (query.isPending) {
+      return <StateOfPendingContent label="Loading trial progress…" tone="muted" />;
+    }
+
+    return (
+      <StateOfDataLoadingError
+        description="The simulation summary could not be loaded. Trial progress and results are unavailable."
+        error={query.error}
+        headingLevel="h3"
+        onRetry={onRetry}
+        title="Simulation summary unavailable"
+      />
+    );
+  };
+
+  const content = getContent();
 
   return (
     <>
       <Section headingLevel="h2" title="Trial progress">
-        {content.content}
+        {content}
       </Section>
-      {content.sectionOfResults}
+      {query.data ? <SectionOfSimulationResults summary={query.data} /> : null}
     </>
   );
 };

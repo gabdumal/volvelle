@@ -1,4 +1,4 @@
-import { mutationOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type {
   RequestToCreateSimulation_Deserialize as RequestToCreateSimulationDeserialize,
@@ -7,48 +7,30 @@ import type {
 
 import { apiOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
 import { keysOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
-import {
-  removeQueriesFromQueryCache,
-  synchronizeQueryInQueryCache,
-} from "@/shared/query/operations-of-query-cache";
 
 const removeSimulationQueriesFromCache = (
   queryClient: ReturnType<typeof useQueryClient>,
   idOfSimulation: string,
 ): void => {
-  removeQueriesFromQueryCache(queryClient, [
-    keysOfSimulation.detail(idOfSimulation),
-    keysOfSimulation.summary(idOfSimulation),
-    keysOfSimulation.trials(idOfSimulation),
-  ]);
-};
-
-const mutationsOfSimulation = {
-  create: () =>
-    mutationOptions({
-      mutationFn: async (request: RequestToCreateSimulationDeserialize) =>
-        await apiOfSimulation.create(request),
-      mutationKey: ["simulations", "create"],
-    }),
-  updateAnnotations: () =>
-    mutationOptions({
-      mutationFn: async (request: RequestToUpdateSimulationAnnotations) =>
-        await apiOfSimulation.updateAnnotations(request),
-      mutationKey: ["simulations", "update-annotations"],
-    }),
+  queryClient.removeQueries({ exact: true, queryKey: keysOfSimulation.detail(idOfSimulation) });
+  queryClient.removeQueries({ exact: true, queryKey: keysOfSimulation.summary(idOfSimulation) });
+  queryClient.removeQueries({ exact: true, queryKey: keysOfSimulation.trials(idOfSimulation) });
+  queryClient.removeQueries({ queryKey: keysOfSimulation.trialResults(idOfSimulation) });
 };
 
 const useCreateMutationOfSimulation = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    ...mutationsOfSimulation.create(),
-    onSuccess: (simulation) => {
-      synchronizeQueryInQueryCache({
-        data: simulation,
-        queryClient,
-        queryKey: keysOfSimulation.detail(simulation.id),
-      });
+    mutationFn: async (request: RequestToCreateSimulationDeserialize) =>
+      await apiOfSimulation.create(request),
+    mutationKey: ["simulations", "create"],
+    onSuccess: async (simulation) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: keysOfSimulation.list(simulation.idOfVariant) }),
+        queryClient.invalidateQueries({ queryKey: keysOfSimulation.queue() }),
+        queryClient.invalidateQueries({ queryKey: keysOfSimulation.queueStatus() }),
+      ]);
     },
   });
 };
@@ -57,13 +39,15 @@ const useUpdateAnnotationsMutationOfSimulation = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    ...mutationsOfSimulation.updateAnnotations(),
-    onSuccess: (simulation) => {
-      synchronizeQueryInQueryCache({
-        data: simulation,
-        queryClient,
-        queryKey: keysOfSimulation.detail(simulation.id),
-      });
+    mutationFn: async (request: RequestToUpdateSimulationAnnotations) =>
+      await apiOfSimulation.updateAnnotations(request),
+    mutationKey: ["simulations", "update-annotations"],
+    onSuccess: async (simulation) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: keysOfSimulation.detail(simulation.id) }),
+        queryClient.invalidateQueries({ queryKey: keysOfSimulation.list(simulation.idOfVariant) }),
+        queryClient.invalidateQueries({ queryKey: keysOfSimulation.queue() }),
+      ]);
     },
   });
 };
@@ -79,8 +63,13 @@ const useDeleteMutationOfSimulation = () => {
   return useMutation({
     mutationFn: async ({ idOfSimulation }: RequestOfDeleteSimulation) =>
       await apiOfSimulation.delete(idOfSimulation),
-    onSuccess: (_data, { idOfSimulation }) => {
+    onSuccess: async (_data, { idOfSimulation, idOfVariant }) => {
       removeSimulationQueriesFromCache(queryClient, idOfSimulation);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: keysOfSimulation.list(idOfVariant) }),
+        queryClient.invalidateQueries({ queryKey: keysOfSimulation.queue() }),
+        queryClient.invalidateQueries({ queryKey: keysOfSimulation.queueStatus() }),
+      ]);
     },
   });
 };
@@ -95,10 +84,8 @@ const useLifecycleMutationOfSimulation = (
   return useMutation({
     mutationFn: async () => await apiOfSimulation[operation](idOfSimulation),
     onError,
-    onSuccess: (simulation) => {
-      synchronizeQueryInQueryCache({
-        data: simulation,
-        queryClient,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
         queryKey: keysOfSimulation.detail(idOfSimulation),
       });
     },
