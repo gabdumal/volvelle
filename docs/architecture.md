@@ -51,6 +51,8 @@ Choose the read boundary from the data the screen actually needs:
 | Trial history | All compact Trial summaries for one inactive Simulation; search, sort, filter, and page locally |
 | Trial result | One full result payload for the selected Trial, fetched when its dialog opens |
 
+Collection tables sort locally. Projects and Prototypes default to Name ascending; Variants to Origin then Name; Simulations to lifecycle Status then newest creation date; and Trials to lifecycle Status then Trial number. Other sortable collection tables default to Name ascending. Shift-clicking a sortable column adds it as a secondary sort; ordinary clicks replace the current sort.
+
 A detail route must not fetch a collection merely to find one entity. Collection routes continue using their list query, and detail routes use their ID-scoped query; both can coexist in the same Query cache. Aggregates, inspection requirements, and large payloads remain separate because they have different consumers and loading times.
 
 TanStack Query owns request state and caching. Cached data stays fresh until explicitly invalidated (`staleTime: Infinity`). Tauri command Promises are not cancellable, so query functions do not consume TanStack's `AbortSignal` or pretend that leaving a route cancels an invocation. Route navigation changes which data is observed; it does not cancel an already-submitted Rust command.

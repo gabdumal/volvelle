@@ -18,7 +18,7 @@ import { EMPTY, INDEX_OF_FIRST } from "@/shared/lib/utils";
 
 const DEFAULT_PAGE_SIZE = 10;
 const DEFAULT_HIDDEN_COLUMN_IDS: readonly string[] = ["search"];
-const DEFAULT_INITIAL_SORTING: SortingState = [];
+const DEFAULT_INITIAL_SORTING: SortingState = [{ desc: false, id: "name" }];
 
 interface PropsOfDataTable<TData extends RowData> {
   children: (table: InstanceOfDataTable<TData>) => ReactNode;

@@ -108,6 +108,10 @@ const SectionOfTableOfVariants = ({
           "filterForStatusOfVariant",
         ]}
         sizeOfPage={20}
+        sortingOfInitialState={[
+          { desc: false, id: "origins" },
+          { desc: false, id: "name" },
+        ]}
       >
         {(table) => {
           const variantsAfterFiltering = table

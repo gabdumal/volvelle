@@ -1,3 +1,5 @@
+import type { MouseEventHandler } from "react";
+
 import { IconArrowDown, IconArrowUp, IconArrowsSort } from "@tabler/icons-react";
 
 import { Button } from "@/shared/components/ui/button";
@@ -8,7 +10,7 @@ interface PropsOfHeaderForSortableColumn {
   ariaLabel: string;
   direction: SortDirection;
   label: string;
-  onToggle: () => void;
+  onToggle: MouseEventHandler<HTMLButtonElement>;
 }
 
 const IconOfSortDirection = ({ direction }: { direction: SortDirection }) => {

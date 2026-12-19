@@ -9,12 +9,10 @@ import {
 import { Button } from "@/shared/components/ui/button";
 
 interface PropsOfActionsOfDetailsOfResource extends PropsOfDialogForResourceDeletion {
-  canDelete?: boolean;
   editLink: ReactElement;
 }
 
 const ActionsOfDetailsOfResource = ({
-  canDelete = true,
   editLink,
   ...deleteProps
 }: PropsOfActionsOfDetailsOfResource) => (
@@ -23,7 +21,7 @@ const ActionsOfDetailsOfResource = ({
       <IconPencil aria-hidden="true" />
       Edit
     </Button>
-    {canDelete ? <DialogForResourceDeletion {...deleteProps} /> : null}
+    <DialogForResourceDeletion {...deleteProps} />
   </>
 );
 

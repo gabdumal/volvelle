@@ -67,44 +67,39 @@ const ViewOfDataTable = <TData extends RowData>({
 
   return (
     <>
-      <div
-        className={cn(
-          "w-full max-w-full min-w-0",
-          MobileRow && responsiveMode === "mobile-cards" && "hidden @2xl/page:block",
-        )}
+      <FrameOfDataTable
+        className={MobileRow && responsiveMode === "mobile-cards" ? "hidden @2xl/page:block" : ""}
       >
-        <FrameOfDataTable className="w-full max-w-full min-w-0">
-          <ShadcnTable aria-label={ariaLabelOfTable} className={classNameOfTable}>
-            <TableHeader>
-              {table.getHeaderGroups().map((headerGroup) => (
-                <TableRow key={headerGroup.id}>
-                  {headerGroup.headers.map((header) => (
-                    <TableHead
-                      {...getAriaSort(header.column.getIsSorted())}
-                      className={getClassNameOfColumn(header.column.id)}
-                      key={header.id}
-                    >
-                      {header.isPlaceholder ? null : <table.FlexRender header={header} />}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
+        <ShadcnTable aria-label={ariaLabelOfTable} className={classNameOfTable}>
+          <TableHeader>
+            {table.getHeaderGroups().map((headerGroup) => (
+              <TableRow key={headerGroup.id}>
+                {headerGroup.headers.map((header) => (
+                  <TableHead
+                    {...getAriaSort(header.column.getIsSorted())}
+                    className={getClassNameOfColumn(header.column.id)}
+                    key={header.id}
+                  >
+                    {header.isPlaceholder ? null : <table.FlexRender header={header} />}
+                  </TableHead>
+                ))}
+              </TableRow>
+            ))}
+          </TableHeader>
 
-            <TableBody>
-              {visibleRows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell className={getClassNameOfColumn(cell.column.id)} key={cell.id}>
-                      <table.FlexRender cell={cell} />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </ShadcnTable>
-        </FrameOfDataTable>
-      </div>
+          <TableBody>
+            {visibleRows.map((row) => (
+              <TableRow key={row.id}>
+                {row.getVisibleCells().map((cell) => (
+                  <TableCell className={getClassNameOfColumn(cell.column.id)} key={cell.id}>
+                    <table.FlexRender cell={cell} />
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </ShadcnTable>
+      </FrameOfDataTable>
 
       {MobileRow && responsiveMode === "mobile-cards" ? (
         <ul className="grid min-w-0 gap-2 @2xl/page:hidden">

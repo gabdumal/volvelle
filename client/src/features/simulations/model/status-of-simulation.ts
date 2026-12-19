@@ -78,6 +78,21 @@ const CAPABILITIES_OF_SIMULATION_STATUS = {
   },
 } satisfies Record<StatusOfSimulation, CapabilitiesOfSimulationStatus>;
 
+const ORDER_OF_SIMULATION_STATUS = {
+  cancelled: 5,
+  completed: 4,
+  failed: 6,
+  paused: 3,
+  pausing: 2,
+  queued: 0,
+  running: 1,
+} satisfies Record<StatusOfSimulation, number>;
+
+const compareStatusesOfSimulation = (
+  statusA: StatusOfSimulation,
+  statusB: StatusOfSimulation,
+): number => ORDER_OF_SIMULATION_STATUS[statusA] - ORDER_OF_SIMULATION_STATUS[statusB];
+
 const capabilitiesOfSimulationStatus = (
   status: StatusOfSimulation,
 ): CapabilitiesOfSimulationStatus => CAPABILITIES_OF_SIMULATION_STATUS[status];
@@ -88,4 +103,9 @@ const isActiveStatusOfSimulation = (
 
 export type { StatusOfSimulation };
 
-export { STATUS_OF_SIMULATION, capabilitiesOfSimulationStatus, isActiveStatusOfSimulation };
+export {
+  STATUS_OF_SIMULATION,
+  capabilitiesOfSimulationStatus,
+  compareStatusesOfSimulation,
+  isActiveStatusOfSimulation,
+};

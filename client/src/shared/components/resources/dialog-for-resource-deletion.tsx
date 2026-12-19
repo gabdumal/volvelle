@@ -27,6 +27,7 @@ interface PropsOfDialogForResourceDeletion {
   deleteRecord: () => Promise<unknown>;
   descriptionOfDeletion?: string;
   isDeleting: boolean;
+  isDisabled?: boolean;
   nameOfRecord: string;
   namesOfEntity: NamesOfEntity;
   onSuccess: () => Promise<unknown>;
@@ -36,6 +37,7 @@ const DialogForResourceDeletion = ({
   deleteRecord,
   descriptionOfDeletion,
   isDeleting,
+  isDisabled = false,
   nameOfRecord,
   namesOfEntity,
   onSuccess,
@@ -85,7 +87,7 @@ const DialogForResourceDeletion = ({
     <AlertDialog onOpenChange={handleOpenChange} open={isOpen}>
       <AlertDialogTrigger
         render={
-          <Button disabled={isDeleting} size="sm" variant="destructive">
+          <Button disabled={isDeleting || isDisabled} size="sm" variant="destructive">
             <IconTrash />
             Delete
           </Button>

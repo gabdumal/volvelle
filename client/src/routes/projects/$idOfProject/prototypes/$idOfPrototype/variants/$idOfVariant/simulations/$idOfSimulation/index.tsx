@@ -83,7 +83,6 @@ const PageToViewSimulationDetails = ({
     <Page
       actions={
         <ActionsOfDetailsOfResource
-          canDelete={capabilitiesOfSimulationStatus(simulation.status).canDelete}
           deleteRecord={deleteRecord}
           descriptionOfDeletion={DESCRIPTION_OF_SIMULATION_DELETION}
           editLink={
@@ -99,6 +98,7 @@ const PageToViewSimulationDetails = ({
             />
           }
           isDeleting={deleteMutation.isPending}
+          isDisabled={!capabilitiesOfSimulationStatus(simulation.status).canDelete}
           nameOfRecord={simulation.name}
           namesOfEntity={DEFINITION_OF_SIMULATION.names}
           onSuccess={handleDeleteSuccess}

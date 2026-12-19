@@ -7,7 +7,6 @@ import type { NamesOfEntity } from "@/shared/lib/entity";
 
 import { ButtonForEntityName } from "@/shared/components/collections/button-for-entity-name";
 import { HeaderForSortableColumn } from "@/shared/components/collections/data-table/columns/header-for-sortable-column";
-import { capitalizeFirst } from "@/shared/lib/strings";
 
 interface SummaryRecordOfEntity {
   name: string;
@@ -25,8 +24,6 @@ const createColumnsOfEntity = <TData extends SummaryRecordOfEntity>({
   renderNameLink,
 }: OptionsOfColumnsOfEntity<TData>) => {
   const helperOfColumns = createColumnHelper<FeaturesOfDataTable, TData>();
-  const labelOfEntity = capitalizeFirst(namesOfEntity.singular);
-
   return helperOfColumns.columns([
     helperOfColumns.accessor((record) => record.name, {
       cell: ({ row }) => (
@@ -38,9 +35,9 @@ const createColumnsOfEntity = <TData extends SummaryRecordOfEntity>({
         <HeaderForSortableColumn
           ariaLabel={`Sort ${namesOfEntity.plural} by name`}
           direction={column.getIsSorted()}
-          label={labelOfEntity}
-          onToggle={() => {
-            column.toggleSorting(column.getIsSorted() === "asc");
+          label="Name"
+          onToggle={(event) => {
+            column.toggleSorting(column.getIsSorted() === "asc", event.shiftKey);
           }}
         />
       ),

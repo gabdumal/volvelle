@@ -91,8 +91,8 @@ const createColumnsOfVariant = ({
         ariaLabel="Sort variants by name"
         direction={column.getIsSorted()}
         label="Name"
-        onToggle={() => {
-          column.toggleSorting(column.getIsSorted() === "asc");
+        onToggle={(event) => {
+          column.toggleSorting(column.getIsSorted() === "asc", event.shiftKey);
         }}
       />
     ),
@@ -108,8 +108,8 @@ const createColumnsOfVariant = ({
           ariaLabel="Sort variants by origins"
           direction={column.getIsSorted()}
           label="Origins"
-          onToggle={() => {
-            column.toggleSorting(column.getIsSorted() === "asc");
+          onToggle={(event) => {
+            column.toggleSorting(column.getIsSorted() === "asc", event.shiftKey);
           }}
         />
       ),

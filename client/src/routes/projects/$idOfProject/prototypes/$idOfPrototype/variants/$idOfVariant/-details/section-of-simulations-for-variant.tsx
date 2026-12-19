@@ -1,6 +1,6 @@
 import { IconPlus } from "@tabler/icons-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { createColumnHelper } from "@tanstack/react-table";
 import { useMemo } from "react";
 
@@ -8,17 +8,14 @@ import type { SimulationInVariantList } from "@/shared/api/generated/simulations
 import type { FeaturesOfDataTable } from "@/shared/components/collections/data-table/core/features-of-data-table";
 
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
+import { compareStatusesOfSimulation } from "@/features/simulations/model/status-of-simulation";
 import { BadgeForSimulationStatus } from "@/features/simulations/views/badge-for-simulation-status";
 import { ButtonForEntityName } from "@/shared/components/collections/button-for-entity-name";
+import { DataTableOfRecords } from "@/shared/components/collections/data-table-of-records";
 import { HeaderForSortableColumn } from "@/shared/components/collections/data-table/columns/header-for-sortable-column";
-import { PaginationOfDataTable } from "@/shared/components/collections/data-table/controls/pagination-of-data-table";
 import { ResultsOfDataTable } from "@/shared/components/collections/data-table/controls/results-of-data-table";
-import { ToolbarOfDataTable } from "@/shared/components/collections/data-table/controls/toolbar-of-data-table";
-import { DataTable } from "@/shared/components/collections/data-table/core/data-table";
-import { ViewOfDataTable } from "@/shared/components/collections/data-table/views/view-of-data-table";
 import { EmptyStateForCollection } from "@/shared/components/collections/empty-state-for-collection";
 import { EmptyStateForSearchResults } from "@/shared/components/collections/empty-state-for-search-results";
-import { MobileRowOfResource } from "@/shared/components/collections/mobile-row-of-resource";
 import { Section } from "@/shared/components/layout/section";
 import { Button } from "@/shared/components/ui/button";
 import { EMPTY } from "@/shared/lib/utils";
@@ -61,8 +58,8 @@ const createColumnsOfSimulation = ({
         ariaLabel="Sort simulations by name"
         direction={column.getIsSorted()}
         label="Name"
-        onToggle={() => {
-          column.toggleSorting(column.getIsSorted() === "asc");
+        onToggle={(event) => {
+          column.toggleSorting(column.getIsSorted() === "asc", event.shiftKey);
         }}
       />
     ),
@@ -72,8 +69,18 @@ const createColumnsOfSimulation = ({
 
   const columnForStatus = helperOfColumns.accessor((simulation) => simulation.status, {
     cell: ({ row }) => <BadgeForSimulationStatus status={row.original.status} />,
-    header: "Status",
+    header: ({ column }) => (
+      <HeaderForSortableColumn
+        ariaLabel="Sort simulations by status"
+        direction={column.getIsSorted()}
+        label="Status"
+        onToggle={(event) => {
+          column.toggleSorting(column.getIsSorted() === "asc", event.shiftKey);
+        }}
+      />
+    ),
     id: "status",
+    sortFn: (rowA, rowB) => compareStatusesOfSimulation(rowA.original.status, rowB.original.status),
   });
 
   const columnForTrialCount = helperOfColumns.accessor(
@@ -87,8 +94,8 @@ const createColumnsOfSimulation = ({
           ariaLabel="Sort simulations by number of trials"
           direction={column.getIsSorted()}
           label="Trials"
-          onToggle={() => {
-            column.toggleSorting(column.getIsSorted() === "asc");
+          onToggle={(event) => {
+            column.toggleSorting(column.getIsSorted() === "asc", event.shiftKey);
           }}
         />
       ),
@@ -103,8 +110,8 @@ const createColumnsOfSimulation = ({
         ariaLabel="Sort simulations by creation date"
         direction={column.getIsSorted()}
         label="Created"
-        onToggle={() => {
-          column.toggleSorting(column.getIsSorted() === "asc");
+        onToggle={(event) => {
+          column.toggleSorting(column.getIsSorted() === "asc", event.shiftKey);
         }}
       />
     ),
@@ -131,34 +138,6 @@ const createColumnsOfSimulation = ({
   ]);
 };
 
-interface PropsOfMobileRowOfSimulation {
-  record: SimulationInVariantList;
-}
-
-const MobileRowOfSimulation = ({ record: simulation }: PropsOfMobileRowOfSimulation) => {
-  const { idOfProject, idOfPrototype, idOfVariant } = useParams({
-    from: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant",
-  });
-
-  return (
-    <MobileRowOfResource
-      name={simulation.name}
-      render={
-        <Link
-          params={{
-            idOfProject,
-            idOfPrototype,
-            idOfSimulation: simulation.id,
-            idOfVariant,
-          }}
-          search={(previous) => ({ ...previous, tab: "variants" })}
-          to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation"
-        />
-      }
-    />
-  );
-};
-
 interface PropsOfTableOfSimulationsForVariant {
   idOfProject: string;
   idOfPrototype: string;
@@ -179,65 +158,44 @@ const TableOfSimulationsForVariant = ({
   );
 
   return (
-    <DataTable
+    <DataTableOfRecords
+      alwaysVisiblePagination
+      ariaLabelOfTable="Simulations for this variant"
+      classNameOfColumn={(idOfColumn) =>
+        ({
+          createdAt: "min-w-44 whitespace-nowrap",
+          name: "min-w-64 whitespace-normal",
+          status: "min-w-28",
+          trials: "min-w-24 text-right",
+        })[idOfColumn] ?? ""
+      }
       columns={columns}
       data={dataOfTable}
       getRowId={(simulation) => simulation.id}
       idsOfHiddenColumns={["search"]}
+      labelForSearch="Search simulations"
+      minimumWidthOfTable="min-w-96"
+      renderEmptyState={(_table, queryOfSearch) => (
+        <EmptyStateForSearchResults
+          headingLevel="h3"
+          nameOfEntity="simulations"
+          queryOfSearch={queryOfSearch}
+        />
+      )}
+      renderResults={(table) => (
+        <ResultsOfDataTable
+          countOfItems={table.getFilteredRowModel().rows.length}
+          countOfTotalItems={simulations.length}
+          label="simulations shown"
+        />
+      )}
+      responsiveMode="horizontal-scroll"
       sizeOfPage={10}
-    >
-      {(table) => {
-        const countOfFilteredSimulations = table.getFilteredRowModel().rows.length;
-        const searchFilter = table.getColumn("search")?.getFilterValue();
-        const queryOfSearch = typeof searchFilter === "string" ? searchFilter : "";
-        const emptyState =
-          simulations.length === EMPTY ? (
-            <EmptyStateForCollection
-              description="Create a simulation to run repeated trials with explicit player-to-agent assignments."
-              headingLevel="h3"
-              nameOfEntity="simulation"
-            />
-          ) : (
-            <EmptyStateForSearchResults
-              headingLevel="h3"
-              nameOfEntity="simulations"
-              queryOfSearch={queryOfSearch}
-            />
-          );
-
-        return (
-          <>
-            <ToolbarOfDataTable
-              labelForSearch="Search simulations"
-              mobileSort={{ idOfColumn: "name", label: "Name" }}
-              table={table}
-            />
-            <ResultsOfDataTable
-              countOfItems={countOfFilteredSimulations}
-              countOfTotalItems={simulations.length}
-              label="simulations shown"
-            />
-            <ViewOfDataTable
-              ariaLabelOfTable="Simulations for this variant"
-              classNameOfColumn={(idOfColumn) =>
-                ({
-                  createdAt: "min-w-44 whitespace-nowrap",
-                  name: "min-w-64 whitespace-normal",
-                  status: "min-w-28",
-                  trials: "min-w-24 text-right",
-                })[idOfColumn] ?? ""
-              }
-              emptyState={emptyState}
-              minimumWidthOfTable="min-w-96"
-              responsiveMode="mobile-cards"
-              rowForMobile={MobileRowOfSimulation}
-              table={table}
-            />
-            <PaginationOfDataTable alwaysVisible table={table} />
-          </>
-        );
-      }}
-    </DataTable>
+      sortingOfInitialState={[
+        { desc: false, id: "status" },
+        { desc: true, id: "createdAt" },
+      ]}
+    />
   );
 };
 

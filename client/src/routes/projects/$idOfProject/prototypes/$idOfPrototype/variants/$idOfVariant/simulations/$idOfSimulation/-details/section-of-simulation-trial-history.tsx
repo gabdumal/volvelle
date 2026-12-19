@@ -12,6 +12,7 @@ import {
   type StatusOfSimulation,
   isActiveStatusOfSimulation,
 } from "@/features/simulations/model/status-of-simulation";
+import { compareStatusesOfTrial } from "@/features/simulations/model/status-of-trial";
 import { DialogOfTrialResult } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/dialog-of-trial-result";
 import { DataTableOfRecords } from "@/shared/components/collections/data-table-of-records";
 import { HeaderForSortableColumn } from "@/shared/components/collections/data-table/columns/header-for-sortable-column";
@@ -64,8 +65,8 @@ const columnForNumber = helperOfTrialColumns.accessor((trial) => trial.number, {
       ariaLabel="Sort trials by number"
       direction={column.getIsSorted()}
       label="Trial"
-      onToggle={() => {
-        column.toggleSorting(column.getIsSorted() === "asc");
+      onToggle={(event) => {
+        column.toggleSorting(column.getIsSorted() === "asc", event.shiftKey);
       }}
     />
   ),
@@ -79,13 +80,13 @@ const columnForStatus = helperOfTrialColumns.accessor((trial) => trial.status, {
       ariaLabel="Sort trials by status"
       direction={column.getIsSorted()}
       label="Status"
-      onToggle={() => {
-        column.toggleSorting(column.getIsSorted() === "asc");
+      onToggle={(event) => {
+        column.toggleSorting(column.getIsSorted() === "asc", event.shiftKey);
       }}
     />
   ),
   id: "status",
-  sortFn: "text",
+  sortFn: (rowA, rowB) => compareStatusesOfTrial(rowA.original.status, rowB.original.status),
 });
 
 const columnForWinner = helperOfTrialColumns.accessor(
@@ -372,7 +373,10 @@ const SectionOfSimulationTrialHistory = ({
             )}
             responsiveMode="horizontal-scroll"
             sizeOfPage={20}
-            sortingOfInitialState={[{ desc: false, id: "number" }]}
+            sortingOfInitialState={[
+              { desc: false, id: "status" },
+              { desc: false, id: "number" },
+            ]}
           />
         )}
       </div>

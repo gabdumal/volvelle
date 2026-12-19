@@ -94,37 +94,36 @@ const SkeletonOfDataTable = ({
         sizeOfFilters={sizeOfFilters}
       />
 
-      <div className={responsiveMode === "mobile-cards" ? "hidden @2xl/page:block" : "block"}>
-        <FrameOfDataTable className="w-full max-w-full min-w-0">
-          <Table
-            className={
-              minimumWidthOfTable ??
-              (responsiveMode === "horizontal-scroll" ? "min-w-96" : "w-full")
-            }
-          >
-            <TableHeader>
-              <TableRow>
-                {COLUMNS_OF_SKELETON.slice(INDEX_OF_FIRST, countOfColumns).map((key) => (
-                  <TableHead key={key}>
-                    <Skeleton className="h-3 w-24" />
-                  </TableHead>
+      <FrameOfDataTable
+        className={responsiveMode === "mobile-cards" ? "hidden @2xl/page:block" : ""}
+      >
+        <Table
+          className={
+            minimumWidthOfTable ?? (responsiveMode === "horizontal-scroll" ? "min-w-96" : "w-full")
+          }
+        >
+          <TableHeader>
+            <TableRow>
+              {COLUMNS_OF_SKELETON.slice(INDEX_OF_FIRST, countOfColumns).map((key) => (
+                <TableHead key={key}>
+                  <Skeleton className="h-3 w-24" />
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {ROWS_OF_SKELETON.map((key) => (
+              <TableRow key={key}>
+                {COLUMNS_OF_SKELETON.slice(INDEX_OF_FIRST, countOfColumns).map((column) => (
+                  <TableCell key={column}>
+                    <Skeleton className="h-4 w-4/5" />
+                  </TableCell>
                 ))}
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {ROWS_OF_SKELETON.map((key) => (
-                <TableRow key={key}>
-                  {COLUMNS_OF_SKELETON.slice(INDEX_OF_FIRST, countOfColumns).map((column) => (
-                    <TableCell key={column}>
-                      <Skeleton className="h-4 w-4/5" />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </FrameOfDataTable>
-      </div>
+            ))}
+          </TableBody>
+        </Table>
+      </FrameOfDataTable>
 
       {responsiveMode === "mobile-cards" ? (
         <div className="grid gap-2 @2xl/page:hidden">
