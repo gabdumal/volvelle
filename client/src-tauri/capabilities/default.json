@@ -8,6 +8,11 @@
   "permissions": [
     "core:default",
     "dialog:default",
-    "shell:default"
+    "shell:default",
+    "store:allow-load",
+    "store:allow-entries",
+    "store:allow-get",
+    "store:allow-set",
+    "store:allow-save"
   ]
 }

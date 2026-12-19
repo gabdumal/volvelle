@@ -15,6 +15,7 @@ import { queryClient } from "@/app/query/query-client";
 import { router } from "@/app/router/router";
 import { Toaster } from "@/shared/components/ui/toast";
 import { TooltipProvider } from "@/shared/components/ui/tooltip";
+import { ProviderForApplicationPreferences } from "@/shared/providers/provider-for-application-preferences";
 import { ProviderForTheme } from "@/shared/providers/provider-for-theme";
 
 const mountApplication = async () => {
@@ -42,22 +43,24 @@ const mountApplication = async () => {
   ReactDOM.createRoot(rootElement).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <ProviderForTheme>
-          <ProviderForDevInvokeTransport
-            enabled={isExternalBrowserDevelopment}
-            initializeDevInvoke={initializeDevInvoke}
-            url={urlOfDevInvoke}
-          >
-            <ProviderForSimulationDataChanges>
-              <TooltipProvider>
-                <QueryErrorResetBoundary>
-                  <RouterProvider router={router} />
-                </QueryErrorResetBoundary>
-                <Toaster />
-              </TooltipProvider>
-            </ProviderForSimulationDataChanges>
-          </ProviderForDevInvokeTransport>
-        </ProviderForTheme>
+        <ProviderForDevInvokeTransport
+          enabled={isExternalBrowserDevelopment}
+          initializeDevInvoke={initializeDevInvoke}
+          url={urlOfDevInvoke}
+        >
+          <ProviderForApplicationPreferences>
+            <ProviderForTheme>
+              <ProviderForSimulationDataChanges>
+                <TooltipProvider>
+                  <QueryErrorResetBoundary>
+                    <RouterProvider router={router} />
+                  </QueryErrorResetBoundary>
+                  <Toaster />
+                </TooltipProvider>
+              </ProviderForSimulationDataChanges>
+            </ProviderForTheme>
+          </ProviderForApplicationPreferences>
+        </ProviderForDevInvokeTransport>
       </QueryClientProvider>
     </StrictMode>,
   );

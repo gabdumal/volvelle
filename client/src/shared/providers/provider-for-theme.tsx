@@ -6,14 +6,9 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
 } from "react";
 
-import {
-  getLocalStorageItem,
-  isLocalStorageArea,
-  setLocalStorageItem,
-} from "@/shared/lib/local-storage";
+import { useApplicationPreferences } from "@/shared/providers/provider-for-application-preferences";
 
 type Theme = "dark" | "light" | "system";
 type ResolvedTheme = "dark" | "light";
@@ -22,7 +17,6 @@ interface PropsOfProviderForTheme {
   children: ReactNode;
   defaultTheme?: Theme;
   disableTransitionOnChange?: boolean;
-  keyOfStorage?: string;
 }
 
 interface StateOfProviderForTheme {
@@ -31,6 +25,7 @@ interface StateOfProviderForTheme {
 }
 
 const QUERY_OF_COLOR_SCHEME = "(prefers-color-scheme: dark)";
+const KEY_OF_THEME_PREFERENCE = "theme";
 const VALUES_OF_THEME: Theme[] = ["dark", "light", "system"];
 
 const disableTransitionsTemporarily = () => {
@@ -88,24 +83,18 @@ const ProviderForTheme = ({
   children,
   defaultTheme = "system",
   disableTransitionOnChange = true,
-  keyOfStorage = "theme",
 }: PropsOfProviderForTheme) => {
-  const [stateOfTheme, setStateOfTheme] = useState<Theme>(() => {
-    const storedTheme = getLocalStorageItem(keyOfStorage);
-    return isTheme(storedTheme) ? storedTheme : defaultTheme;
-  });
+  const { preferences, setPreference } = useApplicationPreferences();
+  const storedTheme = preferences.get(KEY_OF_THEME_PREFERENCE);
+  const stateOfTheme = isTheme(storedTheme) ? storedTheme : defaultTheme;
   const refOfThemeState = useRef(stateOfTheme);
-
-  const commitTheme = useCallback((nextTheme: Theme) => {
-    refOfThemeState.current = nextTheme;
-    setStateOfTheme(nextTheme);
-  }, []);
 
   const setTheme = useCallback(
     (nextTheme: Theme) => {
-      commitTheme(nextTheme);
+      refOfThemeState.current = nextTheme;
+      setPreference(KEY_OF_THEME_PREFERENCE, nextTheme);
     },
-    [commitTheme],
+    [setPreference],
   );
 
   const applyTheme = useCallback(
@@ -140,9 +129,8 @@ const ProviderForTheme = ({
   }, [applyTheme, stateOfTheme]);
 
   useEffect(() => {
-    setLocalStorageItem(keyOfStorage, stateOfTheme);
     refOfThemeState.current = stateOfTheme;
-  }, [keyOfStorage, stateOfTheme]);
+  }, [stateOfTheme]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -154,7 +142,7 @@ const ProviderForTheme = ({
         return;
       }
 
-      commitTheme(getNextTheme(refOfThemeState.current));
+      setTheme(getNextTheme(refOfThemeState.current));
     };
 
     window.addEventListener("keydown", handleKeyDown);
@@ -162,27 +150,7 @@ const ProviderForTheme = ({
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [commitTheme]);
-
-  useEffect(() => {
-    const handleStorageChange = (event: StorageEvent) => {
-      if (!isLocalStorageArea(event.storageArea)) {
-        return;
-      }
-
-      if (event.key !== null && event.key !== keyOfStorage) {
-        return;
-      }
-
-      commitTheme(isTheme(event.newValue) ? event.newValue : defaultTheme);
-    };
-
-    window.addEventListener("storage", handleStorageChange);
-
-    return () => {
-      window.removeEventListener("storage", handleStorageChange);
-    };
-  }, [commitTheme, defaultTheme, keyOfStorage]);
+  }, [setTheme]);
 
   const value = useMemo(
     () => ({

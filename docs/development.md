@@ -3,7 +3,7 @@
 ## Requirements
 
 - Node.js and pnpm versions supported by `client/package.json`.
-- Rust toolchain supported by `client/src-tauri`.
+- Rust 1.90 or newer, as required by `tauri-plugin-store` 2.5.1.
 - JDK 25 or newer (the full JDK, including the `jar` tool).
 - The pinned Ludii 1.3.14 binary JAR at `ludii-service/ludii-worker/libs/Ludii-1.3.14.jar`. The separate source JAR is not a build dependency.
 
@@ -35,7 +35,7 @@ The Tauri window remains the native command/event relay. Open the Vite URL in th
 
 ## Application data
 
-A fresh installation creates `volvelle-v2/volvelle.sqlite3` and `machine-settings.json` in Tauri's application-data directory. The application uses one SQLite database and one SQLx migration history. The machine-settings file declares `schemaVersion: 1` and is decoded as one strict schema; an invalid or unsupported file falls back to the default preference rather than being interpreted as an older format. Previous application-data layouts are not imported or migrated.
+The application stores preferences in `preferences.json` in Tauri's application-data directory; the file is created when the first preference is saved. The database and machine settings are stored in `volvelle-v2/volvelle.sqlite3` and `volvelle-v2/machine-settings.json`. Theme, sidebar expansion, and the last selected Prototype Details tab are accessed through the Tauri Store plugin; browser `localStorage` is not used for persistent application preferences. Existing browser-stored theme and sidebar values are not imported into the new store. The application uses one SQLite database and one SQLx migration history. The machine-settings file declares `schemaVersion: 1` and is decoded as one strict schema; an invalid or unsupported file falls back to the default preference rather than being interpreted as an older format. Previous application-data layouts are not imported or migrated.
 
 The Settings page can create a backup in a selected parent directory or restore a selected backup folder. Backups contain one database snapshot, v1 machine settings, and a strict v1 manifest. Unknown manifest fields and other format versions are rejected. Keep backups outside the application's `volvelle-v2/` directory. Restore requires the same database migration version and restarts the application before installing the staged data. Earlier backup formats are not supported.
 

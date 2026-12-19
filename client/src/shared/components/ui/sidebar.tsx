@@ -31,9 +31,7 @@ import {
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/tooltip";
 import { useIsMobile } from "@/shared/hooks/use-mobile";
-import { getLocalStorageItem, setLocalStorageItem } from "@/shared/lib/local-storage";
 
-const KEY_OF_SIDEBAR_STORAGE = "volvelle.sidebar.open";
 const WIDTH_OF_SIDEBAR = "16rem";
 const WIDTH_OF_MOBILE_SIDEBAR = "18rem";
 const WIDTH_OF_SIDEBAR_ICON = "3rem";
@@ -68,20 +66,6 @@ interface SidebarContextProps {
   state: "collapsed" | "expanded";
   toggleSidebar: () => void;
 }
-
-const getStoredSidebarOpen = (defaultOpen: boolean): boolean => {
-  const storedValue = getLocalStorageItem(KEY_OF_SIDEBAR_STORAGE);
-
-  if (storedValue === "true") {
-    return true;
-  }
-
-  if (storedValue === "false") {
-    return false;
-  }
-
-  return defaultOpen;
-};
 
 const sidebarContext = createContext<null | SidebarContextProps>(null);
 
@@ -349,7 +333,7 @@ const SidebarProvider = ({
 
   // This is the internal state of the sidebar.
   // We use openProp and setOpenProp for control from outside the component.
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(() => getStoredSidebarOpen(defaultOpen));
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
   const open = openProp ?? uncontrolledOpen;
   const setOpen = useCallback(
     (nextOpen: ((currentOpen: boolean) => boolean) | boolean) => {
@@ -359,9 +343,6 @@ const SidebarProvider = ({
       } else {
         setUncontrolledOpen(openState);
       }
-
-      // This sets the local storage key to keep the sidebar state.
-      setLocalStorageItem(KEY_OF_SIDEBAR_STORAGE, String(openState));
     },
     [setOpenProp, open],
   );

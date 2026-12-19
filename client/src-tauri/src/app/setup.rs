@@ -265,7 +265,8 @@ pub fn run() {
     ));
     let builder_of_application = builder_of_application
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_shell::init());
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_store::Builder::default().build());
 
     // Dev Invoke is intentionally restricted to debug builds.
     #[cfg(debug_assertions)]

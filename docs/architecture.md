@@ -10,6 +10,7 @@ Volvelle is a desktop monolith. The architecture follows the application's lifec
 | React | Screens, local form state, and composition of route data |
 | TanStack Router | URL state, route hierarchy, navigation, and loading data required by a route |
 | TanStack Query | Server state from Rust commands: cache, request lifecycle, freshness, and invalidation |
+| Tauri Store | Small, durable interface preferences such as theme, sidebar expansion, and the last Prototype tab |
 | Rust | Domain rules, durable state transitions, SQLite access, Simulation scheduling, and worker supervision |
 | SQLite / SQLx | Durable application data and transactions |
 | Kotlin / Ludii | Game inspection and execution of one Trial request |
@@ -21,6 +22,10 @@ Do not add another state manager, repository framework, custom query lifecycle, 
 The desktop and worker are developed and shipped together against one v1 contract. Rust owns the Tauri command DTOs and strictly rejects unknown request fields; Specta generates the TypeScript bindings from those definitions. Zod validates user-entered form data, not a duplicate copy of the IPC schema. Across the worker boundary, Kotlin strictly decodes JSON-RPC requests and Rust strictly decodes worker responses. Each receiving side validates its own boundary once; the sending side serializes its typed representation. There are no compatibility aliases, fallback readers, or older-format negotiation paths. The SQLite migration history, backup manifest, and machine-settings file are also v1 contracts.
 
 ## Persistence
+
+The application uses the Tauri Store plugin for small, durable interface preferences such as theme, sidebar expansion, and the last selected Prototype Details tab. The frontend loads `preferences.json` once at startup (the file is created on the first saved preference); React consumes the in-memory preference context, and the plugin persists changes with its debounced auto-save. The Prototype route loader reads the saved tab only to decide whether to preload Variant data; the Variant data itself remains in TanStack Query. These preferences are not domain records and do not belong in SQLite or TanStack Query.
+
+The user's Trial-slot limit is different: it is an execution setting owned by Rust, persisted in `machine-settings.json`, and included in backups. The detected process-available CPU parallelism is never persisted. At startup, Rust combines the current available parallelism with the saved optional lower limit to create the execution semaphore. Do not duplicate this setting in Tauri Store.
 
 The application has one SQLite database: `volvelle-v2/volvelle.sqlite3` in Tauri's application-data directory.
 
@@ -57,7 +62,7 @@ A detail route must not fetch a collection merely to find one entity. Collection
 
 TanStack Query owns request state and caching. Cached data stays fresh until explicitly invalidated (`staleTime: Infinity`). Tauri command Promises are not cancellable, so query functions do not consume TanStack's `AbortSignal` or pretend that leaving a route cancels an invocation. Route navigation changes which data is observed; it does not cancel an already-submitted Rust command.
 
-React local state is reserved for unsaved form drafts and transient interaction. Saved settings remain in the Query cache. The execution-resource preference form mounts its editable content only after settings have loaded, then initializes its local draft from that result once; it does not mirror Query data into local state through an effect. A successful save updates the Query cache from the command response.
+React local state is reserved for unsaved form drafts and transient interaction. Machine settings are persisted by Rust in `machine-settings.json` and exposed through TanStack Query; the execution-resource preference form keeps only its unsaved draft in local state. Interface-only preferences remain in the application-preferences context backed by Tauri Store. The execution-resource preference form mounts its editable content only after settings have loaded, then initializes its local draft from that result once; it does not mirror Query data into local state through an effect. A successful save updates the Query cache from the command response.
 
 Mutations call the corresponding Rust command and invalidate or update the affected query keys. Rust emits database-change events after committed Simulation changes. The frontend maps those domain changes to query invalidation. When Simulation event listeners reconnect, the application invalidates Simulation queries once to reconcile changes that may have occurred while disconnected. Live progress is a separate event carrying current counters; it is not a second cache or data store.
 

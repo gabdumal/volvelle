@@ -2,8 +2,8 @@ import { Outlet } from "@tanstack/react-router";
 
 import { AnnouncementOfCurrentRoute } from "@/shared/components/navigation/announcement-of-current-route";
 import { HeaderOfApp } from "@/shared/components/navigation/header-of-app";
+import { ProviderForSidebarPreferences } from "@/shared/components/navigation/provider-for-sidebar-preferences";
 import { SidebarOfApp } from "@/shared/components/navigation/sidebar-of-app";
-import { SidebarProvider } from "@/shared/components/ui/sidebar";
 
 const CLASS_NAME_OF_SIDEBAR_INSET = [
   "relative flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-background",
@@ -13,7 +13,7 @@ const CLASS_NAME_OF_SIDEBAR_INSET = [
 ].join(" ");
 
 const LayoutOfApp = () => (
-  <SidebarProvider>
+  <ProviderForSidebarPreferences>
     <a
       className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-foreground focus:shadow-lg"
       href="#main-content"
@@ -32,7 +32,7 @@ const LayoutOfApp = () => (
         <Outlet />
       </main>
     </div>
-  </SidebarProvider>
+  </ProviderForSidebarPreferences>
 );
 
 export { LayoutOfApp };

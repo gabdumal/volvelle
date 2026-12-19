@@ -2,7 +2,6 @@ import { IconDownload } from "@tabler/icons-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 
-import type { TabOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-preferences/preference-for-prototype-tab";
 import type { ResponseOfPrototypeDetails } from "@/shared/api/generated/prototypes/commands";
 
 import { queriesOfProject } from "@/features/projects/data-access/queries-of-project";
@@ -10,6 +9,11 @@ import { DEFINITION_OF_PROTOTYPE } from "@/features/prototypes/data-access/defin
 import { useDeleteMutationOfPrototype } from "@/features/prototypes/data-access/mutations-of-prototype";
 import { queriesOfPrototype } from "@/features/prototypes/data-access/queries-of-prototype";
 import { queriesOfVariant } from "@/features/variants/data-access/queries-of-variant";
+import {
+  KEY_OF_LAST_PROTOTYPE_TAB,
+  type TabOfPrototype,
+  isTabOfPrototype,
+} from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-preferences/preference-for-prototype-tab";
 import { SectionsOfVariants } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/-variants/sections-of-variants";
 import { Route as RouteOfPrototype } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/route";
 import { createAncestorsOfPrototype } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
@@ -32,6 +36,10 @@ import {
 } from "@/shared/components/ui/code-block";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 import { reportError } from "@/shared/diagnostics/report-error";
+import {
+  getStoredApplicationPreference,
+  useApplicationPreferences,
+} from "@/shared/providers/provider-for-application-preferences";
 
 const TIMEOUT_TO_DOWNLOAD = 1_000;
 
@@ -106,9 +114,11 @@ const PageToViewPrototypeDetails = ({
   const { id: idOfPrototype, idOfProject } = prototype;
   const navigate = useNavigate({ from: "/projects/$idOfProject/prototypes/$idOfPrototype" });
   const deleteMutation = useDeleteMutationOfPrototype();
+  const { setPreference } = useApplicationPreferences();
   const selectedTab = tab;
   const handleTabChange = (value: string): void => {
-    if (value === "overview" || value === "variants") {
+    if (isTabOfPrototype(value)) {
+      setPreference(KEY_OF_LAST_PROTOTYPE_TAB, value);
       navigate({
         replace: true,
         search: (previous) => ({ ...previous, tab: value }),
@@ -186,6 +196,9 @@ const PageToViewPrototypeDetails = ({
 const ViewOfPrototypeDetails = () => {
   const { idOfProject, idOfPrototype } = RouteOfPrototype.useParams();
   const { tab } = RouteOfPrototype.useSearch();
+  const { preferences } = useApplicationPreferences();
+  const storedTab = preferences.get(KEY_OF_LAST_PROTOTYPE_TAB);
+  const selectedTab = tab ?? (isTabOfPrototype(storedTab) ? storedTab : "overview");
   const { data: project } = useSuspenseQuery(queriesOfProject.detail(idOfProject));
   const { data: prototype } = useSuspenseQuery(
     queriesOfPrototype.detail(idOfProject, idOfPrototype),
@@ -195,7 +208,7 @@ const ViewOfPrototypeDetails = () => {
     <PageToViewPrototypeDetails
       ancestors={createAncestorsOfPrototype(project)}
       prototype={prototype}
-      tab={tab}
+      tab={selectedTab}
     />
   );
 };
@@ -206,7 +219,12 @@ const Route = createFileRoute("/projects/$idOfProject/prototypes/$idOfPrototype/
   component: ViewOfPrototypeDetails,
   loaderDeps: ({ search }) => ({ tab: search.tab }),
   loader: async ({ context, deps, params }) => {
-    if (deps.tab === "variants") {
+    const storedTab = deps.tab
+      ? null
+      : await getStoredApplicationPreference<unknown>(KEY_OF_LAST_PROTOTYPE_TAB);
+    const tab = deps.tab ?? (isTabOfPrototype(storedTab) ? storedTab : "overview");
+
+    if (tab === "variants") {
       await Promise.all([
         context.queryClient.query(queriesOfVariant.list(params.idOfPrototype)),
         context.queryClient.query(queriesOfVariant.prototypeConfiguration(params.idOfPrototype)),

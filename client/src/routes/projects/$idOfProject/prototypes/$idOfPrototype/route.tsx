@@ -16,7 +16,7 @@ import { loadEntityForRoute } from "@/shared/router/load-entity-for-route";
 import { PageForEntityLoadError } from "@/shared/router/page-for-entity-load-error";
 
 const SEARCH_SCHEMA_OF_PROTOTYPE_DETAIL = z.object({
-  tab: z.enum(["overview", "variants"]).catch("overview"),
+  tab: z.enum(["overview", "variants"]).catch("overview").optional(),
 });
 
 const StateOfMissingPrototypeRoute = () => {
