@@ -53,7 +53,7 @@ const columnsOfPrototypes = createColumnsOfEntity<PrototypeInProjectList>({
   renderNameLink: (prototype) => (
     <Link
       params={{ idOfProject: prototype.idOfProject, idOfPrototype: prototype.id }}
-      search={{ tab: "overview" }}
+      search={() => ({})}
       to="/projects/$idOfProject/prototypes/$idOfPrototype"
     />
   ),
@@ -65,7 +65,7 @@ const MobileRowOfPrototype = ({ record: prototype }: { record: PrototypeInProjec
     render={
       <Link
         params={{ idOfProject: prototype.idOfProject, idOfPrototype: prototype.id }}
-        search={{ tab: "overview" }}
+        search={() => ({})}
         to="/projects/$idOfProject/prototypes/$idOfPrototype"
       />
     }

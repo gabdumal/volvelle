@@ -81,13 +81,6 @@ impl ResponseOfMachineSettings {
     }
 }
 
-/// A completed backup directory, suitable for displaying in the settings view.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ResponseOfBackupCreation {
-    pub directory_name: String,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

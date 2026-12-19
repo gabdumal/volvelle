@@ -74,6 +74,7 @@ pub async fn get_simulation_queue_status(
     })
 }
 
+/// Returns dispatchable queued Simulations first, followed by paused Simulations awaiting resume.
 pub async fn list_queued_simulations_with_ancestry(
     database: &SqlitePool,
 ) -> Result<Vec<(u32, SimulationWithAncestry)>, ErrorOfSimulationPersistence> {
@@ -86,8 +87,9 @@ pub async fn list_queued_simulations_with_ancestry(
          FROM simulations \
          INNER JOIN variants_of_prototype AS variants ON variants.id = simulations.id_of_variant \
          INNER JOIN prototypes ON prototypes.id = variants.id_of_prototype \
-         WHERE simulations.status = 'queued' \
-         ORDER BY simulations.queued_at, simulations.created_at, simulations.id",
+         WHERE simulations.status IN ('queued', 'paused') \
+         ORDER BY CASE simulations.status WHEN 'queued' THEN 0 ELSE 1 END, \
+                  simulations.queued_at, simulations.created_at, simulations.id",
     )
     .fetch_all(database)
     .await?;

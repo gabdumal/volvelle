@@ -39,7 +39,7 @@ export const tauriEvents = {
 };
 
 /* Constants */
-export const ERROR_CODES_OF_MACHINE_SETTINGS = {"backupError":"BACKUP_ERROR","invalidTrialSlotPreference":"INVALID_TRIAL_SLOT_PREFERENCE","machineSettingsStorageError":"MACHINE_SETTINGS_STORAGE_ERROR"} as const;
+export const ERROR_CODES_OF_MACHINE_SETTINGS = {"invalidTrialSlotPreference":"INVALID_TRIAL_SLOT_PREFERENCE","machineSettingsStorageError":"MACHINE_SETTINGS_STORAGE_ERROR"} as const;
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

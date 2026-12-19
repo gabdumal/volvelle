@@ -33,7 +33,7 @@ const PageToCreatePrototype = ({ ancestors, idOfProject }: PropsOfPageToCreatePr
   const handleSuccess = async (prototype: ResponseOfPrototypeCreation): Promise<void> => {
     await navigate({
       params: { idOfProject, idOfPrototype: prototype.id },
-      search: { tab: "overview" },
+      search: () => ({}),
       to: "/projects/$idOfProject/prototypes/$idOfPrototype",
     });
   };

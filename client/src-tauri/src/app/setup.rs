@@ -13,7 +13,6 @@ use crate::features::simulations::coordinator::CoordinatorOfSimulations;
 use crate::{
     features::{machine, projects, prototypes, simulations, variants},
     infrastructure::{
-        backup::apply_pending_restore,
         database::{DIRECTORY_NAME_OF_APPLICATION_DATA, connect_database},
         database_changes::PublisherOfDatabaseChanges,
         jvm_memory::ConfigurationOfLudiiJvm,
@@ -30,6 +29,35 @@ use crate::{
 };
 
 type BuilderOfSpecta = Builder<tauri::Wry>;
+
+#[cfg(desktop)]
+static NEXT_ID_OF_ADDITIONAL_WINDOW: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(1);
+
+#[cfg(desktop)]
+fn open_additional_window(application: &tauri::AppHandle) {
+    let Some(mut configuration) = application.config().app.windows.first().cloned() else {
+        tracing::error!("Could not open another Volvelle window: no window configuration exists");
+        return;
+    };
+
+    configuration.label = format!(
+        "volvelle{}",
+        NEXT_ID_OF_ADDITIONAL_WINDOW.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    );
+    let application = application.clone();
+
+    // Window creation runs on another thread because WebView2 can deadlock when a
+    // window is built directly inside the single-instance event callback.
+    std::thread::spawn(move || {
+        if let Err(error) =
+            tauri::webview::WebviewWindowBuilder::from_config(&application, &configuration)
+                .and_then(|builder| builder.build())
+        {
+            tracing::error!(%error, "Could not open an additional Volvelle window");
+        }
+    });
+}
 
 macro_rules! define_command_builders {
     (
@@ -99,8 +127,6 @@ define_command_builders! {
     builder_with_machine_commands => [
         machine::commands::get_machine_settings,
         machine::commands::update_trial_slot_preference,
-        machine::commands::create_backup,
-        machine::commands::restore_backup,
     ],
 }
 
@@ -251,20 +277,14 @@ pub fn run() {
 
     let builder_of_commands = commands_builder();
 
-    // Acquire process ownership before any plugin or setup code can open the databases.
+    // Keep one backend process as the owner of SQLite, the scheduler, and the Ludii worker.
+    // A repeated launch opens another native window in this process instead of focusing `main`.
     let builder_of_application = tauri::Builder::default();
     #[cfg(desktop)]
     let builder_of_application = builder_of_application.plugin(tauri_plugin_single_instance::init(
-        |application, _arguments, _working_directory| {
-            if let Some(window) = application.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
-        },
+        |application, _arguments, _working_directory| open_additional_window(application),
     ));
     let builder_of_application = builder_of_application
-        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_store::Builder::default().build());
 
@@ -274,13 +294,10 @@ pub fn run() {
 
     let application = builder_of_application
         .setup(|application| {
-            let parent_directory_of_application_data = application.path().app_data_dir()?;
-            fs::create_dir_all(&parent_directory_of_application_data)?;
-            tauri::async_runtime::block_on(apply_pending_restore(
-                &parent_directory_of_application_data,
-            ))?;
-            let directory_of_application_data =
-                parent_directory_of_application_data.join(DIRECTORY_NAME_OF_APPLICATION_DATA);
+            let directory_of_application_data = application
+                .path()
+                .app_data_dir()?
+                .join(DIRECTORY_NAME_OF_APPLICATION_DATA);
             fs::create_dir_all(&directory_of_application_data)?;
             let path_of_database = directory_of_application_data.join("volvelle.sqlite3");
             let path_of_machine_settings =
@@ -429,8 +446,6 @@ mod tests {
             "cancelSimulation:",
             "getMachineSettings:",
             "updateTrialSlotPreference:",
-            "createBackup:",
-            "restoreBackup:",
         ] {
             assert!(
                 bindings.contains(command_accessor),

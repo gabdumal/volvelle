@@ -6,14 +6,12 @@ use specta::Type;
 pub struct ErrorCodesOfMachineSettings {
     pub invalid_trial_slot_preference: &'static str,
     pub machine_settings_storage_error: &'static str,
-    pub backup_error: &'static str,
 }
 
 pub const ERROR_CODES_OF_MACHINE_SETTINGS: ErrorCodesOfMachineSettings =
     ErrorCodesOfMachineSettings {
         invalid_trial_slot_preference: "INVALID_TRIAL_SLOT_PREFERENCE",
         machine_settings_storage_error: "MACHINE_SETTINGS_STORAGE_ERROR",
-        backup_error: "BACKUP_ERROR",
     };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -40,14 +38,6 @@ impl CommandErrorOfMachineSettings {
                 .machine_settings_storage_error
                 .to_owned(),
             message: "The machine settings could not be saved locally.".to_owned(),
-        }
-    }
-
-    pub fn backup(message: String) -> Self {
-        tracing::error!(%message, "Volvelle backup or restore operation failed");
-        Self {
-            code: ERROR_CODES_OF_MACHINE_SETTINGS.backup_error.to_owned(),
-            message,
         }
     }
 }

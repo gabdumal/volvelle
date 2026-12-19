@@ -75,9 +75,9 @@ export const SectionOfWaitingQueue = ({
     </>
   );
 
-  const badgeOfQueuedCount = (
+  const badgeOfWaitingCount = (
     <Badge variant="secondary">
-      <span className="tabular-nums">{queue.length.toLocaleString()}</span> queued
+      <span className="tabular-nums">{queue.length.toLocaleString()}</span> waiting
     </Badge>
   );
 
@@ -85,7 +85,7 @@ export const SectionOfWaitingQueue = ({
     <Section
       display="inline"
       displayOfPills="flex"
-      pills={badgeOfQueuedCount}
+      pills={badgeOfWaitingCount}
       title="Waiting queue"
     >
       {content}

@@ -1,20 +1,15 @@
-use std::path::Path;
-
-use tauri::{Manager, State};
+use tauri::State;
 
 use crate::{
     features::simulations::coordinator::CoordinatorOfSimulations,
     infrastructure::{
-        backup,
         machine_resources::CapabilitiesOfMachine,
         machine_settings::{PreferenceOfTrialSlots, StateOfMachineSettings},
     },
 };
 
 use super::{
-    dto::{
-        RequestToUpdateTrialSlotPreference, ResponseOfBackupCreation, ResponseOfMachineSettings,
-    },
+    dto::{RequestToUpdateTrialSlotPreference, ResponseOfMachineSettings},
     errors::CommandErrorOfMachineSettings,
 };
 
@@ -65,72 +60,4 @@ fn response_of_machine_settings(
     preference: PreferenceOfTrialSlots,
 ) -> ResponseOfMachineSettings {
     ResponseOfMachineSettings::new(capabilities, preference, active_trial_slot_capacity)
-}
-
-/// Creates a consistent backup in a new folder under the user-selected parent directory.
-#[tauri::command]
-pub async fn create_backup(
-    application: tauri::AppHandle,
-    path_of_parent_directory: String,
-    state: State<'_, sqlx::SqlitePool>,
-    settings: State<'_, StateOfMachineSettings>,
-) -> Result<ResponseOfBackupCreation, CommandErrorOfMachineSettings> {
-    let application_data_parent = application
-        .path()
-        .app_data_dir()
-        .map_err(|error| CommandErrorOfMachineSettings::backup(error.to_string()))?;
-    let live_data_directory = application_data_parent
-        .join(crate::infrastructure::database::DIRECTORY_NAME_OF_APPLICATION_DATA);
-    let path_of_parent_directory = Path::new(&path_of_parent_directory);
-    std::fs::create_dir_all(path_of_parent_directory)
-        .map_err(|error| CommandErrorOfMachineSettings::backup(error.to_string()))?;
-    backup::ensure_backup_is_outside_live_data(path_of_parent_directory, &live_data_directory)
-        .map_err(|error| CommandErrorOfMachineSettings::backup(error.to_string()))?;
-
-    let receipt = backup::create_backup(
-        path_of_parent_directory,
-        state.inner(),
-        settings.preference(),
-    )
-    .await
-    .map_err(|error| CommandErrorOfMachineSettings::backup(error.to_string()))?;
-
-    Ok(ResponseOfBackupCreation {
-        directory_name: receipt.directory_name,
-    })
-}
-
-/// Validates and stages a backup, then restarts Volvelle. Startup installs it before opening SQLite.
-#[tauri::command]
-pub async fn restore_backup(
-    application: tauri::AppHandle,
-    path_of_backup_directory: String,
-) -> Result<(), CommandErrorOfMachineSettings> {
-    let parent_directory_of_application_data = application
-        .path()
-        .app_data_dir()
-        .map_err(|error| CommandErrorOfMachineSettings::backup(error.to_string()))?;
-
-    backup::ensure_backup_is_outside_live_data(
-        Path::new(&path_of_backup_directory),
-        &parent_directory_of_application_data
-            .join(crate::infrastructure::database::DIRECTORY_NAME_OF_APPLICATION_DATA),
-    )
-    .map_err(|error| CommandErrorOfMachineSettings::backup(error.to_string()))?;
-
-    backup::stage_restore(
-        Path::new(&path_of_backup_directory),
-        &parent_directory_of_application_data,
-    )
-    .await
-    .map_err(|error| CommandErrorOfMachineSettings::backup(error.to_string()))?;
-
-    tracing::warn!(
-        backup_directory = %path_of_backup_directory,
-        "A validated Volvelle backup is staged; restarting to apply it"
-    );
-    // Ask Tauri's event loop to restart so RunEvent::Exit is delivered and the existing
-    // coordinator/worker/database shutdown path runs before the process is replaced.
-    application.request_restart();
-    Ok(())
 }

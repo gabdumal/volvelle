@@ -13,10 +13,6 @@ export const commands = {
 	 * The execution semaphore is intentionally not resized during the current session.
 	 */
 	updateTrialSlotPreference: (request: RequestToUpdateTrialSlotPreference, options?: InvokeOptions) => typedError<ResponseOfMachineSettings_Serialize, CommandErrorOfMachineSettings>(__TAURI_INVOKE("update_trial_slot_preference", { request }, options)),
-	/** Creates a consistent backup in a new folder under the user-selected parent directory. */
-	createBackup: (pathOfParentDirectory: string, options?: InvokeOptions) => typedError<ResponseOfBackupCreation, CommandErrorOfMachineSettings>(__TAURI_INVOKE("create_backup", { pathOfParentDirectory }, options)),
-	/** Validates and stages a backup, then restarts Volvelle. Startup installs it before opening SQLite. */
-	restoreBackup: (pathOfBackupDirectory: string, options?: InvokeOptions) => typedError<null, CommandErrorOfMachineSettings>(__TAURI_INVOKE("restore_backup", { pathOfBackupDirectory }, options)),
 };
 
 /** Built-in Tauri events */
@@ -107,11 +103,6 @@ export type PreferenceOfTrialSlots = { mode: "all_available" } | { mode: "limite
 
 export type RequestToUpdateTrialSlotPreference = {
 	preference: PreferenceOfTrialSlots,
-};
-
-/**  A completed backup directory, suitable for displaying in the settings view. */
-export type ResponseOfBackupCreation = {
-	directoryName: string,
 };
 
 /**

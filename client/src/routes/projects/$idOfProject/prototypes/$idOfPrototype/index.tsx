@@ -151,7 +151,7 @@ const PageToViewPrototypeDetails = ({
           editLink={
             <Link
               params={{ idOfProject, idOfPrototype }}
-              search={(previous) => ({ ...previous, tab: previous.tab ?? "overview" })}
+              search={(previous) => ({ ...previous, tab: selectedTab })}
               to="/projects/$idOfProject/prototypes/$idOfPrototype/edit"
             />
           }

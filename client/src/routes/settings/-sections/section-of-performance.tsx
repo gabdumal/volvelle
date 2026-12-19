@@ -143,9 +143,7 @@ const ContentOfPerformance = ({ onRetry, refreshError, settings }: PropsOfPerfor
             <Field orientation="horizontal">
               <FieldContent>
                 <FieldTitle>Custom limit</FieldTitle>
-                <FieldDescription>
-                  Choose a lower maximum concurrent amount of trials.
-                </FieldDescription>
+                <FieldDescription>Limit maximum concurrent amount of trials.</FieldDescription>
               </FieldContent>
               <RadioGroupItem id="trial-slots-limited" value="limited" />
             </Field>

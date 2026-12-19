@@ -6,7 +6,7 @@ Volvelle is a desktop monolith. The architecture follows the application's lifec
 
 | Layer | Owns |
 |---|---|
-| Tauri | Application lifecycle, native dialogs, command/event transport, single-instance ownership, and JVM process integration |
+| Tauri | Application lifecycle, command/event transport, multiple native windows in one process, and JVM process integration |
 | React | Screens, local form state, and composition of route data |
 | TanStack Router | URL state, route hierarchy, navigation, and loading data required by a route |
 | TanStack Query | Server state from Rust commands: cache, request lifecycle, freshness, and invalidation |
@@ -19,13 +19,13 @@ Do not add another state manager, repository framework, custom query lifecycle, 
 
 ## API contracts
 
-The desktop and worker are developed and shipped together against one v1 contract. Rust owns the Tauri command DTOs and strictly rejects unknown request fields; Specta generates the TypeScript bindings from those definitions. Zod validates user-entered form data, not a duplicate copy of the IPC schema. Across the worker boundary, Kotlin strictly decodes JSON-RPC requests and Rust strictly decodes worker responses. Each receiving side validates its own boundary once; the sending side serializes its typed representation. There are no compatibility aliases, fallback readers, or older-format negotiation paths. The SQLite migration history, backup manifest, and machine-settings file are also v1 contracts.
+The desktop and worker are developed and shipped together against one v1 contract. Rust owns the Tauri command DTOs and strictly rejects unknown request fields; Specta generates the TypeScript bindings from those definitions. Zod validates user-entered form data, not a duplicate copy of the IPC schema. Across the worker boundary, Kotlin strictly decodes JSON-RPC requests and Rust strictly decodes worker responses. Each receiving side validates its own boundary once; the sending side serializes its typed representation. There are no compatibility aliases, fallback readers, or older-format negotiation paths. The SQLite migration history and machine-settings file are also v1 contracts.
 
 ## Persistence
 
-The application uses the Tauri Store plugin for small, durable interface preferences such as theme, sidebar expansion, and the last selected Prototype Details tab. The frontend loads `preferences.json` once at startup (the file is created on the first saved preference); React consumes the in-memory preference context, and the plugin persists changes with its debounced auto-save. The Prototype route loader reads the saved tab only to decide whether to preload Variant data; the Variant data itself remains in TanStack Query. These preferences are not domain records and do not belong in SQLite or TanStack Query.
+The application uses the Tauri Store plugin for small, durable interface preferences such as theme, sidebar expansion, and the last selected Prototype Details tab. The frontend loads `preferences.json` once at startup (the file is created on the first saved preference); React consumes the in-memory preference context, and the plugin persists changes with its debounced auto-save. The saved Prototype tab is the default when a route link does not specify a tab; an explicit URL tab remains authoritative for navigation that intentionally opens Overview or Variants. Links from the Project's Prototype collection and after Prototype creation leave the tab unspecified so the saved preference applies. The Prototype route loader reads the saved tab only to decide whether to preload Variant data; the Variant data itself remains in TanStack Query. These preferences are not domain records and do not belong in SQLite or TanStack Query.
 
-The user's Trial-slot limit is different: it is an execution setting owned by Rust, persisted in `machine-settings.json`, and included in backups. The detected process-available CPU parallelism is never persisted. At startup, Rust combines the current available parallelism with the saved optional lower limit to create the execution semaphore. Do not duplicate this setting in Tauri Store.
+The user's Trial-slot limit is different: it is an execution setting owned by Rust and persisted in `machine-settings.json`. The detected process-available CPU parallelism is never persisted. At startup, Rust combines the current available parallelism with the saved optional lower limit to create the execution semaphore. Do not duplicate this setting in Tauri Store.
 
 The application has one SQLite database: `volvelle-v2/volvelle.sqlite3` in Tauri's application-data directory.
 
@@ -35,7 +35,7 @@ A Simulation stores an immutable copy of the Variant configuration and source ne
 
 The database uses WAL mode and foreign-key enforcement. Rust is the only database owner; the Kotlin worker never opens SQLite. SQLite stores durable state and short transactions; the Rust coordinator and Tokio semaphore own runtime admission and Trial concurrency. The single-active-Simulation index is a durable integrity safeguard, not a scheduling queue or concurrency controller. The separate machine-settings file uses a strict `schemaVersion: 1` representation. Trial summaries remain compact and are fetched together only when a Simulation is inactive; the table paginates, sorts, and filters them locally. Memory use therefore scales with the number of Trial summary rows requested. Detailed result payloads are loaded only when a Trial is opened.
 
-The application uses a new `volvelle-v2` data directory. Previous application data and backup formats are intentionally unsupported. Startup does not import or migrate old application data.
+The application uses a new `volvelle-v2` data directory. Previous application data is intentionally unsupported. Startup does not import or migrate old application data.
 
 ## Frontend data flow
 
@@ -70,7 +70,7 @@ Use normal TanStack Router and Query APIs. Route loaders should await required d
 
 ## Simulation execution
 
-Rust owns Simulation lifecycle and Trial scheduling. The scheduler activates one Simulation at a time; that Simulation's Trials share one application-wide Tokio semaphore and one supervised, lazy Ludii JVM. Other Simulations remain queued until the active Simulation finishes or pauses. Process-effective CPU parallelism determines the maximum Trial-slot capacity, subject to the user's lower configured limit. Sampled CPU usage and memory measurements are telemetry; available memory does not currently constrain Trial admission. The JVM heap is configured independently with `VOLVELLE_JVM_MAX_HEAP_MIB` (default `1536`, accepted range `512`–`65536`).
+Rust owns Simulation lifecycle and Trial scheduling. The scheduler activates one Simulation at a time; that Simulation's Trials share one application-wide Tokio semaphore and one supervised, lazy Ludii JVM. Other queued Simulations remain queued until the active Simulation finishes or pauses. The Simulation queue page shows queued Simulations in FIFO order followed by paused Simulations, which are waiting for an explicit resume and are not eligible for automatic activation. Process-effective CPU parallelism determines the maximum Trial-slot capacity, subject to the user's lower configured limit. Sampled CPU usage and memory measurements are telemetry; available memory does not currently constrain Trial admission. The JVM heap is configured independently with `VOLVELLE_JVM_MAX_HEAP_MIB` (default `1536`, accepted range `512`–`65536`).
 
 The scheduler derives pending work from durable Simulation and Trial rows, acquires a semaphore permit before dispatch, and persists each Trial result after execution. A Trial claim rechecks that its Simulation is still running inside the same short write transaction that marks the Trial running and creates its attempt row. A pause committed during worker startup therefore prevents another claim without a second lifecycle read. The worker call itself never runs inside a SQLite transaction.
 
@@ -82,13 +82,9 @@ The Kotlin worker uses the JDK `CompletableFuture` and `ExecutorService` boundar
 
 ## Startup and shutdown
 
-Startup acquires single-instance ownership, applies a staged restore if present, opens the one database, applies its migration, initializes machine settings and the lazy JVM supervisor, and recovers interrupted Simulation work before starting the scheduler.
+The single-instance plugin keeps one backend process as the owner of the shared database, scheduler, and JVM supervisor. Launching Volvelle again opens another native window in that process instead of starting a second backend or merely focusing the existing window. All windows share Rust-managed state and receive application events. Independent backend processes are not supported because startup recovery and Simulation scheduling are process-owned. Startup opens the database, applies its migration, initializes machine settings and the lazy JVM supervisor, and recovers interrupted Simulation work before starting the scheduler.
 
 Shutdown stops the scheduler and its Trial work, shuts down the supervised JVM, and closes the database pool. Resource ownership follows this order; there is no cross-database shutdown coordination.
-
-## Backups
-
-A backup contains one SQLite snapshot, machine settings, and a strict v1 manifest with migration versions and SHA-256 hashes. Unknown manifest and nested metadata fields are rejected. SQLite `VACUUM INTO` creates the database snapshot. Restore validates the database and v1 machine settings, stages a replacement application-data directory, and restarts the application so installation occurs before SQLite opens. Backups are not encrypted; hashes detect accidental corruption, not malicious modification. Earlier backup formats are intentionally unsupported.
 
 ## Development transport
 

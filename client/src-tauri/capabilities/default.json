@@ -1,13 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window",
+  "description": "Capability for all Volvelle windows",
   "windows": [
-    "main"
+    "main",
+    "volvelle*"
   ],
   "permissions": [
     "core:default",
-    "dialog:default",
     "shell:default",
     "store:allow-load",
     "store:allow-entries",

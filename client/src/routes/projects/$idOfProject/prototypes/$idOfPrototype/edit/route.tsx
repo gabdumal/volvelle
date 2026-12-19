@@ -107,7 +107,7 @@ const ErrorStateForRouteToEditPrototype = ({ error }: ErrorComponentProps) => {
         renderLinkToParent: (
           <Link
             params={{ idOfProject, idOfPrototype }}
-            search={(previous) => ({ ...previous, tab: previous.tab ?? "overview" })}
+            search={(previous) => previous}
             to="/projects/$idOfProject/prototypes/$idOfPrototype"
           />
         ),
