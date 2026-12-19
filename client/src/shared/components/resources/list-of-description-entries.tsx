@@ -4,10 +4,23 @@ import { type VariantProps, cva } from "class-variance-authority";
 import { cn } from "cn";
 
 const variantsOfListOfDescriptionEntries = cva("grid min-w-0 gap-x-6 gap-y-3", {
+  compoundVariants: [
+    {
+      className: "[&>div>dt]:text-xs",
+      emphasis: "value",
+      size: "sm",
+    },
+  ],
   defaultVariants: {
+    emphasis: "term",
     size: "default",
   },
   variants: {
+    emphasis: {
+      term: "[&>div>dt]:font-medium",
+      value:
+        "[&>div>dd]:font-medium [&>div>dt]:text-sm [&>div>dt]:font-normal [&>div>dt]:text-muted-foreground",
+    },
     size: {
       default: "[&>div>dd]:text-sm",
       sm: "[&>div>dd]:text-xs [&>div>dt]:text-sm",
@@ -24,15 +37,17 @@ interface PropsOfEntryOfDescriptionList extends PropsWithChildren {
   className?: string;
   orientation?: "horizontal" | "vertical";
   term: ReactNode;
-  valueClassName?: string;
 }
 
 const ListOfDescriptionEntries = ({
   children,
   className,
+  emphasis,
   size,
 }: PropsOfListOfDescriptionEntries) => (
-  <dl className={cn(variantsOfListOfDescriptionEntries({ size }), className)}>{children}</dl>
+  <dl className={cn(variantsOfListOfDescriptionEntries({ emphasis, size }), className)}>
+    {children}
+  </dl>
 );
 
 const EntryOfDescriptionList = ({
@@ -40,7 +55,6 @@ const EntryOfDescriptionList = ({
   className,
   orientation = "horizontal",
   term,
-  valueClassName,
 }: PropsOfEntryOfDescriptionList) => (
   <div
     className={cn(
@@ -51,8 +65,8 @@ const EntryOfDescriptionList = ({
       className,
     )}
   >
-    <dt className="font-medium">{term}</dt>
-    <dd className={valueClassName}>{children}</dd>
+    <dt>{term}</dt>
+    <dd className="wrap-anywhere">{children}</dd>
   </div>
 );
 

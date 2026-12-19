@@ -188,28 +188,18 @@ const ContentOfPerformance = ({ onRetry, refreshError, settings }: PropsOfPerfor
           <FieldError>{mutationOfTrialSlotPreference.error.message}</FieldError>
         )}
 
-        <ListOfDescriptionEntries className="flex flex-wrap gap-x-8 gap-y-2">
+        <ListOfDescriptionEntries className="flex flex-wrap gap-x-8 gap-y-2" emphasis="value">
           <EntryOfDescriptionList
-            className="min-w-0 flex-1 basis-92"
+            className="flex-1 basis-92"
             orientation="vertical"
-            term={
-              <span className="text-sm font-normal text-muted-foreground">
-                Current session concurrency ceiling
-              </span>
-            }
-            valueClassName="font-medium wrap-anywhere"
+            term="Current session concurrency ceiling"
           >
             {formatTrialSlotCount(settings.activeTrialSlotCapacity)}
           </EntryOfDescriptionList>
           <EntryOfDescriptionList
-            className="min-w-0 flex-1 basis-92"
+            className="flex-1 basis-92"
             orientation="vertical"
-            term={
-              <span className="text-sm font-normal text-muted-foreground">
-                Saved maximum concurrent trials after restart
-              </span>
-            }
-            valueClassName="font-medium wrap-anywhere"
+            term="Saved maximum concurrent trials after restart"
           >
             {formatTrialSlotCount(settings.trialSlotCapacityAfterRestart)}
           </EntryOfDescriptionList>

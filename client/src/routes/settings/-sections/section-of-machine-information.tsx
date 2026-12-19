@@ -13,59 +13,47 @@ const SectionOfMachineInformation = ({ capabilities }: Props) => (
   <FieldSet>
     <FieldLegend>Machine information</FieldLegend>
 
-    <ListOfDescriptionEntries className="flex flex-wrap gap-x-8 gap-y-4">
-      <EntryOfDescriptionList
-        className="min-w-0 flex-1 basis-92"
-        orientation="vertical"
-        term={<span className="text-sm font-normal text-muted-foreground">Processor</span>}
-        valueClassName="font-medium wrap-anywhere"
-      >
+    <ListOfDescriptionEntries className="flex flex-wrap gap-x-8 gap-y-4" emphasis="value">
+      <EntryOfDescriptionList className="flex-1 basis-92" orientation="vertical" term="Processor">
         {capabilities.cpuModel}
       </EntryOfDescriptionList>
 
       <EntryOfDescriptionList
-        className="min-w-0 flex-1 basis-92"
+        className="flex-1 basis-92"
         orientation="vertical"
-        term={<span className="text-sm font-normal text-muted-foreground">Architecture</span>}
-        valueClassName="font-medium wrap-anywhere"
+        term="Architecture"
       >
         {capabilities.architecture}
       </EntryOfDescriptionList>
 
       <EntryOfDescriptionList
-        className="min-w-0 flex-1 basis-92"
+        className="flex-1 basis-92"
         orientation="vertical"
-        term={<span className="text-sm font-normal text-muted-foreground">Physical cores</span>}
-        valueClassName="font-medium wrap-anywhere"
+        term="Physical cores"
       >
         {capabilities.physicalCoreCount?.toString() ?? "Unavailable"}
       </EntryOfDescriptionList>
 
       <EntryOfDescriptionList
-        className="min-w-0 flex-1 basis-92"
+        className="flex-1 basis-92"
         orientation="vertical"
-        term={<span className="text-sm font-normal text-muted-foreground">Logical processors</span>}
-        valueClassName="font-medium wrap-anywhere"
+        term="Logical processors"
       >
         {capabilities.logicalProcessorCount?.toString() ?? "Unavailable"}
       </EntryOfDescriptionList>
 
       <EntryOfDescriptionList
-        className="min-w-0 flex-1 basis-92"
+        className="flex-1 basis-92"
         orientation="vertical"
-        term={
-          <span className="text-sm font-normal text-muted-foreground">Available parallelism</span>
-        }
-        valueClassName="font-medium wrap-anywhere"
+        term="Available parallelism"
       >
         {capabilities.availableParallelism.toString()}
       </EntryOfDescriptionList>
 
       <EntryOfDescriptionList
-        className="min-w-0 flex-1 basis-92"
+        className="flex-1 basis-92"
         orientation="vertical"
-        term={<span className="text-sm font-normal text-muted-foreground">Total memory</span>}
-        valueClassName="font-medium wrap-anywhere"
+        term="Total memory"
       >
         {capabilities.totalMemoryBytes === null
           ? "Unavailable"
@@ -73,10 +61,9 @@ const SectionOfMachineInformation = ({ capabilities }: Props) => (
       </EntryOfDescriptionList>
 
       <EntryOfDescriptionList
-        className="min-w-0 flex-1 basis-92"
+        className="flex-1 basis-92"
         orientation="vertical"
-        term={<span className="text-sm font-normal text-muted-foreground">Available memory</span>}
-        valueClassName="font-medium wrap-anywhere"
+        term="Available memory"
       >
         {capabilities.availableMemoryBytes === null
           ? "Unavailable"
@@ -84,10 +71,9 @@ const SectionOfMachineInformation = ({ capabilities }: Props) => (
       </EntryOfDescriptionList>
 
       <EntryOfDescriptionList
-        className="min-w-0 flex-1 basis-92"
+        className="flex-1 basis-92"
         orientation="vertical"
-        term={<span className="text-sm font-normal text-muted-foreground">Operating system</span>}
-        valueClassName="font-medium wrap-anywhere"
+        term="Operating system"
       >
         {capabilities.operatingSystem}
       </EntryOfDescriptionList>
