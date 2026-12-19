@@ -82,8 +82,9 @@ const capabilitiesOfSimulationStatus = (
   status: StatusOfSimulation,
 ): CapabilitiesOfSimulationStatus => CAPABILITIES_OF_SIMULATION_STATUS[status];
 
-const isActiveStatusOfSimulation = (status: StatusOfSimulation): boolean =>
-  capabilitiesOfSimulationStatus(status).isActive;
+const isActiveStatusOfSimulation = (
+  status: StatusOfSimulation,
+): status is "pausing" | "queued" | "running" => capabilitiesOfSimulationStatus(status).isActive;
 
 export type { StatusOfSimulation };
 

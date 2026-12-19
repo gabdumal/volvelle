@@ -5,6 +5,7 @@ import type { ResponseOfSimulationDetails } from "@/shared/api/generated/simulat
 
 import { useLifecycleMutationOfSimulation } from "@/features/simulations/data-access/mutations-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
+import { isActiveStatusOfSimulation } from "@/features/simulations/model/status-of-simulation";
 
 type ActionOfLifecycle = "Cancel" | "Pause" | "Resume";
 
@@ -17,7 +18,10 @@ interface ErrorOfLifecycleAction {
 
 const useSimulationDetails = (simulation: ResponseOfSimulationDetails) => {
   const summaryQuery = useQuery(queriesOfSimulation.summary(simulation.id));
-  const trialsQuery = useInfiniteQuery(queriesOfSimulation.trials(simulation.id));
+  const trialsQuery = useInfiniteQuery({
+    ...queriesOfSimulation.trials(simulation.id),
+    enabled: !isActiveStatusOfSimulation(simulation.status),
+  });
   const loadMoreTrials = async (): Promise<void> => {
     await trialsQuery.fetchNextPage({ throwOnError: true });
   };

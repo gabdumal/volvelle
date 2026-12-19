@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   RequestToCreateSimulation_Deserialize as RequestToCreateSimulationDeserialize,
   RequestToUpdateSimulationAnnotations,
+  ResponseOfSimulationDetails_Serialize,
 } from "@/shared/api/generated/simulations/commands";
 
 import { apiOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
@@ -84,10 +85,21 @@ const useLifecycleMutationOfSimulation = (
   return useMutation({
     mutationFn: async () => await apiOfSimulation[operation](idOfSimulation),
     onError,
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: keysOfSimulation.detail(idOfSimulation),
-      });
+    onSuccess: (lifecycle) => {
+      queryClient.setQueryData<ResponseOfSimulationDetails_Serialize>(
+        keysOfSimulation.detail(idOfSimulation),
+        (previous) =>
+          previous
+            ? {
+                ...previous,
+                finishedAt: lifecycle.finishedAt,
+                messageOfFailure: lifecycle.messageOfFailure,
+                startedAt: lifecycle.startedAt,
+                status: lifecycle.status,
+                updatedAt: lifecycle.updatedAt,
+              }
+            : previous,
+      );
     },
   });
 };

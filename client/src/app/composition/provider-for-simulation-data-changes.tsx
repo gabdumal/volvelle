@@ -2,7 +2,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
 import { type ReactNode, useEffect } from "react";
 
-import type { ResponseOfSimulationSummary } from "@/shared/api/generated/simulations/commands";
+import type {
+  ResponseOfSimulationDetails_Serialize,
+  ResponseOfSimulationSummary,
+} from "@/shared/api/generated/simulations/commands";
 
 import { invalidateQueriesOfSimulationDataChanges } from "@/features/simulations/data-access/invalidate-queries-of-simulation-data-change";
 import { keysOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
@@ -50,6 +53,10 @@ const ProviderForSimulationDataChanges = ({
         const stopProgress = await listen<EventOfSimulationProgress>(
           EVENT_OF_SIMULATION_PROGRESS,
           ({ payload }) => {
+            queryClient.setQueryData<ResponseOfSimulationDetails_Serialize>(
+              keysOfSimulation.detail(payload.idOfSimulation),
+              (previous) => (previous ? { ...previous, status: payload.status } : previous),
+            );
             queryClient.setQueryData<ResponseOfSimulationSummary>(
               keysOfSimulation.summary(payload.idOfSimulation),
               (previous) => {

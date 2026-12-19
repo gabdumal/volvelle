@@ -153,6 +153,7 @@ const PageToViewSimulationDetails = ({
         onLoadMore={loadMoreTrials}
         onRetry={retryTrials}
         query={trialsQuery}
+        status={simulation.status}
       />
     </Page>
   );
