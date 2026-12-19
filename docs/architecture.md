@@ -29,7 +29,7 @@ The user's Trial-slot limit is stored in the same Tauri Store under the `machine
 
 The application has one SQLite database: `database/volvelle.sqlite3` in Tauri's application-data directory.
 
-Projects, Prototypes, Variant definitions, Simulations, Trials, and Trial results are stored together. Foreign keys express ownership and cascade deletion. Operations that change related records use ordinary SQLite transactions; there is no second database, cross-database mutex, distributed cleanup sequence, or second migration history.
+Projects, Prototypes, Variant definitions, Simulations, Trials, and Trial results are stored together. A Trial is a child entity of its Simulation, not an independent aggregate: Rust creates and transitions Trials through the Simulation coordinator, and there are no independent Trial mutations. Its model, persistence, operations, and commands therefore remain in the simulations feature; the nested Trial detail route reads a result by both Simulation and Trial IDs. Foreign keys express ownership and cascade deletion. Operations that change related records use ordinary SQLite transactions; there is no second database, cross-database mutex, distributed cleanup sequence, or second migration history.
 
 A Simulation stores an immutable copy of the Variant configuration and source needed for execution. The foreign key to the Variant exists for ownership, navigation, and deletion; execution uses the stored snapshot and does not reread mutable Variant configuration. Deleting a Variant, Prototype, or Project first stops its active Simulation work, then deletes the owning row. SQLite removes dependent Simulation and Trial history through foreign-key cascades.
 
@@ -54,7 +54,7 @@ Choose the read boundary from the data the screen actually needs:
 | Variant inspection and creation requirements | Separate Prototype-scoped reads, fetched by the screens that need those requirements              |
 | Agent configuration                          | Only the unique registered agent names selected for the current assignments                       |
 | Trial history                                | All compact Trial summaries for one inactive Simulation; search, sort, filter, and page locally   |
-| Trial result                                 | One full result payload for the selected Trial, fetched when its dialog opens                     |
+| Trial result                                 | One full result payload for the selected Trial, scoped to its Simulation and fetched when its detail route opens |
 
 Collection tables sort locally. Projects and Prototypes default to Name ascending; Variants to Origin then Name; Simulations to lifecycle Status then newest creation date; and Trials to lifecycle Status then Trial number. Other sortable collection tables default to Name ascending. Shift-clicking a sortable column adds it as a secondary sort; ordinary clicks replace the current sort.
 

@@ -40,9 +40,10 @@ pub async fn get_trial_summaries(
 
 pub async fn get_trial_result_payload(
     database: &SqlitePool,
+    id_of_simulation: IdOfSimulation,
     id_of_trial: IdOfTrial,
 ) -> Result<Option<String>, ErrorOfSimulationOperation> {
-    Ok(persistence::get_trial_result_payload(database, id_of_trial).await?)
+    Ok(persistence::get_trial_result_payload(database, id_of_simulation, id_of_trial).await?)
 }
 
 pub async fn list_running_trial_attempts(

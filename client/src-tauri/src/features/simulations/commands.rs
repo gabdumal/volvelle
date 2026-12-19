@@ -4,7 +4,7 @@ use tauri::State;
 
 use crate::{
     integrations::ludii::{DiscoveryOfLudiiAgentsForGame, LudiiRegisteredAgent, RuntimeOfLudii},
-    shared::domain::ids::{IdOfSimulation, IdOfTrial, IdOfVariant, parse_typed_id},
+    shared::domain::ids::{IdOfSimulation, IdOfVariant, parse_typed_id},
 };
 
 use super::{
@@ -401,12 +401,14 @@ pub async fn list_trials_of_simulation(
 #[tauri::command]
 pub async fn get_trial_result(
     state: State<'_, sqlx::SqlitePool>,
+    id_of_simulation: String,
     id_of_trial: String,
 ) -> Result<Option<String>, CommandErrorOfSimulation> {
-    let id_of_trial = id_of_trial.parse::<IdOfTrial>().map_err(|_| {
+    let id_of_simulation = parse_id_of_simulation(&id_of_simulation)?;
+    let id_of_trial = parse_typed_id(&id_of_trial, || {
         ErrorOfSimulationCommand::InvalidRequest("Invalid Trial identifier.".to_owned())
     })?;
-    operations::get_trial_result_payload(state.inner(), id_of_trial)
+    operations::get_trial_result_payload(state.inner(), id_of_simulation, id_of_trial)
         .await
         .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error)))
 }

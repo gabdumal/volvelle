@@ -1,8 +1,9 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 
 import { IconHistory, IconHistoryOff, IconSearch } from "@tabler/icons-react";
+import { Link } from "@tanstack/react-router";
 import { createColumnHelper } from "@tanstack/react-table";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import type { TrialInSimulationList_Serialize } from "@/shared/api/generated/simulations/commands";
 import type { FeaturesOfDataTable } from "@/shared/components/collections/data-table/core/features-of-data-table";
@@ -13,7 +14,8 @@ import {
   isActiveStatusOfSimulation,
 } from "@/features/simulations/model/status-of-simulation";
 import { compareStatusesOfTrial } from "@/features/simulations/model/status-of-trial";
-import { DialogOfTrialResult } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/dialog-of-trial-result";
+import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
+import { ButtonForEntityName } from "@/shared/components/collections/button-for-entity-name";
 import { DataTableOfRecords } from "@/shared/components/collections/data-table-of-records";
 import { HeaderForSortableColumn } from "@/shared/components/collections/data-table/columns/header-for-sortable-column";
 import { FiltersOfDataTable } from "@/shared/components/collections/data-table/controls/filters-of-data-table";
@@ -24,7 +26,6 @@ import { DataRefreshWarning } from "@/shared/components/feedback/states/data-ref
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
 import { Section } from "@/shared/components/layout/section";
 import { Badge } from "@/shared/components/ui/badge";
-import { Button } from "@/shared/components/ui/button";
 import { formatDurationValueInSeconds } from "@/shared/lib/time";
 import { EMPTY } from "@/shared/lib/utils";
 
@@ -57,21 +58,6 @@ const helperOfTrialColumns = createColumnHelper<
   FeaturesOfDataTable,
   TrialInSimulationList_Serialize
 >();
-
-const columnForNumber = helperOfTrialColumns.accessor((trial) => trial.number, {
-  cell: ({ row }) => <span className="tabular-nums">{row.original.number.toLocaleString()}</span>,
-  header: ({ column }) => (
-    <HeaderForSortableColumn
-      ariaLabel="Sort trials by number"
-      direction={column.getIsSorted()}
-      label="Trial"
-      onToggle={(event) => {
-        column.toggleSorting(column.getIsSorted() === "asc", event.shiftKey);
-      }}
-    />
-  ),
-  id: "number",
-});
 
 const columnForStatus = helperOfTrialColumns.accessor((trial) => trial.status, {
   cell: ({ row }) => <BadgeForTrialStatus status={row.original.status} />,
@@ -170,39 +156,54 @@ const columnForSearch = helperOfTrialColumns.accessor(
   },
 );
 
-const createColumnsOfTrial = (onOpenResult: (trial: TrialInSimulationList_Serialize) => void) =>
-  helperOfTrialColumns.columns([
+const createColumnsOfTrial = (paramsOfTrial: {
+  idOfProject: string;
+  idOfPrototype: string;
+  idOfSimulation: string;
+  idOfVariant: string;
+}) => {
+  const columnForNumber = helperOfTrialColumns.accessor((trial) => trial.number, {
+    cell: ({ row }) => (
+      <ButtonForEntityName
+        nativeButton={false}
+        render={
+          <Link
+            params={{ ...paramsOfTrial, idOfTrial: row.original.id }}
+            to="/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/trials/$idOfTrial"
+          />
+        }
+      >
+        <span className="tabular-nums">{row.original.number.toLocaleString()}</span>
+      </ButtonForEntityName>
+    ),
+    header: ({ column }) => (
+      <HeaderForSortableColumn
+        ariaLabel="Sort trials by number"
+        direction={column.getIsSorted()}
+        label="Number"
+        onToggle={(event) => {
+          column.toggleSorting(column.getIsSorted() === "asc", event.shiftKey);
+        }}
+      />
+    ),
+    id: "number",
+  });
+
+  return helperOfTrialColumns.columns([
     columnForNumber,
     columnForStatus,
     columnForWinner,
     columnForDuration,
     columnForDetails,
-    helperOfTrialColumns.accessor((trial) => trial.id, {
-      cell: ({ row }) => (
-        <Button
-          disabled={row.original.status === "pending" || row.original.status === "running"}
-          onClick={() => {
-            onOpenResult(row.original);
-          }}
-          size="sm"
-          variant="outline"
-        >
-          View
-        </Button>
-      ),
-      enableSorting: false,
-      header: "Result",
-      id: "result",
-    }),
     columnForStatusFilter,
     columnForSearch,
   ]);
+};
 
 const CLASS_OF_TRIAL_COLUMN: Readonly<Record<string, string>> = {
   details: "min-w-72 whitespace-normal",
   duration: "w-32 whitespace-nowrap text-right",
   number: "w-24 whitespace-nowrap",
-  result: "w-24",
   status: "w-32",
   winner: "w-36 whitespace-nowrap",
 };
@@ -249,8 +250,17 @@ const SectionOfSimulationTrialHistory = ({
   query,
   status,
 }: PropsOfSectionOfSimulationTrialHistory) => {
-  const [selectedTrial, setSelectedTrial] = useState<TrialInSimulationList_Serialize | null>(null);
-  const columnsOfTrial = useMemo(() => createColumnsOfTrial(setSelectedTrial), [setSelectedTrial]);
+  const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
+  const columnsOfTrial = useMemo(
+    () =>
+      createColumnsOfTrial({
+        idOfProject,
+        idOfPrototype,
+        idOfSimulation,
+        idOfVariant,
+      }),
+    [idOfProject, idOfPrototype, idOfSimulation, idOfVariant],
+  );
   const trials = query.data ?? [];
 
   const contentOfTrials = (() => {
@@ -386,16 +396,6 @@ const SectionOfSimulationTrialHistory = ({
   return (
     <Section display="inline" headingLevel="h2" title="Trial history">
       {contentOfTrials}
-      <DialogOfTrialResult
-        idOfSimulation={idOfSimulation}
-        idOfTrial={selectedTrial?.id ?? null}
-        numberOfTrial={selectedTrial?.number ?? null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setSelectedTrial(null);
-          }
-        }}
-      />
     </Section>
   );
 };

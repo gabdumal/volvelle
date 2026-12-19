@@ -107,14 +107,16 @@ pub async fn get_trial_summaries(
 
 pub async fn get_trial_result_payload(
     database: &SqlitePool,
+    id_of_simulation: IdOfSimulation,
     id_of_trial: IdOfTrial,
 ) -> Result<Option<String>, ErrorOfSimulationPersistence> {
     let result = sqlx::query_as::<_, (Option<String>,)>(
         "SELECT payload.json_of_result FROM trials_of_simulation AS trial \
          LEFT JOIN trial_result_payloads AS payload ON payload.id_of_trial = trial.id \
-         WHERE trial.id = ?",
+         WHERE trial.id = ? AND trial.id_of_simulation = ?",
     )
     .bind(id_of_trial.to_string())
+    .bind(id_of_simulation.to_string())
     .fetch_optional(database)
     .await?
     .ok_or(ErrorOfSimulationPersistence::TrialNotFound)?;

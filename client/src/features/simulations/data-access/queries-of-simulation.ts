@@ -66,7 +66,8 @@ const queriesOfSimulation = {
     }),
   trialResult: (idOfSimulation: string, idOfTrial: string) =>
     queryOptions({
-      queryFn: async () => parseResultOfTrial(await apiOfSimulation.getTrialResult(idOfTrial)),
+      queryFn: async () =>
+        parseResultOfTrial(await apiOfSimulation.getTrialResult(idOfSimulation, idOfTrial)),
       queryKey: keysOfSimulation.trialResult(idOfSimulation, idOfTrial),
     }),
   trials: (idOfSimulation: string) =>

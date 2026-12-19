@@ -77,9 +77,9 @@ const apiOfSimulation = {
       commandName: "load simulation results",
       nameOfResource: "simulation summary",
     }),
-  getTrialResult: async (idOfTrial: string) =>
+  getTrialResult: async (idOfSimulation: string, idOfTrial: string) =>
     await executeSimulationCommand({
-      command: async () => await commands.getTrialResult(idOfTrial),
+      command: async () => await commands.getTrialResult(idOfSimulation, idOfTrial),
       commandIdentifier: "get_trial_result",
       commandName: "load complete Trial result",
       nameOfResource: "Trial result",

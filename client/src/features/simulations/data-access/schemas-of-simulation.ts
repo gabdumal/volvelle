@@ -100,6 +100,8 @@ const SCHEMA_OF_RESULT_OF_TRIAL = z
   })
   .strict();
 
+type ResultOfTrial = z.infer<typeof SCHEMA_OF_RESULT_OF_TRIAL>;
+
 const parseJsonValue = (json: string): unknown => {
   try {
     return JSON.parse(json);
@@ -131,4 +133,4 @@ export {
   parseConfigurationOfSimulation,
   parseResultOfTrial,
 };
-export type { ConfigurationOfSimulationForDisplay };
+export type { ConfigurationOfSimulationForDisplay, ResultOfTrial };

@@ -9,7 +9,7 @@ import { EMPTY } from "@/shared/lib/utils";
 
 interface PropsOfSectionOfDetailsOfResource extends PropsWithChildren {
   actions?: ReactNode;
-  notes: string;
+  notes?: string;
 }
 
 const SectionOfDetailsOfResource = ({
@@ -17,18 +17,21 @@ const SectionOfDetailsOfResource = ({
   children,
   notes,
 }: PropsOfSectionOfDetailsOfResource) => {
-  const hasNotes = notes.trim().length > EMPTY;
+  const hasNotes = typeof notes !== "undefined";
+  const hasNoteContent = (notes?.trim().length ?? EMPTY) > EMPTY;
 
   return (
     <Section pills={actions} title="Details">
       <ListOfDescriptionEntries>
-        <EntryOfDescriptionList term="Notes">
-          {hasNotes ? (
-            <p className="whitespace-pre-wrap">{notes}</p>
-          ) : (
-            <p className="text-muted-foreground">No notes have been added.</p>
-          )}
-        </EntryOfDescriptionList>
+        {hasNotes ? (
+          <EntryOfDescriptionList term="Notes">
+            {hasNoteContent ? (
+              <p className="whitespace-pre-wrap">{notes}</p>
+            ) : (
+              <p className="text-muted-foreground">No notes have been added.</p>
+            )}
+          </EntryOfDescriptionList>
+        ) : null}
         {children}
       </ListOfDescriptionEntries>
     </Section>
