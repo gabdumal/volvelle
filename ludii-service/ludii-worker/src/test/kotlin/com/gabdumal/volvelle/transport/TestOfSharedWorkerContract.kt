@@ -28,7 +28,6 @@ class TestOfSharedWorkerContract :
                 )
 
             check(request.numberOfTrial == 4_294_967_295L)
-            check(request.seedOfGame == Long.MIN_VALUE)
             check(request.selections.single().nameOfOption == "Board Size")
             check(gson.toJsonTree(request) == fixture)
         }

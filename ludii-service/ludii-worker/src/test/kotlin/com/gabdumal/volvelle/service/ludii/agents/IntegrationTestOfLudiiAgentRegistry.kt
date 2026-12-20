@@ -86,7 +86,6 @@ class IntegrationTestOfLudiiAgentRegistry :
             discovery.isAlternating shouldBe true
             discovery.isSimultaneous shouldBe false
             discovery.isStochastic shouldBe false
-            discovery.gameRandomnessSeedability shouldBe "GUARANTEED"
             discovery.registeredAgentNames shouldContain "UCT"
             discovery.registeredAgentNames shouldContain "UCT (Uncapped)"
             discovery.registeredAgentNames shouldContain "Random"
@@ -107,8 +106,6 @@ class IntegrationTestOfLudiiAgentRegistry :
             uct.defaultMaxIterationsPerMove shouldBe -1
             uct.defaultMaxSearchDepthPerMove shouldBe -1
             uct.defaultLeniency shouldBe 0.0
-            uct.seedability shouldBe "NOT_GUARANTEED"
-            uct.seedabilityDetails.contains("ThreadLocalRandom") shouldBe true
             uct.error shouldBe null
 
             uncappedUct.className shouldBe "search.mcts.MCTS"
@@ -120,7 +117,6 @@ class IntegrationTestOfLudiiAgentRegistry :
             random.defaultMaxIterationsPerMove shouldBe -1
             random.defaultMaxSearchDepthPerMove shouldBe -1
             random.defaultLeniency shouldBe 0.0
-            random.seedability shouldBe "NOT_GUARANTEED"
             random.error shouldBe null
         }
 
@@ -132,7 +128,6 @@ class IntegrationTestOfLudiiAgentRegistry :
 
             firstResult.size shouldBe 1
             firstResult.single().className shouldBe "utils.RandomAI"
-            firstResult.single().seedability shouldBe "NOT_GUARANTEED"
             firstResult.single().error shouldBe null
             (firstResult.single() === cachedResult.single()) shouldBe true
         }

@@ -120,7 +120,7 @@ const SectionOfTrialResult = ({ result }: { result: ResultOfTrial }) => {
             getNumber={(_move, index) => index + AT_LEAST_ONE}
             items={result.serializedMoves}
             renderItem={(move) => (
-              <p className="min-w-0 flex-1 wrap-break-word font-mono self-center text-sm leading-relaxed">
+              <p className="min-w-0 flex-1 self-center font-mono text-sm leading-relaxed wrap-break-word">
                 {move}
               </p>
             )}
@@ -141,7 +141,7 @@ const SectionOfTrialResult = ({ result }: { result: ResultOfTrial }) => {
             </CodeBlockActions>
           </CodeBlockHeader>
           <CodeBlockContent
-            className={isPayloadExpanded ? undefined : "max-h-64 overflow-y-hidden scroll-fade-y"}
+            className={isPayloadExpanded ? "" : "max-h-64 scroll-fade-y overflow-y-hidden"}
             id={idOfResultPayload}
             lineNumbers
             wrap
@@ -152,7 +152,9 @@ const SectionOfTrialResult = ({ result }: { result: ResultOfTrial }) => {
             <Button
               aria-controls={idOfResultPayload}
               aria-expanded={isPayloadExpanded}
-              onClick={() => setIsPayloadExpanded(!isPayloadExpanded)}
+              onClick={() => {
+                setIsPayloadExpanded(!isPayloadExpanded);
+              }}
               size="xs"
               variant="ghost"
             >

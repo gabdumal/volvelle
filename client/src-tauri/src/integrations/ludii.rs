@@ -54,8 +54,6 @@ pub struct LudiiRegisteredAgent {
     pub default_max_iterations_per_move: Option<i32>,
     pub default_max_search_depth_per_move: Option<i32>,
     pub default_leniency: Option<f64>,
-    pub seedability: String,
-    pub seedability_details: String,
     pub error: Option<String>,
 }
 
@@ -75,8 +73,6 @@ pub struct DiscoveryOfLudiiAgentsForGame {
     pub is_alternating: bool,
     pub is_simultaneous: bool,
     pub is_stochastic: bool,
-    pub game_randomness_seedability: String,
-    pub game_randomness_seedability_details: String,
     pub registered_agent_names: Vec<String>,
     pub notes: Vec<String>,
 }
@@ -953,8 +949,6 @@ mod tests {
             "isAlternating": true,
             "isSimultaneous": false,
             "isStochastic": false,
-            "gameRandomnessSeedability": "GUARANTEED",
-            "gameRandomnessSeedabilityDetails": "All game random sources are seeded.",
             "registeredAgentNames": [],
             "notes": []
         });
@@ -975,8 +969,6 @@ mod tests {
             "isAlternating": true,
             "isSimultaneous": false,
             "isStochastic": false,
-            "gameRandomnessSeedability": "GUARANTEED",
-            "gameRandomnessSeedabilityDetails": "Context RNG is restored before game start.",
             "registeredAgentNames": ["Random", "UCT"],
             "notes": ["Names come from Ludii's game-filtered registry."]
         });

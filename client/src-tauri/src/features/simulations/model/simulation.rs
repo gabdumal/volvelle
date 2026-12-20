@@ -86,7 +86,6 @@ impl Simulation {
             count_of_trials_requested: attributes.count_of_trials_requested,
             max_turns_per_player: attributes.max_turns_per_player,
             assignments,
-            assessment_of_game_randomness: attributes.assessment_of_game_randomness,
             version_of_ludii: attributes.version_of_ludii,
             version_of_java: attributes.version_of_java,
         };

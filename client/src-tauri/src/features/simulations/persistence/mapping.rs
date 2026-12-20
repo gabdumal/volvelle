@@ -53,7 +53,6 @@ pub(super) struct RowOfTrial {
     id: String,
     id_of_simulation: String,
     number_of_trial: i64,
-    seed_of_game: i64,
     status: String,
     termination_reason: Option<String>,
     json_of_result: Option<String>,
@@ -120,7 +119,6 @@ pub(super) fn build_trial_from_row(row: RowOfTrial) -> Result<Trial, ErrorOfSimu
         AttributesOfReconstitutedTrial {
             id_of_simulation,
             number,
-            seed_of_game: row.seed_of_game,
             status: parse_trial_status(&row.status)?,
             termination_reason: row
                 .termination_reason

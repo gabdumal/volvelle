@@ -46,7 +46,7 @@ mod tests {
 
     #[test]
     fn preserves_simulation_notes() {
-        let notes = "  seed study\nsecond line  ";
+        let notes = "  playtest notes\nsecond line  ";
         assert_eq!(NotesOfSimulation::try_new(notes).unwrap().as_ref(), notes);
     }
 }

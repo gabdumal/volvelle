@@ -1,10 +1,7 @@
 use super::*;
 use crate::shared::domain::ids::{IdOfSimulation, IdOfVariant};
 
-fn attributes(
-    game_seedability: SeedabilityOfRandomSource,
-    agent_seedability: SeedabilityOfRandomSource,
-) -> AttributesOfSimulation {
+fn attributes() -> AttributesOfSimulation {
     AttributesOfSimulation {
         name: "Tournament".to_owned(),
         notes: String::new(),
@@ -34,57 +31,23 @@ fn attributes(
                     max_search_depth_per_move: Some(42),
                     leniency: Some(0.25),
                 },
-                assessment_of_randomness: AssessmentOfRandomSource {
-                    seedability: agent_seedability,
-                    details: if agent_seedability == SeedabilityOfRandomSource::Guaranteed {
-                        vec![]
-                    } else {
-                        vec!["Agent randomness is not fully controlled".to_owned()]
-                    },
-                },
             })
             .collect(),
-        assessment_of_game_randomness: AssessmentOfRandomSource {
-            seedability: game_seedability,
-            details: if game_seedability == SeedabilityOfRandomSource::Guaranteed {
-                vec![]
-            } else {
-                vec!["Game contains an unseedable random source".to_owned()]
-            },
-        },
         version_of_ludii: "1.3.14".to_owned(),
         version_of_java: "25.0.5".to_owned(),
     }
 }
 
 #[test]
-fn randomness_assessments_require_the_current_details_field() {
-    let mut serialized = serde_json::to_value(AssessmentOfRandomSource {
-        seedability: SeedabilityOfRandomSource::Guaranteed,
-        details: Vec::new(),
-    })
-    .unwrap();
-    serialized.as_object_mut().unwrap().remove("details");
-
-    assert!(serde_json::from_value::<AssessmentOfRandomSource>(serialized).is_err());
-}
-
-#[test]
 fn execution_limits_must_fit_the_signed_32_bit_ludii_api() {
-    let mut attributes_with_invalid_turn_limit = attributes(
-        SeedabilityOfRandomSource::Guaranteed,
-        SeedabilityOfRandomSource::Guaranteed,
-    );
+    let mut attributes_with_invalid_turn_limit = attributes();
     attributes_with_invalid_turn_limit.max_turns_per_player = Some(-1);
     assert!(matches!(
         validate_attributes(&attributes_with_invalid_turn_limit),
         Err(ErrorOfSimulation::InvalidMaximumTurnLimit)
     ));
 
-    let mut attributes_with_invalid_iteration_limit = attributes(
-        SeedabilityOfRandomSource::Guaranteed,
-        SeedabilityOfRandomSource::Guaranteed,
-    );
+    let mut attributes_with_invalid_iteration_limit = attributes();
     attributes_with_invalid_iteration_limit.assignments[0]
         .configuration
         .max_iterations_per_move = Some(-1);
@@ -93,10 +56,7 @@ fn execution_limits_must_fit_the_signed_32_bit_ludii_api() {
         Err(ErrorOfSimulation::InvalidAgentLimit)
     ));
 
-    let mut attributes_with_invalid_search_depth = attributes(
-        SeedabilityOfRandomSource::Guaranteed,
-        SeedabilityOfRandomSource::Guaranteed,
-    );
+    let mut attributes_with_invalid_search_depth = attributes();
     attributes_with_invalid_search_depth.assignments[0]
         .configuration
         .max_search_depth_per_move = Some(-1);
@@ -107,22 +67,8 @@ fn execution_limits_must_fit_the_signed_32_bit_ludii_api() {
 }
 
 #[test]
-fn generated_trial_seeds_are_unique_signed_64_bit_values() {
-    let seeds = generate_unique_trial_seeds(512).unwrap();
-    assert_eq!(seeds.len(), 512);
-    assert_eq!(
-        seeds.iter().collect::<std::collections::HashSet<_>>().len(),
-        512
-    );
-}
-
-#[test]
 fn updating_annotations_preserves_the_immutable_execution_configuration() {
-    let mut simulation = Simulation::build(attributes(
-        SeedabilityOfRandomSource::Guaranteed,
-        SeedabilityOfRandomSource::Guaranteed,
-    ))
-    .unwrap();
+    let mut simulation = Simulation::build(attributes()).unwrap();
     let original_configuration = simulation.configuration().clone();
     let original_fingerprint = simulation.fingerprint_of_configuration().clone();
 
@@ -141,11 +87,7 @@ fn updating_annotations_preserves_the_immutable_execution_configuration() {
 
 #[test]
 fn invalid_annotation_update_does_not_partially_modify_the_simulation() {
-    let mut simulation = Simulation::build(attributes(
-        SeedabilityOfRandomSource::Guaranteed,
-        SeedabilityOfRandomSource::Guaranteed,
-    ))
-    .unwrap();
+    let mut simulation = Simulation::build(attributes()).unwrap();
     let original = simulation.clone();
 
     assert!(
@@ -158,7 +100,7 @@ fn invalid_annotation_update_does_not_partially_modify_the_simulation() {
 
 #[test]
 fn cancelled_trial_can_be_persisted_without_a_result_after_worker_termination() {
-    let mut trial = Trial::build(IdOfSimulation::new_v4(), 1, 987_654_321).unwrap();
+    let mut trial = Trial::build(IdOfSimulation::new_v4(), 1).unwrap();
     trial.start().unwrap();
     trial.cancel(None).unwrap();
     assert_eq!(trial.status(), StatusOfTrial::Cancelled);
@@ -172,7 +114,7 @@ fn cancelled_trial_can_be_persisted_without_a_result_after_worker_termination() 
 
 #[test]
 fn skipped_trials_are_terminal_but_not_completed() {
-    let mut trial = Trial::build(IdOfSimulation::new_v4(), 1, 987_654_321).unwrap();
+    let mut trial = Trial::build(IdOfSimulation::new_v4(), 1).unwrap();
     trial
         .skip(TerminationReasonOfTrial::SimulationStopped)
         .unwrap();
@@ -181,34 +123,8 @@ fn skipped_trials_are_terminal_but_not_completed() {
 }
 
 #[test]
-fn simulation_keeps_seedability_diagnostics_without_a_simulation_level_seed() {
-    let attributes = attributes(
-        SeedabilityOfRandomSource::Guaranteed,
-        SeedabilityOfRandomSource::NotGuaranteed,
-    );
-    let first = Simulation::build(attributes).unwrap();
-
-    assert_eq!(
-        first.configuration().assignments[0]
-            .assessment_of_randomness
-            .seedability,
-        SeedabilityOfRandomSource::NotGuaranteed,
-    );
-    assert_eq!(
-        first
-            .configuration()
-            .assessment_of_game_randomness
-            .seedability,
-        SeedabilityOfRandomSource::Guaranteed,
-    );
-}
-
-#[test]
 fn configuration_identity_uses_game_content_not_the_variant_database_id() {
-    let first_attributes = attributes(
-        SeedabilityOfRandomSource::Guaranteed,
-        SeedabilityOfRandomSource::Guaranteed,
-    );
+    let first_attributes = attributes();
     let mut second_attributes = first_attributes.clone();
     second_attributes.variant.id = IdOfVariant::new_v4();
     let first = Simulation::build(first_attributes).unwrap();
@@ -221,10 +137,7 @@ fn configuration_identity_uses_game_content_not_the_variant_database_id() {
 
 #[test]
 fn configuration_identity_does_not_depend_on_option_selection_order() {
-    let first_attributes = attributes(
-        SeedabilityOfRandomSource::Guaranteed,
-        SeedabilityOfRandomSource::Guaranteed,
-    );
+    let first_attributes = attributes();
     let mut first_attributes = first_attributes;
     first_attributes.variant.selections = vec![
         crate::features::variants::materialization::SelectionOfOption {
@@ -248,16 +161,8 @@ fn configuration_identity_does_not_depend_on_option_selection_order() {
 
 #[test]
 fn fingerprint_includes_the_effective_variant_and_agent_configuration() {
-    let first = Simulation::build(attributes(
-        SeedabilityOfRandomSource::Guaranteed,
-        SeedabilityOfRandomSource::Guaranteed,
-    ))
-    .unwrap();
-    let second = Simulation::build(attributes(
-        SeedabilityOfRandomSource::Guaranteed,
-        SeedabilityOfRandomSource::Guaranteed,
-    ))
-    .unwrap();
+    let first = Simulation::build(attributes()).unwrap();
+    let second = Simulation::build(attributes()).unwrap();
     assert_eq!(
         first.fingerprint_of_configuration(),
         second.fingerprint_of_configuration()
@@ -266,11 +171,7 @@ fn fingerprint_includes_the_effective_variant_and_agent_configuration() {
 
 #[test]
 fn pause_is_a_cooperative_transition_and_duplicate_requests_are_idempotent() {
-    let mut simulation = Simulation::build(attributes(
-        SeedabilityOfRandomSource::Guaranteed,
-        SeedabilityOfRandomSource::Guaranteed,
-    ))
-    .unwrap();
+    let mut simulation = Simulation::build(attributes()).unwrap();
     simulation
         .apply_lifecycle_event(EventOfSimulationLifecycle::Start, None)
         .unwrap();
@@ -289,10 +190,7 @@ fn pause_is_a_cooperative_transition_and_duplicate_requests_are_idempotent() {
 
 #[test]
 fn user_cancellation_is_valid_only_after_pause() {
-    let attributes = attributes(
-        SeedabilityOfRandomSource::Guaranteed,
-        SeedabilityOfRandomSource::Guaranteed,
-    );
+    let attributes = attributes();
 
     let mut queued = Simulation::build(attributes.clone()).unwrap();
     assert!(
@@ -329,11 +227,7 @@ fn user_cancellation_is_valid_only_after_pause() {
 
 #[test]
 fn internal_teardown_can_cancel_queued_work_without_exposing_queued_cancel_to_users() {
-    let mut simulation = Simulation::build(attributes(
-        SeedabilityOfRandomSource::Guaranteed,
-        SeedabilityOfRandomSource::Guaranteed,
-    ))
-    .unwrap();
+    let mut simulation = Simulation::build(attributes()).unwrap();
     simulation
         .apply_lifecycle_event(EventOfSimulationLifecycle::CancelForTeardown, None)
         .unwrap();
@@ -342,10 +236,7 @@ fn internal_teardown_can_cancel_queued_work_without_exposing_queued_cancel_to_us
 
 #[test]
 fn failure_wins_a_race_with_a_pending_pause_and_completion_can_win_when_all_trials_finish() {
-    let attributes = attributes(
-        SeedabilityOfRandomSource::Guaranteed,
-        SeedabilityOfRandomSource::Guaranteed,
-    );
+    let attributes = attributes();
 
     let mut failed = Simulation::build(attributes.clone()).unwrap();
     failed
@@ -377,7 +268,7 @@ fn failure_wins_a_race_with_a_pending_pause_and_completion_can_win_when_all_tria
 
 #[test]
 fn a_trial_cannot_be_counted_as_completed_when_it_reaches_the_turn_cap() {
-    let mut trial = Trial::build(IdOfSimulation::new_v4(), 1, 987_654_321).unwrap();
+    let mut trial = Trial::build(IdOfSimulation::new_v4(), 1).unwrap();
     trial.start().unwrap();
     let result = ResultOfTrial {
         termination_reason: TerminationReasonOfTrial::MaxTurnLimitReached,

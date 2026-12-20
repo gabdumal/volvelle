@@ -91,7 +91,6 @@ class IntegrationTestOfLudiiTrialExecutor :
                     expectedJavaVersion = System.getProperty("java.version"),
                     contentOfSource = loadSource(nameOfFixture),
                     selections = selections,
-                    seedOfGame = 1234L,
                     maxTurnsPerPlayer = maxTurnsPerPlayer,
                     mappingsOfPlayersToAgentsAtInitialization = mapping,
                     assignments =
@@ -118,7 +117,6 @@ class IntegrationTestOfLudiiTrialExecutor :
                     expectedJavaVersion = System.getProperty("java.version"),
                     contentOfSource = "",
                     selections = emptyList(),
-                    seedOfGame = 1L,
                     maxTurnsPerPlayer = null,
                     mappingsOfPlayersToAgentsAtInitialization = emptyList(),
                     assignments = emptyList(),
@@ -434,7 +432,6 @@ class IntegrationTestOfLudiiTrialExecutor :
                         expectedJavaVersion = System.getProperty("java.version"),
                         contentOfSource = loadSource("Tic-Tac-Toe.lud"),
                         selections = emptyList(),
-                        seedOfGame = 1234L,
                         maxTurnsPerPlayer = null,
                         mappingsOfPlayersToAgentsAtInitialization = mapping,
                         assignments =

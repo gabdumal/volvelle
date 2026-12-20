@@ -9,7 +9,7 @@ use crate::{
 };
 
 use super::{
-    AssessmentOfExecutionEnvironment, ErrorOfSimulationOperation, RequestToCreateSimulation,
+    ErrorOfSimulationOperation, MetadataOfExecutionEnvironment, RequestToCreateSimulation,
 };
 
 pub async fn update_annotations_of_simulation(
@@ -41,23 +41,14 @@ pub async fn delete_simulation(
 pub async fn create_simulation_from_snapshot(
     database: &SqlitePool,
     request: RequestToCreateSimulation,
-    assessment: AssessmentOfExecutionEnvironment,
+    metadata: MetadataOfExecutionEnvironment,
     stored_variant: persistence::SnapshotOfVariantFromDatabase,
 ) -> Result<Simulation, ErrorOfSimulationOperation> {
     let assignments = request
         .assignments
         .into_iter()
         .map(|assignment| {
-            let assessment_of_randomness = assessment
-                .assessments_of_agents
-                .get(&assignment.registered_agent_name)
-                .cloned()
-                .ok_or_else(|| {
-                    ErrorOfSimulationOperation::AgentNotCompatible(
-                        assignment.registered_agent_name.clone(),
-                    )
-                })?;
-            let defaults_of_agent = assessment
+            let defaults_of_agent = metadata
                 .defaults_of_agents
                 .get(&assignment.registered_agent_name)
                 .cloned()
@@ -72,7 +63,6 @@ pub async fn create_simulation_from_snapshot(
                 registered_agent_name: assignment.registered_agent_name,
                 configuration: assignment.configuration,
                 defaults_of_agent,
-                assessment_of_randomness,
             })
         })
         .collect::<Result<Vec<_>, ErrorOfSimulationOperation>>()?;
@@ -90,9 +80,8 @@ pub async fn create_simulation_from_snapshot(
         count_of_trials_requested: request.count_of_trials_requested,
         max_turns_per_player: request.max_turns_per_player,
         assignments,
-        assessment_of_game_randomness: assessment.assessment_of_game_randomness,
-        version_of_ludii: assessment.version_of_ludii,
-        version_of_java: assessment.version_of_java,
+        version_of_ludii: metadata.version_of_ludii,
+        version_of_java: metadata.version_of_java,
     })?;
 
     let id_of_simulation = *simulation.id();

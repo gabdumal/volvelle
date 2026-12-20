@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use super::{ErrorOfSimulation, fingerprint_of_ludii_source};
+use super::ErrorOfSimulation;
 use crate::{
     features::variants::materialization::SelectionOfOption, shared::domain::ids::IdOfVariant,
 };
@@ -13,19 +13,18 @@ pub const DOMAIN_SEPARATOR_OF_LUDII_SOURCE_FINGERPRINT: &[u8] = b"volvelle-ludii
 pub const DOMAIN_SEPARATOR_OF_SIMULATION_CONFIGURATION_FINGERPRINT: &[u8] =
     b"volvelle-simulation-configuration\0";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum SeedabilityOfRandomSource {
-    Guaranteed,
-    NotGuaranteed,
-    Unverified,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AssessmentOfRandomSource {
-    pub seedability: SeedabilityOfRandomSource,
-    pub details: Vec<String>,
+/// Hashes the exact immutable `.lud` source content using a domain-separated digest.
+pub fn fingerprint_of_ludii_source(content: &str) -> String {
+    let mut digest = Sha256::new();
+    digest.update(DOMAIN_SEPARATOR_OF_LUDII_SOURCE_FINGERPRINT);
+    digest.update((content.len() as u64).to_be_bytes());
+    digest.update(content.as_bytes());
+    let hexadecimal_digest = digest
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    format!("sha256:{hexadecimal_digest}")
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -58,7 +57,6 @@ pub struct AssignmentOfAgentToPlayer {
     pub registered_agent_name: String,
     pub configuration: ConfigurationOfAgent,
     pub defaults_of_agent: DefaultsOfAgent,
-    pub assessment_of_randomness: AssessmentOfRandomSource,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,7 +77,6 @@ pub struct ConfigurationOfSimulation {
     pub count_of_trials_requested: u32,
     pub max_turns_per_player: Option<i32>,
     pub assignments: Vec<AssignmentOfAgentToPlayer>,
-    pub assessment_of_game_randomness: AssessmentOfRandomSource,
     pub version_of_ludii: String,
     pub version_of_java: String,
 }
@@ -96,7 +93,6 @@ pub struct AttributesOfSimulation {
     pub count_of_trials_requested: u32,
     pub max_turns_per_player: Option<i32>,
     pub assignments: Vec<AssignmentOfAgentToPlayer>,
-    pub assessment_of_game_randomness: AssessmentOfRandomSource,
     pub version_of_ludii: String,
     pub version_of_java: String,
 }
@@ -119,11 +115,6 @@ pub(super) fn validate_attributes(
     }
     validate_variant_snapshot(&attributes.variant)?;
     validate_assignments(&attributes.assignments)?;
-    for reason in &attributes.assessment_of_game_randomness.details {
-        if reason.trim().is_empty() {
-            return Err(ErrorOfSimulation::InvalidRandomnessAssessment);
-        }
-    }
     Ok(())
 }
 
@@ -135,7 +126,6 @@ pub(super) fn validate_configuration(
         count_of_trials_requested: configuration.count_of_trials_requested,
         max_turns_per_player: configuration.max_turns_per_player,
         assignments: configuration.assignments.clone(),
-        assessment_of_game_randomness: configuration.assessment_of_game_randomness.clone(),
         version_of_ludii: configuration.version_of_ludii.clone(),
         version_of_java: configuration.version_of_java.clone(),
         name: "Simulation".to_owned(),
@@ -224,14 +214,6 @@ fn validate_assignments(
         {
             return Err(ErrorOfSimulation::InvalidAgentLimit);
         }
-        if assignment
-            .assessment_of_randomness
-            .details
-            .iter()
-            .any(|detail| detail.trim().is_empty())
-        {
-            return Err(ErrorOfSimulation::InvalidRandomnessAssessment);
-        }
     }
     Ok(())
 }
@@ -240,8 +222,8 @@ pub(crate) fn fingerprint_of_configuration(
     configuration: &ConfigurationOfSimulation,
 ) -> Result<FingerprintOfSimulationConfiguration, ErrorOfSimulation> {
     let mut payload = serde_json::to_value(configuration)?;
-    if let Some(object) = payload.as_object_mut() {
-        if let Some(variant) = object.get_mut("variant").and_then(Value::as_object_mut) {
+    if let Some(object) = payload.as_object_mut()
+        && let Some(variant) = object.get_mut("variant").and_then(Value::as_object_mut) {
             // Variant IDs are database identities. The source and structured Option–Item
             // selections identify the game data, even across duplicate imports.
             variant.remove("id");
@@ -262,15 +244,6 @@ pub(crate) fn fingerprint_of_configuration(
                 });
             }
         }
-        object.remove("assessmentOfGameRandomness");
-        if let Some(assignments) = object.get_mut("assignments").and_then(Value::as_array_mut) {
-            for assignment in assignments {
-                if let Some(assignment) = assignment.as_object_mut() {
-                    assignment.remove("assessmentOfRandomness");
-                }
-            }
-        }
-    }
     let canonical = canonicalize_json(payload);
     let bytes = serde_json::to_vec(&canonical)?;
     let mut digest = Sha256::new();

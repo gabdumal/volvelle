@@ -28,7 +28,6 @@ class TestOfSimulationTrialContract :
                     expectedJavaVersion = "25",
                     contentOfSource = "(game \"Chess\")",
                     selections = listOf(SelectionOfOption("Board Size", "5x5")),
-                    seedOfGame = Long.MIN_VALUE,
                     maxTurnsPerPlayer = null,
                     mappingsOfPlayersToAgentsAtInitialization = listOf(MappingOfPlayerToAgent(1L, 1L)),
                     assignments =
@@ -52,7 +51,6 @@ class TestOfSimulationTrialContract :
             check(json.contains("\"numberOfPlayer\""))
             check(json.contains("\"slotOfAgent\""))
             check(json.contains("\"numberOfTrial\":4294967295"))
-            check(json.contains("\"seedOfGame\":-9223372036854775808"))
             val requestObject = JsonParser.parseString(json).asJsonObject
             check(
                 requestObject.keySet() - setOf("maxTurnsPerPlayer") ==
@@ -64,7 +62,6 @@ class TestOfSimulationTrialContract :
                         "expectedJavaVersion",
                         "contentOfSource",
                         "selections",
-                        "seedOfGame",
                         "mappingsOfPlayersToAgentsAtInitialization",
                         "assignments",
                     ),
@@ -209,7 +206,6 @@ class TestOfSimulationTrialContract :
                     expectedJavaVersion = "25",
                     contentOfSource = "(game \"Chess\")",
                     selections = listOf(SelectionOfOption("Board Size", "5x5")),
-                    seedOfGame = Long.MIN_VALUE,
                     maxTurnsPerPlayer = Int.MAX_VALUE,
                     mappingsOfPlayersToAgentsAtInitialization =
                         listOf(MappingOfPlayerToAgent(maximumOfU32, maximumOfU32)),
@@ -242,8 +238,6 @@ class TestOfSimulationTrialContract :
             check(decodedAssignment.slotOfAgent == maximumOfU32)
             check(decodedAssignment.configuration.maxIterationsPerMove == Int.MAX_VALUE)
             check(decodedAssignment.configuration.maxSearchDepthPerMove == Int.MAX_VALUE)
-            check(decoded.seedOfGame == Long.MIN_VALUE)
-
             val result =
                 ResultOfLudiiTrial(
                     terminationReason = TerminationReasonOfTrial.GAME_ENDED,
@@ -294,7 +288,6 @@ class TestOfSimulationTrialContract :
                     expectedJavaVersion = "25",
                     contentOfSource = "(game \"Chess\")",
                     selections = listOf(SelectionOfOption("Board Size", "5x5")),
-                    seedOfGame = 1L,
                     maxTurnsPerPlayer = null,
                     mappingsOfPlayersToAgentsAtInitialization = listOf(MappingOfPlayerToAgent(1L, 1L)),
                     assignments =

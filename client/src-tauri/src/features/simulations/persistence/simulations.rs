@@ -59,18 +59,14 @@ pub async fn insert_simulation(
     let trial_ids = (0..simulation.configuration().count_of_trials_requested)
         .map(|_| IdOfTrial::new_v4())
         .collect::<Vec<_>>();
-    let trial_seeds = super::super::model::generate_unique_trial_seeds(
-        simulation.configuration().count_of_trials_requested,
-    )?;
-    insert_simulation_with_trial_ids_and_seeds(database, simulation, &trial_ids, &trial_seeds).await
+    insert_simulation_with_trial_ids(database, simulation, &trial_ids).await
 }
 
 /// Persists the immutable Simulation snapshot and all initial Trial identities atomically.
-async fn insert_simulation_with_trial_ids_and_seeds(
+async fn insert_simulation_with_trial_ids(
     database: &SqlitePool,
     simulation: &Simulation,
     trial_ids: &[IdOfTrial],
-    trial_seeds: &[i64],
 ) -> Result<(), ErrorOfSimulationPersistence> {
     let expected_trial_count = simulation.configuration().count_of_trials_requested as usize;
     if trial_ids.len() != expected_trial_count {
@@ -79,19 +75,6 @@ async fn insert_simulation_with_trial_ids_and_seeds(
             trial_ids.len()
         )));
     }
-    if trial_seeds.len() != expected_trial_count {
-        return Err(ErrorOfSimulationPersistence::InvalidStoredData(format!(
-            "Expected {expected_trial_count} trial game seeds, received {}.",
-            trial_seeds.len()
-        )));
-    }
-    let unique_seeds = trial_seeds.iter().collect::<std::collections::HashSet<_>>();
-    if unique_seeds.len() != trial_seeds.len() {
-        return Err(ErrorOfSimulationPersistence::InvalidStoredData(
-            "Trial game seeds must be unique within a Simulation.".to_owned(),
-        ));
-    }
-
     // Acquire SQLite's writer reservation before inserting the Simulation and its
     // Trials. Queue order is derived from queued_at; no trigger or mirror queue is needed.
     let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
@@ -116,20 +99,17 @@ async fn insert_simulation_with_trial_ids_and_seeds(
     .execute(&mut *transaction)
     .await?;
 
-    for ((number, id_of_trial), seed_of_game) in
-        (1..=simulation.configuration().count_of_trials_requested)
-            .zip(trial_ids.iter())
-            .zip(trial_seeds.iter())
+    for (number, id_of_trial) in
+        (1..=simulation.configuration().count_of_trials_requested).zip(trial_ids.iter())
     {
         sqlx::query(
             "INSERT INTO trials_of_simulation \
-             (id, id_of_simulation, number_of_trial, seed_of_game, status) \
-             VALUES (?, ?, ?, ?, 'pending')",
+             (id, id_of_simulation, number_of_trial, status) \
+             VALUES (?, ?, ?, 'pending')",
         )
         .bind(id_of_trial.to_string())
         .bind(simulation.id().to_string())
         .bind(i64::from(number))
-        .bind(seed_of_game)
         .execute(&mut *transaction)
         .await?;
     }

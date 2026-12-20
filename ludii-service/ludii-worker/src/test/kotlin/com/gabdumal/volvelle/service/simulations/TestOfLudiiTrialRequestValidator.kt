@@ -148,7 +148,6 @@ private fun createRequest(
         expectedJavaVersion = "25.0.1",
         contentOfSource = contentOfSource,
         selections = emptyList(),
-        seedOfGame = 1L,
         maxTurnsPerPlayer = maxTurnsPerPlayer,
         mappingsOfPlayersToAgentsAtInitialization = mapping,
         assignments = listOf(agent(1L, 1L, configuration), agent(2L, 2L, configuration)),

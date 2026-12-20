@@ -43,7 +43,6 @@ data class MappingOfPlayerToAgent(
     "expectedJavaVersion",
     "contentOfSource",
     "selections",
-    "seedOfGame",
     "mappingsOfPlayersToAgentsAtInitialization",
     "assignments",
 )
@@ -55,7 +54,6 @@ data class RequestToExecuteLudiiTrial(
     val expectedJavaVersion: String,
     val contentOfSource: String,
     val selections: List<SelectionOfOption>,
-    val seedOfGame: Long,
     val maxTurnsPerPlayer: Int?,
     val mappingsOfPlayersToAgentsAtInitialization: List<MappingOfPlayerToAgent>,
     val assignments: List<AgentForTrial>,

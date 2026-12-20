@@ -69,17 +69,12 @@ class ListerOfLudiiAgents(
                         isAlternating = game.isAlternatingMoveGame(),
                         isSimultaneous = game.isSimultaneousMoveGame(),
                         isStochastic = game.isStochasticGame(),
-                        gameRandomnessSeedability = "GUARANTEED",
-                        gameRandomnessSeedabilityDetails =
-                            "Ludii 1.3.14 game stochasticity and randomized setup use Context.rng; " +
-                                "the executor restores its SplitMix64 state before game.start.",
                         registeredAgentNames = names,
                         notes =
                             listOf(
                                 "Agent names come from utils.AIRegistry.generateValidAgentNames(game), " +
                                     "Ludii 1.3.14's own game-filtered agent registry.",
-                                "Agent configuration and random-source details are inspected only after " +
-                                    "an agent is selected.",
+                                "Agent configuration is inspected only after an agent is selected.",
                                 "The registry name is the identifier to persist; several names can " +
                                     "instantiate the same implementation class with different configuration.",
                                 "The returned list excludes Human and From JAR special menu entries " +

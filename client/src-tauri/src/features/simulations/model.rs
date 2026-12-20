@@ -2,23 +2,19 @@
 
 mod configuration;
 mod errors;
-mod seeds;
 mod simulation;
 mod trial;
 
 pub(crate) use configuration::fingerprint_of_configuration;
 pub use configuration::{
-    AssessmentOfRandomSource, AssignmentOfAgentToPlayer, AttributesOfSimulation,
-    ConfigurationOfAgent, ConfigurationOfSimulation, DOMAIN_SEPARATOR_OF_LUDII_SOURCE_FINGERPRINT,
+    AssignmentOfAgentToPlayer, AttributesOfSimulation, ConfigurationOfAgent,
+    ConfigurationOfSimulation, DOMAIN_SEPARATOR_OF_LUDII_SOURCE_FINGERPRINT,
     DOMAIN_SEPARATOR_OF_SIMULATION_CONFIGURATION_FINGERPRINT, DefaultsOfAgent,
-    FingerprintOfSimulationConfiguration, SeedabilityOfRandomSource, SnapshotOfVariant,
+    FingerprintOfSimulationConfiguration, SnapshotOfVariant, fingerprint_of_ludii_source,
 };
 use configuration::{validate_attributes, validate_configuration};
 
 pub use errors::ErrorOfSimulation;
-
-pub use seeds::fingerprint_of_ludii_source;
-pub(crate) use seeds::generate_unique_trial_seeds;
 
 pub(super) use simulation::AttributesOfReconstitutedSimulation;
 pub use simulation::{EventOfSimulationLifecycle, Simulation, StatusOfSimulation};

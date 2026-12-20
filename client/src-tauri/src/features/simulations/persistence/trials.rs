@@ -324,7 +324,7 @@ pub async fn claim_next_pending_trial(
         insert_trial_attempt(&mut transaction, &id_of_trial, runtime_instance_id).await?;
 
     let row = sqlx::query_as::<_, RowOfTrial>(
-        "SELECT trial.id, trial.id_of_simulation, trial.number_of_trial, trial.seed_of_game, \n         trial.status, trial.termination_reason, NULL AS json_of_result, trial.message_of_failure, \n         trial.created_at, trial.started_at, trial.finished_at \n         FROM trials_of_simulation AS trial WHERE trial.id = ?",
+        "SELECT trial.id, trial.id_of_simulation, trial.number_of_trial, \n         trial.status, trial.termination_reason, NULL AS json_of_result, trial.message_of_failure, \n         trial.created_at, trial.started_at, trial.finished_at \n         FROM trials_of_simulation AS trial WHERE trial.id = ?",
     )
     .bind(&id_of_trial)
     .fetch_one(&mut *transaction)
@@ -464,7 +464,7 @@ async fn finish_trial_with_attempt_status(
     let status = requested_status;
 
     let row = sqlx::query_as::<_, RowOfTrial>(
-        "SELECT trial.id, trial.id_of_simulation, trial.number_of_trial, trial.seed_of_game, \
+        "SELECT trial.id, trial.id_of_simulation, trial.number_of_trial, \
          trial.status, trial.termination_reason, NULL AS json_of_result, trial.message_of_failure, \
          trial.created_at, trial.started_at, trial.finished_at \
          FROM trials_of_simulation AS trial \

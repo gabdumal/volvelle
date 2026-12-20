@@ -25,16 +25,10 @@ pub enum ErrorOfSimulation {
         "Agent resource limits must be positive values supported by Ludii's signed 32-bit API."
     )]
     InvalidAgentLimit,
-    #[error("A game or agent randomness assessment contains an invalid detail.")]
-    InvalidRandomnessAssessment,
     #[error("Ludii and Java runtime versions are required.")]
     MissingRuntimeVersion,
     #[error("The persisted simulation configuration fingerprint does not match its snapshot.")]
     InvalidStoredConfigurationFingerprint,
-    #[error(
-        "Could not generate unique trial game seeds from the operating system random source: {0}"
-    )]
-    TrialSeedGenerationFailed(String),
     #[error("The lifecycle event {event:?} is invalid from status {current:?}.")]
     InvalidLifecycleTransition {
         current: StatusOfSimulation,

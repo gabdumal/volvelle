@@ -51,15 +51,15 @@ const queriesOfSimulation = {
       queryFn: async () => await apiOfSimulation.list(idOfVariant),
       queryKey: keysOfSimulation.list(idOfVariant),
     }),
-  queue: () =>
-    queryOptions({
-      queryFn: async () => await apiOfSimulation.listQueued(),
-      queryKey: keysOfSimulation.queue(),
-    }),
   progress: (idOfSimulation: string) =>
     queryOptions({
       queryFn: async () => await apiOfSimulation.getProgress(idOfSimulation),
       queryKey: keysOfSimulation.progress(idOfSimulation),
+    }),
+  queue: () =>
+    queryOptions({
+      queryFn: async () => await apiOfSimulation.listQueued(),
+      queryKey: keysOfSimulation.queue(),
     }),
   queueStatus: () =>
     queryOptions({

@@ -7,7 +7,7 @@ use crate::shared::domain::ids::IdOfVariant;
 pub use super::persistence::{ClaimOfTrial, RunningTrialAttempt, SimulationWithAncestry};
 
 use super::{
-    model::{AssessmentOfRandomSource, ConfigurationOfAgent, DefaultsOfAgent},
+    model::{ConfigurationOfAgent, DefaultsOfAgent},
     persistence::ErrorOfSimulationPersistence,
 };
 
@@ -69,11 +69,9 @@ pub struct SummaryOfSimulation {
 
 /// Facts returned by the trusted Ludii runtime, not supplied by the frontend.
 #[derive(Debug, Clone, PartialEq)]
-pub struct AssessmentOfExecutionEnvironment {
+pub struct MetadataOfExecutionEnvironment {
     pub version_of_ludii: String,
     pub version_of_java: String,
-    pub assessment_of_game_randomness: AssessmentOfRandomSource,
-    pub assessments_of_agents: BTreeMap<String, AssessmentOfRandomSource>,
     pub defaults_of_agents: BTreeMap<String, DefaultsOfAgent>,
 }
 

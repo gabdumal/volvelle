@@ -2,13 +2,15 @@ import type { UseQueryResult } from "@tanstack/react-query";
 
 import { IconHistoryOff } from "@tabler/icons-react";
 
-import type { StatusOfSimulation } from "@/features/simulations/model/status-of-simulation";
 import type {
   ResponseOfSimulationSummary,
   TrialInSimulationList_Serialize,
 } from "@/shared/api/generated/simulations/commands";
 
-import { isActiveStatusOfSimulation } from "@/features/simulations/model/status-of-simulation";
+import {
+  type StatusOfSimulation,
+  isActiveStatusOfSimulation,
+} from "@/features/simulations/model/status-of-simulation";
 import { SectionOfSimulationResults } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-results";
 import { SectionOfSimulationTrialHistory } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-trial-history";
 import { Feedback } from "@/shared/components/feedback/feedback";

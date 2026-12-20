@@ -316,8 +316,7 @@ impl From<super::operations::SummaryOfSimulation> for ResponseOfSimulationSummar
     }
 }
 
-/// Serializes the immutable Simulation configuration for UI diagnostics. Trial
-/// game seeds are persisted on trial records and are not part of this configuration.
+/// Serializes the immutable Simulation configuration for UI diagnostics.
 fn serialize_configuration_for_frontend(
     configuration: &ConfigurationOfSimulation,
 ) -> Result<String, serde_json::Error> {

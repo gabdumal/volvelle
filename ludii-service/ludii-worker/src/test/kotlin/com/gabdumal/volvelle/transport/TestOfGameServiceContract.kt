@@ -299,8 +299,6 @@ class TestOfGameServiceContract :
                     isAlternating = true,
                     isSimultaneous = false,
                     isStochastic = false,
-                    gameRandomnessSeedability = "GUARANTEED",
-                    gameRandomnessSeedabilityDetails = "Game random sources are seeded.",
                     registeredAgentNames = listOf("Random", "UCT"),
                     notes = emptyList(),
                 )
@@ -317,9 +315,7 @@ class TestOfGameServiceContract :
             val agentJson =
                 """
                 {
-                    "registeredName":"Random",
-                    "seedability":"GUARANTEED",
-                    "seedabilityDetails":"The agent supports deterministic seeding."
+                    "registeredName":"Random"
                 }
                 """.trimIndent()
             val decodedAgent = gson.fromJson(agentJson, LudiiRegisteredAgent::class.java)
@@ -330,7 +326,7 @@ class TestOfGameServiceContract :
             check(
                 runCatching {
                     gson.fromJson(
-                        """{"registeredName":"Random","seedability":"GUARANTEED"}""",
+                        """{}""",
                         LudiiRegisteredAgent::class.java,
                     )
                 }.isFailure,

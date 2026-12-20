@@ -454,7 +454,6 @@ fn request_of_trial(
         expected_java_version: configuration.version_of_java.clone(),
         content_of_source: configuration.variant.content_of_source.clone(),
         selections: configuration.variant.selections.clone(),
-        seed_of_game: trial.seed_of_game(),
         max_turns_per_player: configuration.max_turns_per_player,
         mappings_of_players_to_agents_at_initialization: (1..=count_of_players)
             .map(|number_of_player| MappingOfPlayerToAgent {
@@ -463,48 +462,5 @@ fn request_of_trial(
             })
             .collect(),
         assignments,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::{
-        features::simulations::model::{
-            AssessmentOfRandomSource, ConfigurationOfSimulation, SeedabilityOfRandomSource,
-            SnapshotOfVariant, Trial,
-        },
-        shared::domain::ids::{IdOfSimulation, IdOfVariant},
-    };
-
-    use super::request_of_trial;
-
-    #[test]
-    fn trial_request_uses_the_exact_persisted_game_seed() {
-        let id_of_variant = IdOfVariant::new_v4();
-        let configuration = ConfigurationOfSimulation {
-            variant: SnapshotOfVariant {
-                id: id_of_variant,
-                content_of_source: String::new(),
-                fingerprint_of_source_content: String::new(),
-                fingerprint: String::new(),
-                selections: Vec::new(),
-            },
-            count_of_trials_requested: 1,
-            max_turns_per_player: None,
-            assignments: Vec::new(),
-            assessment_of_game_randomness: AssessmentOfRandomSource {
-                seedability: SeedabilityOfRandomSource::Unverified,
-                details: Vec::new(),
-            },
-            version_of_ludii: "1.3.14".to_owned(),
-            version_of_java: "25".to_owned(),
-        };
-        let id_of_simulation = IdOfSimulation::new_v4();
-        let persisted_seed = i64::MIN + 17;
-        let trial = Trial::build(id_of_simulation, 1, persisted_seed).unwrap();
-
-        let request = request_of_trial(id_of_simulation, &configuration, &trial);
-
-        assert_eq!(request.seed_of_game, persisted_seed);
     }
 }

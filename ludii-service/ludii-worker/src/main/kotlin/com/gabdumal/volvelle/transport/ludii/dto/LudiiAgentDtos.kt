@@ -14,7 +14,7 @@ data class RequestToInspectLudiiAgentConfigurations(
     val registeredNames: List<String>,
 )
 
-@RequiredJsonFields("registeredName", "seedability", "seedabilityDetails")
+@RequiredJsonFields("registeredName")
 data class LudiiRegisteredAgent(
     val registeredName: String,
     val className: String?,
@@ -23,8 +23,6 @@ data class LudiiRegisteredAgent(
     val defaultMaxIterationsPerMove: Int?,
     val defaultMaxSearchDepthPerMove: Int?,
     val defaultLeniency: Double?,
-    val seedability: String,
-    val seedabilityDetails: String,
     val error: String? = null,
 )
 
@@ -36,8 +34,6 @@ data class LudiiRegisteredAgent(
     "isAlternating",
     "isSimultaneous",
     "isStochastic",
-    "gameRandomnessSeedability",
-    "gameRandomnessSeedabilityDetails",
     "registeredAgentNames",
     "notes",
 )
@@ -49,8 +45,6 @@ data class LudiiAgentsForGame(
     val isAlternating: Boolean,
     val isSimultaneous: Boolean,
     val isStochastic: Boolean,
-    val gameRandomnessSeedability: String,
-    val gameRandomnessSeedabilityDetails: String,
     val registeredAgentNames: List<String>,
     val notes: List<String>,
 )

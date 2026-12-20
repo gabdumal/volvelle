@@ -206,7 +206,6 @@ private fun trialRequest(
       "expectedJavaVersion": "${System.getProperty("java.version")}",
       "contentOfSource": ${fixture.asJsonString()},
       "selections": [],
-      "seedOfGame": 1234,
       "maxTurnsPerPlayer": null,
       "mappingsOfPlayersToAgentsAtInitialization": [
         { "numberOfPlayer": 1, "slotOfAgent": 1 },

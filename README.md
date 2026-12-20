@@ -6,13 +6,13 @@ The desktop stack is Tauri 2, React 19, TypeScript, TanStack Router and Query, R
 
 ## Architecture
 
-See [Architecture](docs/architecture.md) for application lifecycle, playtest semantics, ownership, persistence, routing, querying, and execution rules. See [Development](docs/development.md) for setup, build commands, and Ludii licensing constraints. The [Playtest execution plan](docs/playtest-execution-plan.md) records the agreed implementation sequence and outstanding questions.
+See [Architecture](docs/architecture.md) for system boundaries and playtest execution rules, [Development](docs/development.md) for setup and build commands, [Licensing](docs/licensing.md) for project and dependency licensing, and the [Playtest execution plan](docs/playtest-execution-plan.md) for deferred participant-attribution work.
 
 ## Repository layout
 
 ```text
 client/src/                 React/TypeScript application, routes, features, and UI
-client/src-tauri/           Tauri shell, Rust domain/application code, one SQLite migration
+client/src-tauri/           Tauri shell, Rust domain/application code, ordered SQLite migrations
 ludii-service/              Single-module Kotlin/JVM Ludii worker
 docs/                       Architecture, development, and implementation guidance
 AGENTS.md                   Repository-specific contribution instructions

@@ -126,7 +126,6 @@ private fun request(id: String) =
         expectedJavaVersion = System.getProperty("java.version"),
         contentOfSource = "(game \"test\")",
         selections = emptyList<SelectionOfOption>(),
-        seedOfGame = 1L,
         maxTurnsPerPlayer = null,
         mappingsOfPlayersToAgentsAtInitialization = emptyList(),
         assignments = emptyList(),

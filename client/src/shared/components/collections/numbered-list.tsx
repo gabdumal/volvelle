@@ -1,5 +1,4 @@
-import { useId, useState } from "react";
-import type { Key, ReactNode } from "react";
+import { type Key, type ReactNode, useId, useState } from "react";
 
 import { ContainerOfPills } from "@/shared/components/layout/container-of-pills";
 import { Button } from "@/shared/components/ui/button";
@@ -10,29 +9,27 @@ interface OptionsOfShowMore {
   labelOfItems: string;
 }
 
-interface PropsOfNumberedList<T> {
+interface PropsOfNumberedList<TItem> {
   ariaLabel: string;
-  getKey: (item: T, index: number) => Key;
-  getNumber: (item: T, index: number) => number;
-  items: readonly T[];
-  renderItem: (item: T, index: number) => ReactNode;
-  showMore?: OptionsOfShowMore;
+  getKey: (item: TItem, index: number) => Key;
+  getNumber: (item: TItem, index: number) => number;
+  items: readonly TItem[];
+  renderItem: (item: TItem, index: number) => ReactNode;
+  showMore?: OptionsOfShowMore | null;
 }
 
-const NumberedList = <T,>({
+const NumberedList = <TItem,>({
   ariaLabel,
   getKey,
   getNumber,
   items,
   renderItem,
-  showMore,
-}: PropsOfNumberedList<T>) => {
+  showMore = null,
+}: PropsOfNumberedList<TItem>) => {
   const [areAllItemsVisible, setAreAllItemsVisible] = useState(false);
   const idOfList = useId();
   const showMoreOptions =
-    showMore !== undefined && items.length > showMore.countOfInitiallyVisibleItems
-      ? showMore
-      : null;
+    showMore !== null && items.length > showMore.countOfInitiallyVisibleItems ? showMore : null;
   const itemsToDisplay =
     showMoreOptions !== null && !areAllItemsVisible
       ? items.slice(INDEX_OF_FIRST, showMoreOptions.countOfInitiallyVisibleItems)
@@ -62,7 +59,9 @@ const NumberedList = <T,>({
         <Button
           aria-controls={idOfList}
           aria-expanded={areAllItemsVisible}
-          onClick={() => setAreAllItemsVisible(!areAllItemsVisible)}
+          onClick={() => {
+            setAreAllItemsVisible(!areAllItemsVisible);
+          }}
           size="xs"
           variant="ghost"
         >

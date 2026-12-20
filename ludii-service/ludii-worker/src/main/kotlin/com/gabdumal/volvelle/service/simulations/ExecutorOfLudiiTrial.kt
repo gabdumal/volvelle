@@ -7,7 +7,6 @@ import com.gabdumal.volvelle.transport.simulations.dto.MappingOfPlayerToAgent
 import com.gabdumal.volvelle.transport.simulations.dto.OutcomeOfLudiiTrialExecution
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.ResponseOfLudiiTrialExecution
-import org.apache.commons.rng.core.source64.SplitMix64
 import other.AI
 import other.context.Context
 import other.trial.Trial
@@ -84,7 +83,6 @@ class ExecutorOfLudiiTrial(
     ): InitializedTrial {
         checkpoint()
         val context = Context(game, Trial(game))
-        context.rng().restoreState(SplitMix64(request.seedOfGame).saveState())
         game.start(context)
         checkpoint()
 

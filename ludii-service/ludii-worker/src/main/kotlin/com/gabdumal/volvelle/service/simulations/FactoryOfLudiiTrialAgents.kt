@@ -115,8 +115,7 @@ private class AgentForExecution(
     private val isClosed = AtomicBoolean(false)
 
     init {
-        // Each Trial owns its Context. Ludii search agents must copy that RNG state too.
-        setWantsCheatRNG(true)
+        setWantsCheatRNG(delegate.wantsCheatRNG())
     }
 
     override fun setWantsCheatRNG(value: Boolean) {

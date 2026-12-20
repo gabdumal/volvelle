@@ -65,7 +65,6 @@ pub struct RequestToExecuteLudiiTrial {
     pub expected_java_version: String,
     pub content_of_source: String,
     pub selections: Vec<SelectionOfOption>,
-    pub seed_of_game: i64,
     pub max_turns_per_player: Option<i32>,
     pub mappings_of_players_to_agents_at_initialization: Vec<MappingOfPlayerToAgent>,
     pub assignments: Vec<AgentForTrial>,
@@ -236,7 +235,6 @@ mod tests {
                 name_of_option: "Board Size".to_owned(),
                 name_of_item: "3x3".to_owned(),
             }],
-            seed_of_game: i64::MIN,
             max_turns_per_player: Some(200),
             mappings_of_players_to_agents_at_initialization: vec![
                 MappingOfPlayerToAgent {
@@ -339,7 +337,6 @@ mod tests {
                 name_of_option: "Board Size".to_owned(),
                 name_of_item: "5x5".to_owned(),
             }],
-            seed_of_game: i64::MIN,
             max_turns_per_player: Some(100),
             mappings_of_players_to_agents_at_initialization: vec![MappingOfPlayerToAgent {
                 number_of_player: 1,
@@ -361,9 +358,7 @@ mod tests {
 
         assert!(serialized.get("idOfSimulation").is_some());
         assert!(serialized.get("idOfTrial").is_some());
-        assert!(serialized.get("seedOfGame").is_some());
         assert!(serialized.get("id_of_simulation").is_none());
-        assert_eq!(serialized["seedOfGame"], i64::MIN);
         assert_eq!(serialized["selections"][0]["nameOfOption"], "Board Size");
         assert_eq!(serialized["selections"][0]["nameOfItem"], "5x5");
         assert_eq!(
@@ -401,7 +396,6 @@ mod tests {
         let mut request = request();
         request.number_of_trial = u32::MAX;
         request.max_turns_per_player = Some(i32::MAX);
-        request.seed_of_game = i64::MIN;
         request.assignments[0].number_of_player = u32::MAX;
         request.assignments[0].slot_of_agent = u32::MAX;
         request.mappings_of_players_to_agents_at_initialization[0].number_of_player = u32::MAX;
@@ -414,7 +408,6 @@ mod tests {
         let serialized = serde_json::to_value(&request).unwrap();
         assert_eq!(serialized["numberOfTrial"], u32::MAX);
         assert_eq!(serialized["maxTurnsPerPlayer"], i32::MAX);
-        assert_eq!(serialized["seedOfGame"], i64::MIN);
         assert_eq!(serialized["assignments"][0]["numberOfPlayer"], u32::MAX);
         assert_eq!(serialized["assignments"][0]["slotOfAgent"], u32::MAX);
         assert_eq!(

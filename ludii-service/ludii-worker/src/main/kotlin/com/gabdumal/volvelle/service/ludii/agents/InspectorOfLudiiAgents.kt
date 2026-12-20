@@ -70,9 +70,6 @@ class InspectorOfLudiiAgents(
             defaultMaxIterationsPerMove = null,
             defaultMaxSearchDepthPerMove = null,
             defaultLeniency = null,
-            seedability = SEEDABILITY_UNVERIFIED,
-            seedabilityDetails =
-                "The registry did not create an AI instance, so its random sources could not be classified.",
             error = "Ludii registry returned no AI instance for this entry.",
         )
 
@@ -87,9 +84,6 @@ class InspectorOfLudiiAgents(
         defaultMaxIterationsPerMove = null,
         defaultMaxSearchDepthPerMove = null,
         defaultLeniency = null,
-        seedability = SEEDABILITY_UNVERIFIED,
-        seedabilityDetails =
-            "The registry entry could not be instantiated for random-source inspection.",
         error = failure.message ?: failure.javaClass.name,
     )
 
@@ -97,9 +91,8 @@ class InspectorOfLudiiAgents(
     private fun <T> AI.inspectAndClose(operation: (AI) -> T): T =
         AutoCloseable { this.closeAI() }.use { operation(this) }
 
-    private fun AI.toDto(name: String): LudiiRegisteredAgent {
-        val seedability = seedabilityFor(javaClass.name)
-        return LudiiRegisteredAgent(
+    private fun AI.toDto(name: String): LudiiRegisteredAgent =
+        LudiiRegisteredAgent(
             registeredName = name,
             className = javaClass.name,
             friendlyName = friendlyName(),
@@ -107,42 +100,10 @@ class InspectorOfLudiiAgents(
             defaultMaxIterationsPerMove = readIntLimitOrNull("maxIterationsPerMove"),
             defaultMaxSearchDepthPerMove = readIntLimitOrNull("maxSearchDepthPerMove"),
             defaultLeniency = leniency(),
-            seedability = seedability.first,
-            seedabilityDetails = seedability.second,
         )
-    }
-
-    private fun seedabilityFor(className: String): Pair<String, String> =
-        if (className in KNOWN_NON_SEEDABLE_AGENT_CLASSES) {
-            SEEDABILITY_NOT_GUARANTEED to
-                "This implementation or its built-in strategy path uses ThreadLocalRandom in Ludii 1.3.14; " +
-                "Context seeding does not control that source."
-        } else {
-            SEEDABILITY_UNVERIFIED to
-                "No deterministic-seeding guarantee has been established for this complete agent and " +
-                "its configured strategy path."
-        }
 
     private companion object {
         const val MAXIMUM_COUNT_OF_CACHED_CONFIGURATIONS = 128
         const val NANOSECONDS_PER_MILLISECOND = 1_000_000L
-        const val SEEDABILITY_NOT_GUARANTEED = "NOT_GUARANTEED"
-        const val SEEDABILITY_UNVERIFIED = "UNVERIFIED"
-
-        val KNOWN_NON_SEEDABLE_AGENT_CLASSES =
-            setOf(
-                "utils.RandomAI",
-                "search.flat.FlatMonteCarlo",
-                "search.flat.HeuristicSampling",
-                "search.flat.OnePlyNoHeuristic",
-                "search.mcts.MCTS",
-                "search.minimax.AlphaBetaSearch",
-                "search.minimax.BRSPlus",
-                "search.minimax.HybridUBFM",
-                "search.minimax.UBFM",
-                "search.minimax.BiasedUBFM",
-                "search.minimax.LazyUBFM",
-                "search.pns.ProofNumberSearch",
-            )
     }
 }

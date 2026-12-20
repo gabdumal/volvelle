@@ -481,7 +481,6 @@ name = "client"
 version = "0.2.0"
 dependencies = [
  "caseless",
- "getrandom 0.4.4",
  "newtype-uuid",
  "newtype-uuid-macros",
  "nutype",

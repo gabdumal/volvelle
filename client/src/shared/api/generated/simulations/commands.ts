@@ -105,8 +105,6 @@ export type LudiiRegisteredAgent_Deserialize = {
 	defaultMaxIterationsPerMove?: number | null,
 	defaultMaxSearchDepthPerMove?: number | null,
 	defaultLeniency?: number | null,
-	seedability: string,
-	seedabilityDetails: string,
 	error?: string | null,
 };
 
@@ -118,8 +116,6 @@ export type LudiiRegisteredAgent_Serialize = {
 	defaultMaxIterationsPerMove: number | null,
 	defaultMaxSearchDepthPerMove: number | null,
 	defaultLeniency: number | null,
-	seedability: string,
-	seedabilityDetails: string,
 	error: string | null,
 };
 

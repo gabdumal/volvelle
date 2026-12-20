@@ -18,7 +18,7 @@ use super::{
     },
     errors::{CommandErrorOfSimulation, ErrorOfSimulationCommand},
     model::DefaultsOfAgent,
-    operations::{self, AssessmentOfExecutionEnvironment, ErrorOfSimulationOperation},
+    operations::{self, ErrorOfSimulationOperation, MetadataOfExecutionEnvironment},
     persistence,
 };
 
@@ -182,22 +182,6 @@ pub async fn create_simulation(
         .into_iter()
         .filter(|agent| agent.error.is_none())
         .collect::<Vec<_>>();
-    let assessments_of_agents = inspected_agents
-        .iter()
-        .map(|agent| {
-            (
-                agent.registered_name.clone(),
-                super::model::AssessmentOfRandomSource {
-                    seedability: match agent.seedability.as_str() {
-                        "GUARANTEED" => super::model::SeedabilityOfRandomSource::Guaranteed,
-                        "NOT_GUARANTEED" => super::model::SeedabilityOfRandomSource::NotGuaranteed,
-                        _ => super::model::SeedabilityOfRandomSource::Unverified,
-                    },
-                    details: vec![agent.seedability_details.clone()],
-                },
-            )
-        })
-        .collect();
     let defaults_of_agents = inspected_agents
         .into_iter()
         .map(|agent| {
@@ -213,24 +197,15 @@ pub async fn create_simulation(
         })
         .collect();
 
-    let assessment = AssessmentOfExecutionEnvironment {
+    let metadata = MetadataOfExecutionEnvironment {
         version_of_ludii: runtime_agents.version,
         version_of_java: runtime_agents.java_version,
         defaults_of_agents,
-        assessment_of_game_randomness: super::model::AssessmentOfRandomSource {
-            seedability: match runtime_agents.game_randomness_seedability.as_str() {
-                "GUARANTEED" => super::model::SeedabilityOfRandomSource::Guaranteed,
-                "NOT_GUARANTEED" => super::model::SeedabilityOfRandomSource::NotGuaranteed,
-                _ => super::model::SeedabilityOfRandomSource::Unverified,
-            },
-            details: vec![runtime_agents.game_randomness_seedability_details],
-        },
-        assessments_of_agents,
     };
 
     let _activation_guard = coordinator.lock_activation().await;
     let result =
-        operations::create_simulation_from_snapshot(state.inner(), request, assessment, variant)
+        operations::create_simulation_from_snapshot(state.inner(), request, metadata, variant)
             .await;
     // Wake even when the post-insert reload failed: the transaction may already
     // have committed the queue entry, and the scheduler must not rely on polling.
@@ -543,8 +518,6 @@ mod tests {
             is_alternating: true,
             is_simultaneous: false,
             is_stochastic: false,
-            game_randomness_seedability: "GUARANTEED".to_owned(),
-            game_randomness_seedability_details: "Context RNG is restored.".to_owned(),
             registered_agent_names: vec!["Random".to_owned()],
             notes: Vec::new(),
         };
