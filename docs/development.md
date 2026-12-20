@@ -53,7 +53,7 @@ Do not hand-edit generated files.
 
 ## Kotlin worker
 
-The Kotlin project has one production module, `:ludii-worker`. It uses JSON-RPC over stdio and the JDK `CompletableFuture` API. Ludii Trial execution is synchronous on the Kotlin executor; Rust owns Trial concurrency through one Tokio semaphore.
+The Kotlin project has one production module, `:ludii-worker`. It uses JSON-RPC over stdio and the JDK `CompletableFuture` API. Ludii Trial execution is synchronous on the Kotlin executor; Rust owns Trial concurrency through one Tokio semaphore. One supervised JVM serves concurrent Trial requests; do not start one JVM per Trial. Each request must load a fresh configured `Game`, construct a fresh Ludii `Trial` and root `Context`, and create fresh AI instances for its assigned agent slots. Immutable source/option metadata may be cached, but mutable game and agent state may not be shared across Trials. See [Architecture](architecture.md#trial-execution-independence).
 
 Set `VOLVELLE_JVM_MAX_HEAP_MIB` to configure the JVM maximum heap in MiB (default `1536`; accepted range `512`–`65536`). This limits the Java heap, not total process memory.
 
@@ -79,3 +79,12 @@ These commands compile the application; they are not an invitation to expand tes
 ## Internal contracts
 
 The desktop and worker are developed and shipped together and use one current internal contract, without Volvelle API version fields or runtime version negotiation. Rust strictly decodes Tauri requests and worker responses; Kotlin strictly decodes worker requests. Each receiving side validates once, while the sending side serializes its typed representation. Do not duplicate IPC schema validation in TypeScript or add compatibility readers, aliases, permissive unknown-field handling, or alternate-format negotiation. When an internal DTO changes during active development, update the participating layers together and regenerate Specta bindings; existing local data may be discarded. SQLx migrations remain sequential because they evolve the SQLite schema, independently of the unversioned application and worker contracts.
+
+
+## Ludii dependency licensing
+
+The pinned Ludii 1.3.14 distribution and its supplied source archive identify Ludii as **CC BY-NC-ND 4.0**. The official [Ludii downloads page](https://ludii.games/download.php) states this licensing condition, and the source archive includes the license notice. The [CC BY-NC-ND 4.0 legal code](https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode) permits non-commercial reproduction and permits producing/reproducing Adapted Material for non-commercial purposes, but does not grant permission to share that adapted material. The license notice identifies Cameron Browne (`cambolbro@gmail.com`) as the contact for permission to distribute modified forms. The project's academic and non-commercial intent is relevant to the NonCommercial condition, but the actual use and distribution context still matters; the academic label alone is not a legal determination.
+
+Volvelle is licensed under [AGPL-3.0](https://www.gnu.org/licenses/agpl-3.0.html) (see `client/LICENSE`). Volvelle's license does not replace or relax the separate license applicable to Ludii. Do not publish or distribute a modified Ludii source archive, patch, or binary as part of Volvelle without explicit permission or another license grant from the relevant rights holder. Do not assume that placing components in separate JARs or processes, or using JSON-RPC, by itself resolves whether a combined distribution is an aggregate or a derivative work. Distribution and integration compatibility should receive a legal review; this document records engineering constraints, not legal advice.
+
+The default engineering approach is to use the unmodified, pinned Ludii binary under its existing terms. If a change to Ludii becomes necessary, first investigate an upstream contribution or request written permission covering the specific modification and its intended distribution. A private non-commercial adaptation may be possible under CC BY-NC-ND 4.0, but it must not be shared under that license without additional permission. Third-party notices embedded in the Ludii JAR remain separately applicable to their respective components.

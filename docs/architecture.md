@@ -68,6 +68,26 @@ Mutations call the corresponding Rust command and invalidate or update the affec
 
 Use normal TanStack Router and Query APIs. Route loaders should await required data, and route-level not-found handling should translate domain not-found errors into Router not-found results. Do not add fire-and-forget loader helpers, cache-shape repair, generic resource loading frameworks, or custom query cancellation wrappers.
 
+## Playtest model and identity
+
+Volvelle simulates tabletop-game playtest sessions. Its purpose is to study how gameplay strategies interact with game rules and content, and how the roles defined by a game affect observed outcomes. It is not intended to benchmark or rank AI algorithms by general playing strength.
+
+Keep these concepts distinct:
+
+| Concept | Meaning in a playtest |
+| --- | --- |
+| Player role | A role defined by the Ludii game, such as Blue, Red, White, Black, or a player position. |
+| Agent slot / participant | The participant identity assigned to a player role for a Trial. It persists when Ludii changes which agent controls a role. |
+| Registered agent / strategy | The implementation and configuration that determines how an agent instance makes decisions. Future procedural personas are strategies, not player roles. |
+
+The Simulation configuration defines the **initial** player-to-agent assignment. The user controls that assignment; Volvelle does not automatically rotate or rebalance seats. Assigning the same registered strategy to two player roles still creates two independent agent instances, one for each agent slot. An agent slot represents a participant identity for the duration of that Trial; it is not synonymous with the Ludii player number.
+
+After initialization, Ludii owns the player-to-agent mapping. Its `State.playerToAgent(player)` mapping is authoritative, and Ludii's model uses that mapping when selecting the agent for a player. Volvelle must not implement its own swap, pie-rule, turn-selection, or role-ownership logic. For example, in ConHex, the second player may use the swap rule to exchange colours after the opening move. The opening move remains an action by the original participant, while the Blue/Red roles become controlled by the opposite agent slots. Hex is another useful Ludii example of this behavior.
+
+Player-role outcomes are the primary perspective for assessing game dynamics and role advantage. Participant/agent outcomes and behavior are supplementary perspectives that help explain who controlled a winning role and how a strategy behaved. When a player swap occurs, a winning player number must be interpreted through the player-to-agent mapping at the relevant time; the player number alone does not identify the participant who won.
+
+The current Trial result records player-to-agent mappings at initialization and completion, decision timing by agent slot, turn counts by player number, the winning player number, and serialized Ludii moves. It does not yet store a structured acting-agent/player-role attribution for every decision or the initial mover as an explicit result field. Those are implementation targets described in [Playtest execution plan](playtest-execution-plan.md). In particular, action attribution must be captured from Ludii's current mapping immediately before the corresponding decision step; it must not be reconstructed from the final mapping.
+
 ## Simulation execution
 
 Rust owns Simulation lifecycle and Trial scheduling. The scheduler activates one Simulation at a time; that Simulation's Trials share one application-wide Tokio semaphore and one supervised, lazy Ludii JVM. Other queued Simulations remain queued until the active Simulation finishes or pauses. The Simulation queue page shows queued Simulations in FIFO order followed by paused Simulations, which are waiting for an explicit resume and are not eligible for automatic activation. Process-effective CPU parallelism determines the maximum Trial-slot capacity, subject to the user's lower configured limit. Sampled CPU usage and memory measurements are telemetry; available memory does not currently constrain Trial admission. The JVM heap is configured independently with `VOLVELLE_JVM_MAX_HEAP_MIB` (default `1536`, accepted range `512`–`65536`).
@@ -75,6 +95,26 @@ Rust owns Simulation lifecycle and Trial scheduling. The scheduler activates one
 The scheduler derives pending work from durable Simulation and Trial rows, acquires a semaphore permit before dispatch, and persists each Trial result after execution. A Trial claim rechecks that its Simulation is still running inside the same short write transaction that marks the Trial running and creates its attempt row. A pause committed during worker startup therefore prevents another claim without a second lifecycle read. The worker call itself never runs inside a SQLite transaction.
 
 Pause is cooperative: Rust changes `running` to `pausing`, stops admitting new Trials, drains already-admitted worker calls, commits their results, and only then changes the Simulation to `paused`. Resume returns it to the FIFO queue tail. User cancellation is allowed only after pause has released the active Simulation slot. Parent-resource deletion holds the scheduler activation lock while it pauses and cancels dependent Simulations, preventing queued descendants from starting during deletion. Application shutdown stops queue activation, requests the active Simulation to pause, waits for the scheduler to drain its work, then shuts down the JVM before closing SQLite. On startup, any Simulation left `running` or `pausing` is recovered as failed; its in-flight attempts are recorded as interrupted and its still-pending Trials are skipped.
+
+### Trial execution independence
+
+Execution independence is a mandatory Trial invariant. Every Trial is a separate playtest match and must have its own mutable game execution state and participant instances. The normal worker path therefore creates a fresh configured Ludii `Game`, a fresh Ludii `Trial`, and a fresh root `Context` for each request. It also resolves and creates a separate AI instance for every assigned agent slot in that Trial. Assigning the same registered strategy to two slots means two instances of that strategy, not one mutable AI shared by two players. Mutable game, Context, Trial, and agent state must never be reused across Trials.
+
+The source-metadata cache in the Ludii loader may reuse immutable option metadata; it must not cache or return a mutable configured `Game` to multiple Trials. Custom agents and future procedural personas must keep mutable session/search state on their per-Trial agent instances. They must not put mutable gameplay state in process-wide static objects or shared singletons. Rust's semaphore and the worker executor may share scheduling infrastructure, but that infrastructure must not become shared game state.
+
+Volvelle deliberately uses one supervised JVM and a bounded set of worker threads. One JVM per Trial is rejected: its memory cost is disproportionate and can exhaust the host. Process-level isolation is not the definition of Trial independence; ownership of mutable game and agent state is.
+
+### Randomness
+
+Volvelle does not promise reproducible Trials and does not own game or agent random-number generation. The target behavior is to let Ludii initialize a fresh root Context RNG through its normal `Context(game, Trial(game))` construction. Volvelle must not generate, persist, transmit, or restore a game seed. Game stochasticity metadata remains useful to describe the rules, but seedability assessments and seed controls are not part of the product model.
+
+Randomness independence between concurrent Trials is desirable but is not a required guarantee. In Ludii's standard behavior, Context copies used during search can draw from a process-wide `Context.sharedRNG`. Volvelle accepts this native search-randomness behavior for now: random draws in one Trial may affect the sequence of search random draws observed by another Trial. This accepted coupling does **not** permit sharing a Trial's Game, root Context, Trial history, or agent state. It is not a reproducibility guarantee.
+
+Volvelle must not force `AI.wantsCheatRNG`. The wrapper must preserve each underlying Ludii agent's own setting and the normal Ludii default. Enabling cheat-RNG copying changes how search contexts obtain random state and can affect stochastic MCTS behavior; it is not an isolation mechanism Volvelle should impose.
+
+The shared search RNG's concurrency behavior may be reviewed for basic thread-safety, but per-Trial random-stream isolation is not a release requirement. Do not introduce per-Trial JVMs, custom Volvelle seed management, or a private Ludii modification solely to isolate random sequences. If a concrete correctness problem is found in Ludii's concurrent RNG access, prefer an upstream fix or obtain explicit permission for a distributable adaptation before changing Ludii.
+
+### Persistence and transaction boundaries
 
 SQLite write transactions are kept short. In particular, Trial-result validation against the immutable Simulation snapshot, JSON serialization, and derived summary-value calculation happen before acquiring the writer reservation. The transaction then rechecks the current lifecycle and Trial/attempt state and atomically persists the compact summary, detailed payload, player outcomes, and attempt completion. The database does not coordinate runtime slots or worker calls. A Simulation's stored configuration is the execution snapshot; later workspace edits do not change it.
 
