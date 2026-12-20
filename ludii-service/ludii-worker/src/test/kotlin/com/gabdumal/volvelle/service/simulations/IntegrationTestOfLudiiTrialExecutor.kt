@@ -5,7 +5,6 @@ import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.transport.games.dto.KindOfOriginDefinitionInLudiiInspection
 import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
 import com.gabdumal.volvelle.transport.simulations.dto.AgentForTrial
-import com.gabdumal.volvelle.transport.simulations.dto.ConfigurationOfAgentForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.MappingOfPlayerToAgent
 import com.gabdumal.volvelle.transport.simulations.dto.OutcomeOfLudiiTrialExecution
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
@@ -58,13 +57,6 @@ class IntegrationTestOfLudiiTrialExecutor :
             nameOfFixture: String,
             maxTurnsPerPlayer: Int? = null,
             executorOfTest: ExecutorOfLudiiTrial = executor,
-            configurationOfAgent: ConfigurationOfAgentForTrial =
-                ConfigurationOfAgentForTrial(
-                    maxSecondsPerMove = 1.0,
-                    maxIterationsPerMove = 100,
-                    maxSearchDepthPerMove = 10,
-                    leniency = null,
-                ),
         ) = loader.withMaterializedSource(loadSource(nameOfFixture)) { file ->
             val game = loader.loadDefault(file)
             val countOfPlayers = game.players().count()
@@ -78,10 +70,6 @@ class IntegrationTestOfLudiiTrialExecutor :
             val agentName =
                 AIRegistry.generateValidAgentNames(game).firstOrNull { it == "Random" }
                     ?: error("The Random agent is unavailable for $nameOfFixture.")
-            val mapping =
-                (1..countOfPlayers).map { player ->
-                    MappingOfPlayerToAgent(player.toLong(), player.toLong())
-                }
             executorOfTest.execute(
                 RequestToExecuteLudiiTrial(
                     idOfSimulation = "00000000-0000-4000-8000-000000000001",
@@ -92,14 +80,11 @@ class IntegrationTestOfLudiiTrialExecutor :
                     contentOfSource = loadSource(nameOfFixture),
                     selections = selections,
                     maxTurnsPerPlayer = maxTurnsPerPlayer,
-                    mappingsOfPlayersToAgentsAtInitialization = mapping,
-                    assignments =
-                        mapping.map { entry ->
+                    agents =
+                        (1..countOfPlayers).map { numberOfAgent ->
                             AgentForTrial(
-                                numberOfPlayer = entry.numberOfPlayer,
-                                slotOfAgent = entry.slotOfAgent,
+                                numberOfAgent = numberOfAgent.toLong(),
                                 registeredAgentName = agentName,
-                                configuration = configurationOfAgent,
                             )
                         },
                 ),
@@ -118,8 +103,7 @@ class IntegrationTestOfLudiiTrialExecutor :
                     contentOfSource = "",
                     selections = emptyList(),
                     maxTurnsPerPlayer = null,
-                    mappingsOfPlayersToAgentsAtInitialization = emptyList(),
-                    assignments = emptyList(),
+                    agents = emptyList(),
                 )
 
             shouldThrow<CancellationException> {
@@ -132,7 +116,8 @@ class IntegrationTestOfLudiiTrialExecutor :
 
             result.ranking.size shouldBe 2
             result.serializedMoves.isNotEmpty() shouldBe true
-            result.timingsOfAgents.map { it.slotOfAgent } shouldBe listOf(1L, 2L)
+            result.timingsOfAgents.map { it.numberOfAgent } shouldBe listOf(1L, 2L)
+            result.decisions.isNotEmpty() shouldBe true
             result.timingsOfAgents.all { it.countOfDecisions > 0L } shouldBe true
             result.turnsOfPlayers.map { it.numberOfPlayer } shouldBe listOf(1L, 2L)
             result.turnsOfPlayers.all { it.countOfTurns > 0L } shouldBe true
@@ -211,37 +196,6 @@ class IntegrationTestOfLudiiTrialExecutor :
             agents.size shouldBe 2
             agents.forEach { agent ->
                 agent.countOfInitializations.get() shouldBe 1
-                agent.countOfCloses.get() shouldBe 1
-            }
-        }
-
-        test("closes an agent when applying its configuration fails") {
-            val agents = mutableListOf<TrackingAgent>()
-            val executorOfTest =
-                ExecutorOfLudiiTrial(loader) { _ ->
-                    TrackingAgent(
-                        onSetLeniency = { throw IllegalStateException("The agent rejected its leniency.") },
-                    ).also(agents::add)
-                }
-            val configurationWithLeniency =
-                ConfigurationOfAgentForTrial(
-                    maxSecondsPerMove = 1.0,
-                    maxIterationsPerMove = 100,
-                    maxSearchDepthPerMove = 10,
-                    leniency = 0.5,
-                )
-
-            shouldBeFailed(
-                execute(
-                    "Tic-Tac-Toe.lud",
-                    executorOfTest = executorOfTest,
-                    configurationOfAgent = configurationWithLeniency,
-                ).outcome,
-            )
-
-            agents.size shouldBe 1
-            agents.forEach { agent ->
-                agent.countOfInitializations.get() shouldBe 0
                 agent.countOfCloses.get() shouldBe 1
             }
         }
@@ -369,49 +323,16 @@ class IntegrationTestOfLudiiTrialExecutor :
                     MappingOfPlayerToAgent(1L, 2L),
                     MappingOfPlayerToAgent(2L, 1L),
                 )
+            result.decisions.any { it.numberOfAgent == 1L && it.numberOfPlayer == 2L } shouldBe true
+            result.decisions.any { it.numberOfAgent == 2L && it.numberOfPlayer == 1L } shouldBe true
+            result.numberOfWinningAgent shouldBe
+                result.numberOfWinningPlayer?.let { winner ->
+                    result.mappingsOfPlayersToAgentsAtCompletion.single { it.numberOfPlayer == winner }.numberOfAgent
+                }
         }
 
         test("rejects a non-positive per-player turn limit") {
             shouldBeFailed(execute("Tic-Tac-Toe.lud", maxTurnsPerPlayer = 0).outcome)
-        }
-
-        test("rejects non-finite per-agent thinking-time limits") {
-            val invalidConfiguration =
-                ConfigurationOfAgentForTrial(
-                    maxSecondsPerMove = Double.NaN,
-                    maxIterationsPerMove = null,
-                    maxSearchDepthPerMove = null,
-                    leniency = null,
-                )
-
-            shouldBeFailed(
-                execute(
-                    "Tic-Tac-Toe.lud",
-                    configurationOfAgent = invalidConfiguration,
-                ).outcome,
-            )
-        }
-
-        test("rejects non-positive iteration and search-depth limits") {
-            val invalidIterationLimit =
-                ConfigurationOfAgentForTrial(
-                    maxSecondsPerMove = null,
-                    maxIterationsPerMove = 0,
-                    maxSearchDepthPerMove = null,
-                    leniency = null,
-                )
-            val invalidSearchDepthLimit =
-                invalidIterationLimit.copy(
-                    maxIterationsPerMove = null,
-                    maxSearchDepthPerMove = 0,
-                )
-
-            shouldBeFailed(
-                execute("Tic-Tac-Toe.lud", configurationOfAgent = invalidIterationLimit).outcome,
-            )
-            shouldBeFailed(
-                execute("Tic-Tac-Toe.lud", configurationOfAgent = invalidSearchDepthLimit).outcome,
-            )
         }
 
         test("rejects a worker running a different Ludii version") {
@@ -419,10 +340,6 @@ class IntegrationTestOfLudiiTrialExecutor :
                 loader.withMaterializedSource(loadSource("Tic-Tac-Toe.lud")) { file ->
                     val game = loader.loadDefault(file)
                     val count = game.players().count()
-                    val mapping =
-                        (1..count).map { player ->
-                            MappingOfPlayerToAgent(player.toLong(), player.toLong())
-                        }
                     val agentName = AIRegistry.generateValidAgentNames(game).first { it == "Random" }
                     RequestToExecuteLudiiTrial(
                         idOfSimulation = "00000000-0000-4000-8000-000000000001",
@@ -433,15 +350,9 @@ class IntegrationTestOfLudiiTrialExecutor :
                         contentOfSource = loadSource("Tic-Tac-Toe.lud"),
                         selections = emptyList(),
                         maxTurnsPerPlayer = null,
-                        mappingsOfPlayersToAgentsAtInitialization = mapping,
-                        assignments =
-                            mapping.map { entry ->
-                                AgentForTrial(
-                                    entry.numberOfPlayer,
-                                    entry.slotOfAgent,
-                                    agentName,
-                                    ConfigurationOfAgentForTrial(null, null, null, null),
-                                )
+                        agents =
+                            (1..count).map { numberOfAgent ->
+                                AgentForTrial(numberOfAgent.toLong(), agentName)
                             },
                     )
                 }
@@ -453,7 +364,6 @@ class IntegrationTestOfLudiiTrialExecutor :
 private class TrackingAgent(
     private val onInitialize: (Int) -> Unit = {},
     private val onSelectAction: () -> Unit = {},
-    private val onSetLeniency: (Double) -> Unit = {},
     private val onClose: () -> Unit = {},
 ) : AI() {
     val countOfInitializations = AtomicInteger(0)
@@ -466,11 +376,6 @@ private class TrackingAgent(
     ) {
         countOfInitializations.incrementAndGet()
         onInitialize(playerID)
-    }
-
-    override fun setLeniency(value: Double) {
-        onSetLeniency(value)
-        super.setLeniency(value)
     }
 
     override fun selectAction(

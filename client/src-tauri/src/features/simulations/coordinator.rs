@@ -27,8 +27,8 @@ use crate::{
 
 use super::{
     model::{
-        ConfigurationOfSimulation, EventOfSimulationLifecycle, MappingOfPlayerToAgent,
-        ResultOfTrial, StatusOfSimulation, StatusOfTrial, Trial,
+        ConfigurationOfSimulation, EventOfSimulationLifecycle, ResultOfTrial, StatusOfSimulation,
+        StatusOfTrial, Trial,
     },
     operations::{self, ErrorOfSimulationOperation},
     persistence::ErrorOfSimulationPersistence,

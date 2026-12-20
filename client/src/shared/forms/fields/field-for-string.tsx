@@ -124,6 +124,7 @@ const FieldForString = ({
             graphemes
           </FieldDescription>
         )}
+
         {hasErrors ? (
           <FieldError errors={errors.map((message) => ({ message }))} id={idOfError} />
         ) : null}

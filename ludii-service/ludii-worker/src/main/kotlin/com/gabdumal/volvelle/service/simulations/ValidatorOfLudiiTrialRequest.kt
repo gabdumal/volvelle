@@ -3,7 +3,7 @@ package com.gabdumal.volvelle.service.simulations
 import com.gabdumal.volvelle.transport.simulations.dto.AgentForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 
-/** Validates the worker/runtime contract before any agents are constructed. */
+/** Validates the worker request before loading any agent instances. */
 internal class ValidatorOfLudiiTrialRequest(
     private val actualLudiiVersion: () -> String,
     private val actualJavaVersion: () -> String?,
@@ -28,42 +28,21 @@ internal class ValidatorOfLudiiTrialRequest(
         }
         require(request.contentOfSource.isNotBlank()) { "contentOfSource is required." }
         validateTurnLimit(request.maxTurnsPerPlayer)
-        require(request.assignments.size == countOfPlayers) {
-            "Exactly one agent assignment is required per player."
+        require(request.agents.size == countOfPlayers) {
+            "Exactly one agent participant is required per player."
         }
-        val expected = (1L..countOfPlayers.toLong()).toSet()
-        require(request.assignments.map(AgentForTrial::numberOfPlayer).toSet() == expected) {
-            "Agent assignments must cover every player exactly once."
+        val expectedAgentNumbers = (1L..countOfPlayers.toLong()).toSet()
+        require(request.agents.map(AgentForTrial::numberOfAgent).toSet() == expectedAgentNumbers) {
+            "Agent participants must cover every agent number exactly once."
         }
-        require(request.assignments.map(AgentForTrial::slotOfAgent).toSet() == expected) {
-            "Agent slots must cover every original agent exactly once."
+        require(request.agents.all { it.registeredAgentName.isNotBlank() }) {
+            "Every agent participant must select a registered strategy."
         }
-        require(request.mappingsOfPlayersToAgentsAtInitialization.size == countOfPlayers) {
-            "The initial player-to-agent mapping must cover every player."
-        }
-        request.assignments.forEach(::validateAgentLimits)
     }
 
     private fun validateTurnLimit(maxTurnsPerPlayer: Int?) {
         require(maxTurnsPerPlayer == null || maxTurnsPerPlayer > 0) {
             "maxTurnsPerPlayer must be a positive signed 32-bit integer when supplied."
-        }
-    }
-
-    private fun validateAgentLimits(assignment: AgentForTrial) {
-        val maxSecondsPerMove = assignment.configuration.maxSecondsPerMove
-        val maxIterationsPerMove = assignment.configuration.maxIterationsPerMove
-        val maxSearchDepthPerMove = assignment.configuration.maxSearchDepthPerMove
-        require(maxSecondsPerMove == null || (maxSecondsPerMove.isFinite() && maxSecondsPerMove > 0.0)) {
-            "Agent thinking-time limits must be finite and positive."
-        }
-        require(maxIterationsPerMove == null || maxIterationsPerMove > 0) {
-            "Agent iteration limits must be positive 32-bit integers."
-        }
-        require(
-            maxSearchDepthPerMove == null || maxSearchDepthPerMove > 0,
-        ) {
-            "Agent search-depth limits must be positive 32-bit integers."
         }
     }
 

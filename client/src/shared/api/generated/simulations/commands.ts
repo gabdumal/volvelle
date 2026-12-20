@@ -6,12 +6,8 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
-	/**
-	 * Returns the player count and compatible agent names required by the create form.
-	 * The richer discovery record stays inside Rust for create-time validation and snapshotting.
-	 */
+	/** Returns the game's player count and compatible registered strategies for Simulation creation. */
 	listLudiiAgentsForVariant: (idOfVariant: string, options?: InvokeOptions) => typedError<LudiiAgentsForGame, CommandErrorOfSimulation>(__TAURI_INVOKE("list_ludii_agents_for_variant", { idOfVariant }, options)),
-	inspectLudiiAgentsForVariant: (idOfVariant: string, registeredNames: string[], options?: InvokeOptions) => typedError<LudiiRegisteredAgent_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("inspect_ludii_agents_for_variant", { idOfVariant, registeredNames }, options)),
 	createSimulation: (request: RequestToCreateSimulation_Deserialize, options?: InvokeOptions) => typedError<ResponseOfSimulationCreation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("create_simulation", { request }, options)),
 	updateAnnotationsOfSimulation: (request: RequestToUpdateSimulationAnnotations, options?: InvokeOptions) => typedError<ResponseOfSimulationUpdate_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("update_annotations_of_simulation", { request }, options)),
 	deleteSimulation: (id: string, options?: InvokeOptions) => typedError<null, CommandErrorOfSimulation>(__TAURI_INVOKE("delete_simulation", { id }, options)),
@@ -65,24 +61,27 @@ export const tauriEvents = {
 };
 
 /* Types */
-export type AssignmentOfAgentForSimulation = AssignmentOfAgentForSimulation_Serialize | AssignmentOfAgentForSimulation_Deserialize;
-
-export type AssignmentOfAgentForSimulation_Deserialize = {
-	numberOfPlayer: number,
+export type AgentParticipantForSimulation = {
+	numberOfAgent: number,
 	registeredAgentName: string,
-	maxSecondsPerMove?: number | null,
-	maxIterationsPerMove?: number | null,
-	maxSearchDepthPerMove?: number | null,
-	leniency?: number | null,
 };
 
-export type AssignmentOfAgentForSimulation_Serialize = {
-	numberOfPlayer: number,
-	registeredAgentName: string,
-	maxSecondsPerMove: number | null,
-	maxIterationsPerMove: number | null,
-	maxSearchDepthPerMove: number | null,
-	leniency: number | null,
+export type AgentStatisticsInSimulationSummary = AgentStatisticsInSimulationSummary_Serialize | AgentStatisticsInSimulationSummary_Deserialize;
+
+export type AgentStatisticsInSimulationSummary_Deserialize = {
+	numberOfAgent: number,
+	countOfCompletedTrials: number,
+	countOfWins: number,
+	countOfFirstPlaces: number,
+	averageRank?: number | null,
+};
+
+export type AgentStatisticsInSimulationSummary_Serialize = {
+	numberOfAgent: number,
+	countOfCompletedTrials: number,
+	countOfWins: number,
+	countOfFirstPlaces: number,
+	averageRank: number | null,
 };
 
 export type CommandErrorOfSimulation = {
@@ -93,30 +92,6 @@ export type CommandErrorOfSimulation = {
 export type LudiiAgentsForGame = {
 	countOfPlayers: number,
 	registeredAgentNames: string[],
-};
-
-export type LudiiRegisteredAgent = LudiiRegisteredAgent_Serialize | LudiiRegisteredAgent_Deserialize;
-
-export type LudiiRegisteredAgent_Deserialize = {
-	registeredName: string,
-	className?: string | null,
-	friendlyName?: string | null,
-	defaultMaxSecondsPerMove?: number | null,
-	defaultMaxIterationsPerMove?: number | null,
-	defaultMaxSearchDepthPerMove?: number | null,
-	defaultLeniency?: number | null,
-	error?: string | null,
-};
-
-export type LudiiRegisteredAgent_Serialize = {
-	registeredName: string,
-	className: string | null,
-	friendlyName: string | null,
-	defaultMaxSecondsPerMove: number | null,
-	defaultMaxIterationsPerMove: number | null,
-	defaultMaxSearchDepthPerMove: number | null,
-	defaultLeniency: number | null,
-	error: string | null,
 };
 
 export type PlayerStatisticsInSimulationSummary = PlayerStatisticsInSimulationSummary_Serialize | PlayerStatisticsInSimulationSummary_Deserialize;
@@ -145,7 +120,7 @@ export type RequestToCreateSimulation_Deserialize = {
 	notes: string,
 	countOfTrialsRequested: number,
 	maxTurnsPerPlayer?: number | null,
-	assignments: AssignmentOfAgentForSimulation_Deserialize[],
+	agents: AgentParticipantForSimulation[],
 };
 
 export type RequestToCreateSimulation_Serialize = {
@@ -154,7 +129,7 @@ export type RequestToCreateSimulation_Serialize = {
 	notes: string,
 	countOfTrialsRequested: number,
 	maxTurnsPerPlayer: number | null,
-	assignments: AssignmentOfAgentForSimulation_Serialize[],
+	agents: AgentParticipantForSimulation[],
 };
 
 export type RequestToUpdateSimulationAnnotations = {
@@ -307,6 +282,7 @@ export type ResponseOfSimulationSummary_Deserialize = {
 	averageDurationInMilliseconds?: number | null,
 	averageCountOfMoves?: number | null,
 	players: PlayerStatisticsInSimulationSummary_Deserialize[],
+	agents: AgentStatisticsInSimulationSummary_Deserialize[],
 };
 
 export type ResponseOfSimulationSummary_Serialize = {
@@ -321,6 +297,7 @@ export type ResponseOfSimulationSummary_Serialize = {
 	averageDurationInMilliseconds: number | null,
 	averageCountOfMoves: number | null,
 	players: PlayerStatisticsInSimulationSummary_Serialize[],
+	agents: AgentStatisticsInSimulationSummary_Serialize[],
 };
 
 export type ResponseOfSimulationUpdate = ResponseOfSimulationUpdate_Serialize | ResponseOfSimulationUpdate_Deserialize;

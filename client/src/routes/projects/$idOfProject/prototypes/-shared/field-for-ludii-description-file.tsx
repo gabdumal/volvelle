@@ -119,6 +119,7 @@ const FieldForLudiiDescriptionFile = ({
           Select a .lud file containing the game&apos;s rules.
         </FieldDescription>
       </FieldContent>
+
       {nameOfFile === null ? (
         <Input
           accept=".lud"
@@ -155,11 +156,13 @@ const FieldForLudiiDescriptionFile = ({
           </Button>
         </Item>
       )}
+
       {isReading ? (
         <FieldDescription aria-live="polite" id={idOfStatus} role="status">
           Reading {nameOfFile ?? "selected file"}…
         </FieldDescription>
       ) : null}
+
       <FieldError
         errors={[
           ...errors.map((message) => ({ message })),

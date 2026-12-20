@@ -78,7 +78,7 @@ These commands compile the application; they are not an invitation to expand tes
 
 ## Internal contracts
 
-The desktop and worker share one current internal contract without runtime version negotiation. Keep boundary validation in the receiving Rust or Kotlin layer. When Rust command DTOs change, regenerate Specta bindings; do not hand-edit generated files. SQLx migrations remain sequential because they evolve the SQLite schema.
+The desktop and worker share one current internal contract without runtime version negotiation. Keep boundary validation in the receiving Rust or Kotlin layer. When Rust command DTOs change, regenerate Specta bindings; do not hand-edit generated files. The early-development database is created from one complete initial schema, not upgraded through a compatibility migration chain. When an intentional architectural change replaces that schema, delete the local SQLite database and start fresh; do not add old-data conversion or fallback readers.
 
 ## Licensing
 

@@ -6,11 +6,11 @@ import type {
 } from "@/shared/api/generated/simulations/commands";
 
 import {
+  AGENT_NUMBER_OFFSET,
   DEFAULT_COUNT_OF_TRIALS,
   MAXIMUM_VALUE_OF_I32,
   MAXIMUM_VALUE_OF_U32,
   MINIMUM_POSITIVE_VALUE,
-  PLAYER_NUMBER_OFFSET,
 } from "@/features/simulations/model/constants-of-simulation";
 import { RULES_OF_SIMULATION } from "@/shared/api/generated/simulations/rules";
 import { createSchemaOfEntityName } from "@/shared/forms/schemas/schema-of-entity-name";
@@ -27,21 +27,6 @@ const isPositiveU32Input = (value: string): boolean => {
   );
 };
 
-const SCHEMA_OF_OPTIONAL_FINITE_NUMBER_INPUT = z
-  .string()
-  .refine(
-    (value) => value.trim().length === EMPTY || Number.isFinite(Number(value)),
-    "Enter a finite number or leave blank to use the Ludii default.",
-  );
-
-const SCHEMA_OF_OPTIONAL_POSITIVE_NUMBER_INPUT = z
-  .string()
-  .refine(
-    (value) =>
-      value.trim().length === EMPTY || (Number.isFinite(Number(value)) && Number(value) > EMPTY),
-    "Enter a positive finite number or leave blank to use the Ludii default.",
-  );
-
 const isPositiveI32Input = (value: string): boolean => {
   const parsed = Number(value);
   return (
@@ -56,25 +41,23 @@ const SCHEMA_OF_OPTIONAL_POSITIVE_I32_INPUT = z
   .string()
   .refine(
     (value) => value.trim().length === EMPTY || isPositiveI32Input(value),
-    `Enter a positive integer no greater than ${MAXIMUM_VALUE_OF_I32.toLocaleString()} or leave blank to use the Ludii default.`,
+    `Enter a positive integer no greater than ${MAXIMUM_VALUE_OF_I32.toLocaleString()}, or leave blank for no per-player turn limit.`,
   );
 
 const SCHEMA_OF_REQUIRED_POSITIVE_U32_INPUT = z
   .string()
   .refine(isPositiveU32Input, "Enter a positive 32-bit integer.");
 
-const SCHEMA_OF_ASSIGNMENT_INPUT = z.object({
-  leniency: SCHEMA_OF_OPTIONAL_FINITE_NUMBER_INPUT,
-  maxIterationsPerMove: SCHEMA_OF_OPTIONAL_POSITIVE_I32_INPUT,
-  maxSearchDepthPerMove: SCHEMA_OF_OPTIONAL_POSITIVE_I32_INPUT,
-  maxSecondsPerMove: SCHEMA_OF_OPTIONAL_POSITIVE_NUMBER_INPUT,
-  registeredAgentName: z.string().min(AT_LEAST_ONE, "Choose a compatible agent for this player."),
+const SCHEMA_OF_AGENT_PARTICIPANT_INPUT = z.object({
+  registeredAgentName: z
+    .string()
+    .min(AT_LEAST_ONE, "Choose a strategy for this agent participant."),
 });
 
 const SCHEMA_OF_FORM_OF_SIMULATION = z.object({
-  assignments: z
-    .array(SCHEMA_OF_ASSIGNMENT_INPUT)
-    .min(AT_LEAST_ONE, "At least one player assignment is required."),
+  agents: z
+    .array(SCHEMA_OF_AGENT_PARTICIPANT_INPUT)
+    .min(AT_LEAST_ONE, "At least one agent participant is required."),
   countOfTrialsRequested: SCHEMA_OF_REQUIRED_POSITIVE_U32_INPUT,
   maxTurnsPerPlayer: SCHEMA_OF_OPTIONAL_POSITIVE_I32_INPUT,
   name: createSchemaOfEntityName("simulation", RULES_OF_SIMULATION.name),
@@ -102,7 +85,7 @@ const getValuesOfFormOfSimulationAnnotations = (
 type ValuesOfFormOfSimulation = z.input<typeof SCHEMA_OF_FORM_OF_SIMULATION>;
 
 const DEFAULT_VALUES_OF_FORM_OF_SIMULATION: ValuesOfFormOfSimulation = {
-  assignments: [],
+  agents: [],
   countOfTrialsRequested: DEFAULT_COUNT_OF_TRIALS,
   maxTurnsPerPlayer: "",
   name: "",
@@ -110,34 +93,22 @@ const DEFAULT_VALUES_OF_FORM_OF_SIMULATION: ValuesOfFormOfSimulation = {
 };
 
 const createDefaultValuesOfFormOfSimulation = (
-  countOfPlayers: number,
+  countOfAgents: number,
 ): ValuesOfFormOfSimulation => ({
   ...DEFAULT_VALUES_OF_FORM_OF_SIMULATION,
-  assignments: Array.from({ length: countOfPlayers }, () => ({
-    leniency: "",
-    maxIterationsPerMove: "",
-    maxSearchDepthPerMove: "",
-    maxSecondsPerMove: "",
-    registeredAgentName: "",
-  })),
+  agents: Array.from({ length: countOfAgents }, () => ({ registeredAgentName: "" })),
 });
 
-const parseOptionalNumber = (value: string): number | null =>
+const parseOptionalInteger = (value: string): number | null =>
   value.trim().length === EMPTY ? null : Number(value);
-
-const parseOptionalInteger = (value: string): number | null => parseOptionalNumber(value);
 
 const createRequestOfSimulation = (
   idOfVariant: string,
   values: ValuesOfFormOfSimulation,
 ): RequestToCreateSimulationDeserialize => ({
-  assignments: values.assignments.map((assignment, index) => ({
-    leniency: parseOptionalNumber(assignment.leniency),
-    maxIterationsPerMove: parseOptionalInteger(assignment.maxIterationsPerMove),
-    maxSearchDepthPerMove: parseOptionalInteger(assignment.maxSearchDepthPerMove),
-    maxSecondsPerMove: parseOptionalNumber(assignment.maxSecondsPerMove),
-    numberOfPlayer: index + PLAYER_NUMBER_OFFSET,
-    registeredAgentName: assignment.registeredAgentName,
+  agents: values.agents.map((agentParticipant, index) => ({
+    numberOfAgent: index + AGENT_NUMBER_OFFSET,
+    registeredAgentName: agentParticipant.registeredAgentName,
   })),
   countOfTrialsRequested: Number(values.countOfTrialsRequested),
   idOfVariant,

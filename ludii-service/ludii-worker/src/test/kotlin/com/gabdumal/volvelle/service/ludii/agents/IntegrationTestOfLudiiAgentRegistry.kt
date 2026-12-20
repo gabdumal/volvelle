@@ -4,11 +4,9 @@ import com.gabdumal.volvelle.service.ludii.inspection.InspectorOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.transport.games.dto.KindOfOriginDefinitionInLudiiInspection
 import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
-import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgentConfigurations
-import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgents
+import com.gabdumal.volvelle.transport.ludii.dto.RequestToListLudiiAgentsForGame
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContain
-import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 
 class IntegrationTestOfLudiiAgentRegistry :
@@ -17,14 +15,12 @@ class IntegrationTestOfLudiiAgentRegistry :
             val source = requireNotNull(javaClass.getResource("/games/Tic-Tac-Toe.lud")).readText()
             val result =
                 ListerOfLudiiAgents(LoaderOfLudiiGame()).list(
-                    RequestToInspectLudiiAgents(source, emptyList()),
+                    RequestToListLudiiAgentsForGame(source, emptyList()),
                 )
             val names = result.registeredAgentNames
 
             result.version shouldBe "1.3.14"
             result.nameOfGame shouldBe "Tic-Tac-Toe"
-            result.isAlternating shouldBe true
-            result.isSimultaneous shouldBe false
             names shouldContain "Random"
             names shouldContain "UCT"
             names shouldContain "Alpha-Beta"
@@ -48,7 +44,7 @@ class IntegrationTestOfLudiiAgentRegistry :
                     }
             val result =
                 ListerOfLudiiAgents(loader).list(
-                    RequestToInspectLudiiAgents(source, selections),
+                    RequestToListLudiiAgentsForGame(source, selections),
                 )
 
             result.nameOfGame shouldBe "Hex"
@@ -59,18 +55,15 @@ class IntegrationTestOfLudiiAgentRegistry :
             val source = requireNotNull(javaClass.getResource("/games/Rock-Paper-Scissors.lud")).readText()
             val result =
                 ListerOfLudiiAgents(LoaderOfLudiiGame()).list(
-                    RequestToInspectLudiiAgents(source, emptyList()),
+                    RequestToListLudiiAgentsForGame(source, emptyList()),
                 )
             val names = result.registeredAgentNames
 
-            result.isSimultaneous shouldBe true
             names shouldContain "Random"
             names shouldContain "Flat MC"
-            names shouldNotContain "UCT"
-            names shouldNotContain "Alpha-Beta"
         }
 
-        test("discovers and inspects Connect Four agents through the Ludii adapters") {
+        test("discovers compatible Connect Four agents through the Ludii adapter") {
             val source =
                 requireNotNull(javaClass.getResourceAsStream("/games/Connect Four.lud")) {
                     "Missing reviewed Ludii fixture: Connect Four.lud"
@@ -78,57 +71,13 @@ class IntegrationTestOfLudiiAgentRegistry :
             val selection = listOf(SelectionOfOption("Modelisation", "1D"))
             val discovery =
                 ListerOfLudiiAgents(LoaderOfLudiiGame())
-                    .list(RequestToInspectLudiiAgents(source, selection))
+                    .list(RequestToListLudiiAgentsForGame(source, selection))
 
             discovery.version shouldBe "1.3.14"
             discovery.nameOfGame shouldBe "Connect Four"
             discovery.countOfPlayers shouldBe 2
-            discovery.isAlternating shouldBe true
-            discovery.isSimultaneous shouldBe false
-            discovery.isStochastic shouldBe false
             discovery.registeredAgentNames shouldContain "UCT"
             discovery.registeredAgentNames shouldContain "UCT (Uncapped)"
             discovery.registeredAgentNames shouldContain "Random"
-
-            val inspected =
-                InspectorOfLudiiAgents().inspect(
-                    RequestToInspectLudiiAgentConfigurations(
-                        listOf("UCT", "UCT (Uncapped)", "Random"),
-                    ),
-                )
-            val uct = inspected.single { it.registeredName == "UCT" }
-            val uncappedUct = inspected.single { it.registeredName == "UCT (Uncapped)" }
-            val random = inspected.single { it.registeredName == "Random" }
-
-            uct.className shouldBe "search.mcts.MCTS"
-            uct.friendlyName shouldBe "UCT"
-            uct.defaultMaxSecondsPerMove shouldBe 1.0
-            uct.defaultMaxIterationsPerMove shouldBe -1
-            uct.defaultMaxSearchDepthPerMove shouldBe -1
-            uct.defaultLeniency shouldBe 0.0
-            uct.error shouldBe null
-
-            uncappedUct.className shouldBe "search.mcts.MCTS"
-            uncappedUct.friendlyName shouldBe "UCT (Uncapped)"
-            uncappedUct.error shouldBe null
-
-            random.className shouldBe "utils.RandomAI"
-            random.defaultMaxSecondsPerMove shouldBe 1.0
-            random.defaultMaxIterationsPerMove shouldBe -1
-            random.defaultMaxSearchDepthPerMove shouldBe -1
-            random.defaultLeniency shouldBe 0.0
-            random.error shouldBe null
-        }
-
-        test("inspects only requested agents and caches their configuration") {
-            val inspector = InspectorOfLudiiAgents()
-            val request = RequestToInspectLudiiAgentConfigurations(listOf("Random", "Random"))
-            val firstResult = inspector.inspect(request)
-            val cachedResult = inspector.inspect(request)
-
-            firstResult.size shouldBe 1
-            firstResult.single().className shouldBe "utils.RandomAI"
-            firstResult.single().error shouldBe null
-            (firstResult.single() === cachedResult.single()) shouldBe true
         }
     })

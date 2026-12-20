@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use specta::Type;
 
 use super::{ConfigurationOfSimulation, ErrorOfSimulation};
 use crate::shared::domain::ids::{IdOfSimulation, IdOfTrial};
@@ -43,24 +44,38 @@ pub struct RankOfPlayer {
     pub rank: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RankOfAgent {
+    pub number_of_agent: u32,
+    pub rank: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MappingOfPlayerToAgent {
     pub number_of_player: u32,
-    pub slot_of_agent: u32,
+    pub number_of_agent: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionOfAgent {
+    pub decision_index: u32,
+    pub move_index: u32,
+    pub number_of_player: u32,
+    pub number_of_agent: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TimingOfAgent {
-    pub slot_of_agent: u32,
+    pub number_of_agent: u32,
     pub count_of_decisions: u32,
     pub total_thinking_time_in_milliseconds: u64,
 }
 
-/// Counts one decision opportunity for a player, not individual sub-actions
-/// that may be composed into a Ludii Move. Simultaneous steps count once per
-/// active player who is asked to decide.
+/// Counts decision opportunities for Player roles, not sub-actions within a Ludii Move.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TurnsOfPlayer {
@@ -73,7 +88,9 @@ pub struct TurnsOfPlayer {
 pub struct ResultOfTrial {
     pub termination_reason: TerminationReasonOfTrial,
     pub number_of_winning_player: Option<u32>,
+    pub number_of_winning_agent: Option<u32>,
     pub ranking: Vec<RankOfPlayer>,
+    pub ranking_of_agents: Vec<RankOfAgent>,
     pub end_type: Option<String>,
     pub count_of_setup_moves: u32,
     pub count_of_playout_moves: u32,
@@ -81,6 +98,7 @@ pub struct ResultOfTrial {
     pub mappings_of_players_to_agents_at_completion: Vec<MappingOfPlayerToAgent>,
     pub timings_of_agents: Vec<TimingOfAgent>,
     pub turns_of_players: Vec<TurnsOfPlayer>,
+    pub decisions: Vec<DecisionOfAgent>,
     pub duration_in_milliseconds: u64,
     pub serialized_moves: Vec<String>,
 }
@@ -337,8 +355,21 @@ fn validate_result_for_status(
         }) {
             return Err(ErrorOfSimulation::InvalidTrialRanking);
         }
-    } else if result.number_of_winning_player.is_some() || !result.ranking.is_empty() {
+    } else if result.number_of_winning_player.is_some()
+        || result.number_of_winning_agent.is_some()
+        || !result.ranking.is_empty()
+        || !result.ranking_of_agents.is_empty()
+    {
         return Err(ErrorOfSimulation::IncompleteTrialCannotHaveOutcome);
+    }
+    if result
+        .mappings_of_players_to_agents_at_initialization
+        .is_empty()
+        || result
+            .mappings_of_players_to_agents_at_completion
+            .is_empty()
+    {
+        return Err(ErrorOfSimulation::InvalidTrialResultMapping);
     }
     let unique_players = result
         .turns_of_players
@@ -363,44 +394,37 @@ pub(crate) fn validate_result_for_configuration(
 ) -> Result<(), ErrorOfSimulation> {
     validate_result_for_status(status, result)?;
 
-    // A force-cancelled trial may not have completed initialization. Preserve any
-    // partial payload without pretending it is a complete game result.
-    if status == StatusOfTrial::Cancelled {
-        return Ok(());
+    let count_of_agents = configuration.agents.len();
+    if count_of_agents == 0 {
+        return Err(ErrorOfSimulation::InvalidAgentCount);
     }
-
-    let count_of_players = configuration.assignments.len();
-    if count_of_players == 0 {
-        return Err(ErrorOfSimulation::InvalidPlayerCount);
-    }
-    let expected_initial_mapping = configuration
-        .assignments
-        .iter()
-        .map(|assignment| MappingOfPlayerToAgent {
-            number_of_player: assignment.number_of_player,
-            slot_of_agent: assignment.slot_of_agent,
-        })
-        .collect::<Vec<_>>();
-
     validate_complete_player_agent_mapping(
         &result.mappings_of_players_to_agents_at_initialization,
-        count_of_players,
+        count_of_agents,
     )?;
     validate_complete_player_agent_mapping(
         &result.mappings_of_players_to_agents_at_completion,
-        count_of_players,
+        count_of_agents,
     )?;
 
-    let mut actual_initial_mapping = result
+    let expected_agents = configuration
+        .agents
+        .iter()
+        .map(|agent| agent.number_of_agent)
+        .collect::<std::collections::BTreeSet<_>>();
+    let mapped_initial_agents = result
         .mappings_of_players_to_agents_at_initialization
-        .clone();
-    actual_initial_mapping.sort_by_key(|mapping| mapping.number_of_player);
-    let mut expected_initial_mapping = expected_initial_mapping;
-    expected_initial_mapping.sort_by_key(|mapping| mapping.number_of_player);
-    if actual_initial_mapping != expected_initial_mapping {
-        return Err(ErrorOfSimulation::InvalidInitialPlayerAgentMapping);
+        .iter()
+        .map(|mapping| mapping.number_of_agent)
+        .collect::<std::collections::BTreeSet<_>>();
+    let mapped_completion_agents = result
+        .mappings_of_players_to_agents_at_completion
+        .iter()
+        .map(|mapping| mapping.number_of_agent)
+        .collect::<std::collections::BTreeSet<_>>();
+    if mapped_initial_agents != expected_agents || mapped_completion_agents != expected_agents {
+        return Err(ErrorOfSimulation::InvalidTrialResultMapping);
     }
-
     if status == StatusOfTrial::Completed {
         let players_in_ranking = result
             .ranking
@@ -408,33 +432,70 @@ pub(crate) fn validate_result_for_configuration(
             .map(|rank| rank.number_of_player)
             .collect::<std::collections::BTreeSet<_>>();
         let expected_players =
-            (1..=count_of_players as u32).collect::<std::collections::BTreeSet<_>>();
+            (1..=count_of_agents as u32).collect::<std::collections::BTreeSet<_>>();
         if players_in_ranking != expected_players {
+            return Err(ErrorOfSimulation::InvalidTrialRanking);
+        }
+        let completion_mapping = result
+            .mappings_of_players_to_agents_at_completion
+            .iter()
+            .map(|mapping| (mapping.number_of_player, mapping.number_of_agent))
+            .collect::<std::collections::BTreeMap<_, _>>();
+        let expected_agent_ranking = result
+            .ranking
+            .iter()
+            .map(|rank| RankOfAgent {
+                number_of_agent: completion_mapping[&rank.number_of_player],
+                rank: rank.rank,
+            })
+            .collect::<Vec<_>>();
+        if result.ranking_of_agents != expected_agent_ranking {
+            return Err(ErrorOfSimulation::InvalidTrialRanking);
+        }
+        let expected_winner = result
+            .number_of_winning_player
+            .and_then(|player| completion_mapping.get(&player).copied());
+        if result.number_of_winning_agent != expected_winner {
             return Err(ErrorOfSimulation::InvalidTrialRanking);
         }
     }
 
-    let valid_number_of_players = 1..=count_of_players as u32;
-    if result
-        .turns_of_players
+    let valid_players = 1..=count_of_agents as u32;
+    let valid_agents = 1..=count_of_agents as u32;
+    let decision_indices = result
+        .decisions
         .iter()
-        .any(|turns| !valid_number_of_players.contains(&turns.number_of_player))
-        || result.timings_of_agents.iter().any(|timing| {
-            timing.slot_of_agent == 0 || timing.slot_of_agent as usize > count_of_players
+        .map(|decision| decision.decision_index)
+        .collect::<std::collections::BTreeSet<_>>();
+    if decision_indices.len() != result.decisions.len()
+        || result.decisions.iter().any(|decision| {
+            !valid_players.contains(&decision.number_of_player)
+                || !valid_agents.contains(&decision.number_of_agent)
+                || decision.move_index as usize >= result.serialized_moves.len()
         })
     {
         return Err(ErrorOfSimulation::InvalidTrialResultMapping);
     }
-
-    let unique_slot_of_agents = result
-        .timings_of_agents
+    if result
+        .turns_of_players
         .iter()
-        .map(|timing| timing.slot_of_agent)
-        .collect::<std::collections::BTreeSet<_>>();
-    if unique_slot_of_agents.len() != result.timings_of_agents.len() {
+        .any(|turns| !valid_players.contains(&turns.number_of_player))
+        || result
+            .timings_of_agents
+            .iter()
+            .any(|timing| !valid_agents.contains(&timing.number_of_agent))
+    {
         return Err(ErrorOfSimulation::InvalidTrialResultMapping);
     }
 
+    let unique_agents = result
+        .timings_of_agents
+        .iter()
+        .map(|timing| timing.number_of_agent)
+        .collect::<std::collections::BTreeSet<_>>();
+    if unique_agents.len() != result.timings_of_agents.len() {
+        return Err(ErrorOfSimulation::InvalidTrialResultMapping);
+    }
     if let Some(max_turns_per_player) = configuration.max_turns_per_player {
         if result
             .turns_of_players
@@ -454,27 +515,23 @@ pub(crate) fn validate_result_for_configuration(
     } else if status == StatusOfTrial::Truncated {
         return Err(ErrorOfSimulation::InvalidTrialResult);
     }
-
     Ok(())
 }
 
 fn validate_complete_player_agent_mapping(
     mapping: &[MappingOfPlayerToAgent],
-    count_of_players: usize,
+    count_of_agents: usize,
 ) -> Result<(), ErrorOfSimulation> {
-    let number_of_players = mapping
+    let players = mapping
         .iter()
         .map(|entry| entry.number_of_player)
         .collect::<std::collections::BTreeSet<_>>();
-    let slot_of_agents = mapping
+    let agents = mapping
         .iter()
-        .map(|entry| entry.slot_of_agent)
+        .map(|entry| entry.number_of_agent)
         .collect::<std::collections::BTreeSet<_>>();
-    let expected = (1..=count_of_players as u32).collect::<std::collections::BTreeSet<_>>();
-    if mapping.len() != count_of_players
-        || number_of_players != expected
-        || slot_of_agents != expected
-    {
+    let expected = (1..=count_of_agents as u32).collect::<std::collections::BTreeSet<_>>();
+    if mapping.len() != count_of_agents || players != expected || agents != expected {
         return Err(ErrorOfSimulation::InvalidTrialResultMapping);
     }
     Ok(())

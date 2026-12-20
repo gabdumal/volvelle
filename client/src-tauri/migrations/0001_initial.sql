@@ -191,7 +191,6 @@ CREATE TABLE trials_of_simulation (
     id TEXT NOT NULL PRIMARY KEY,
     id_of_simulation TEXT NOT NULL,
     number_of_trial INTEGER NOT NULL CHECK (number_of_trial > 0),
-    seed_of_game INTEGER NOT NULL CHECK (typeof(seed_of_game) = 'integer'),
     status TEXT NOT NULL CHECK (status IN ('pending','running','completed','truncated','cancelled','failed','skipped')),
     termination_reason TEXT CHECK (termination_reason IN ('gameEnded','maxTurnLimitReached','forceCancelled','executionFailure','simulationStopped','simulationCancelled','simulationFailed')),
     number_of_winning_player INTEGER CHECK (number_of_winning_player IS NULL OR number_of_winning_player > 0),
@@ -203,8 +202,7 @@ CREATE TABLE trials_of_simulation (
     finished_at TEXT,
     CHECK ((status IN ('pending','running') AND termination_reason IS NULL) OR (status='completed' AND termination_reason='gameEnded') OR (status='truncated' AND termination_reason='maxTurnLimitReached') OR (status='cancelled' AND termination_reason='forceCancelled') OR (status='failed' AND termination_reason='executionFailure') OR (status='skipped' AND termination_reason IN ('simulationStopped','simulationCancelled','simulationFailed'))),
     FOREIGN KEY (id_of_simulation) REFERENCES simulations(id) ON DELETE CASCADE,
-    UNIQUE (id_of_simulation, number_of_trial),
-    UNIQUE (id_of_simulation, seed_of_game)
+    UNIQUE (id_of_simulation, number_of_trial)
 );
 CREATE INDEX ix_trials_by_simulation_status ON trials_of_simulation (id_of_simulation, status, number_of_trial);
 
@@ -224,8 +222,30 @@ CREATE TABLE trial_player_outcomes (
     FOREIGN KEY (id_of_trial) REFERENCES trials_of_simulation(id) ON DELETE CASCADE
 );
 
--- A compact attempt row is retained only to identify in-flight work across worker
--- generations and to recover interrupted Trials after process restart. It owns no slots.
+CREATE TABLE trial_agent_outcomes (
+    id_of_trial TEXT NOT NULL,
+    number_of_agent INTEGER NOT NULL CHECK (number_of_agent > 0),
+    rank REAL NOT NULL CHECK (rank > 0),
+    is_winner INTEGER NOT NULL CHECK (is_winner IN (0,1)),
+    is_first_place INTEGER NOT NULL CHECK (is_first_place IN (0,1)),
+    PRIMARY KEY (id_of_trial, number_of_agent),
+    FOREIGN KEY (id_of_trial) REFERENCES trials_of_simulation(id) ON DELETE CASCADE
+);
+
+CREATE TABLE trial_decisions (
+    id_of_trial TEXT NOT NULL,
+    decision_index INTEGER NOT NULL CHECK (decision_index >= 0),
+    move_index INTEGER NOT NULL CHECK (move_index >= 0),
+    number_of_player INTEGER NOT NULL CHECK (number_of_player > 0),
+    number_of_agent INTEGER NOT NULL CHECK (number_of_agent > 0),
+    PRIMARY KEY (id_of_trial, decision_index),
+    FOREIGN KEY (id_of_trial) REFERENCES trials_of_simulation(id) ON DELETE CASCADE
+);
+CREATE INDEX ix_trial_decisions_by_agent ON trial_decisions (id_of_trial, number_of_agent, decision_index);
+CREATE INDEX ix_trial_decisions_by_player ON trial_decisions (id_of_trial, number_of_player, decision_index);
+
+-- A compact attempt row identifies in-flight work across worker generations and
+-- recovers interrupted Trials after process restart. It does not own an execution slot.
 CREATE TABLE trial_attempts (
     id TEXT NOT NULL PRIMARY KEY,
     id_of_trial TEXT NOT NULL,

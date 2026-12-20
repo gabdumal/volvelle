@@ -57,6 +57,15 @@ pub struct AggregateOfPlayerOutcomes {
     pub average_rank: Option<f64>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct AggregateOfAgentOutcomes {
+    pub number_of_agent: u32,
+    pub count_of_completed_trials: u32,
+    pub count_of_wins: u32,
+    pub count_of_first_places: u32,
+    pub average_rank: Option<f64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SnapshotOfVariantFromDatabase {
     pub id: IdOfVariant,

@@ -3,7 +3,6 @@ package com.gabdumal.volvelle.service.simulations
 import com.gabdumal.volvelle.service.ludii.loading.ExceptionOfLudiiOperation
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.loading.executeLudiiOperation
-import com.gabdumal.volvelle.transport.simulations.dto.MappingOfPlayerToAgent
 import com.gabdumal.volvelle.transport.simulations.dto.OutcomeOfLudiiTrialExecution
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.ResponseOfLudiiTrialExecution
@@ -49,7 +48,7 @@ class ExecutorOfLudiiTrial(
             val game = loader.loadConfigured(file, request.selections)
             val countOfPlayers = game.players().count()
             validator.validateRequest(request, countOfPlayers)
-            val initializedTrial = initializeTrial(request, game, checkpoint)
+            val initializedTrial = initializeTrial(game, checkpoint)
             checkpoint()
 
             val agents = factoryOfAgents.initialize(request, game, countOfPlayers, checkpoint)
@@ -57,9 +56,9 @@ class ExecutorOfLudiiTrial(
                 runCatching {
                     val playback =
                         executorOfPlayback.execute(
-                            game = game,
                             context = initializedTrial.context,
                             countOfPlayers = countOfPlayers,
+                            countOfSetupMoves = initializedTrial.countOfSetupMoves,
                             agents = agents,
                             maxTurnsPerPlayer = request.maxTurnsPerPlayer,
                             checkpoint = checkpoint,
@@ -77,7 +76,6 @@ class ExecutorOfLudiiTrial(
     }
 
     private fun initializeTrial(
-        request: RequestToExecuteLudiiTrial,
         game: game.Game,
         checkpoint: () -> Unit,
     ): InitializedTrial {
@@ -87,13 +85,6 @@ class ExecutorOfLudiiTrial(
         checkpoint()
 
         val mappingsAtInitialization = mapperOfResult.mappingsOfPlayersToAgents(context)
-        val expectedMappings =
-            request.mappingsOfPlayersToAgentsAtInitialization.sortedBy(
-                MappingOfPlayerToAgent::numberOfPlayer,
-            )
-        require(mappingsAtInitialization == expectedMappings) {
-            "The configured initial player-to-agent mapping does not match Ludii's initial state."
-        }
         return InitializedTrial(
             context = context,
             countOfSetupMoves = context.trial().numMoves(),

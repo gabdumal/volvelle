@@ -19,18 +19,10 @@ fn attributes() -> AttributesOfSimulation {
         },
         count_of_trials_requested: 10,
         max_turns_per_player: Some(100),
-        assignments: (1..=2)
-            .map(|number_of_player| AssignmentOfAgentToPlayer {
-                number_of_player,
-                slot_of_agent: number_of_player,
-                registered_agent_name: format!("Agent {number_of_player}"),
-                configuration: ConfigurationOfAgent::default(),
-                defaults_of_agent: DefaultsOfAgent {
-                    max_seconds_per_move: Some(3.5),
-                    max_iterations_per_move: Some(7_500),
-                    max_search_depth_per_move: Some(42),
-                    leniency: Some(0.25),
-                },
+        agents: (1..=2)
+            .map(|number_of_agent| AgentParticipant {
+                number_of_agent,
+                registered_agent_name: format!("Agent {number_of_agent}"),
             })
             .collect(),
         version_of_ludii: "1.3.14".to_owned(),
@@ -39,30 +31,12 @@ fn attributes() -> AttributesOfSimulation {
 }
 
 #[test]
-fn execution_limits_must_fit_the_signed_32_bit_ludii_api() {
+fn maximum_turn_limit_must_be_positive() {
     let mut attributes_with_invalid_turn_limit = attributes();
     attributes_with_invalid_turn_limit.max_turns_per_player = Some(-1);
     assert!(matches!(
         validate_attributes(&attributes_with_invalid_turn_limit),
         Err(ErrorOfSimulation::InvalidMaximumTurnLimit)
-    ));
-
-    let mut attributes_with_invalid_iteration_limit = attributes();
-    attributes_with_invalid_iteration_limit.assignments[0]
-        .configuration
-        .max_iterations_per_move = Some(-1);
-    assert!(matches!(
-        validate_attributes(&attributes_with_invalid_iteration_limit),
-        Err(ErrorOfSimulation::InvalidAgentLimit)
-    ));
-
-    let mut attributes_with_invalid_search_depth = attributes();
-    attributes_with_invalid_search_depth.assignments[0]
-        .configuration
-        .max_search_depth_per_move = Some(-1);
-    assert!(matches!(
-        validate_attributes(&attributes_with_invalid_search_depth),
-        Err(ErrorOfSimulation::InvalidAgentLimit)
     ));
 }
 
@@ -160,7 +134,7 @@ fn configuration_identity_does_not_depend_on_option_selection_order() {
 }
 
 #[test]
-fn fingerprint_includes_the_effective_variant_and_agent_configuration() {
+fn fingerprint_includes_the_effective_variant_and_registered_agent_strategy() {
     let first = Simulation::build(attributes()).unwrap();
     let second = Simulation::build(attributes()).unwrap();
     assert_eq!(
@@ -273,14 +247,23 @@ fn a_trial_cannot_be_counted_as_completed_when_it_reaches_the_turn_cap() {
     let result = ResultOfTrial {
         termination_reason: TerminationReasonOfTrial::MaxTurnLimitReached,
         number_of_winning_player: None,
+        number_of_winning_agent: None,
         ranking: vec![],
+        ranking_of_agents: vec![],
         end_type: None,
         count_of_setup_moves: 0,
         count_of_playout_moves: 99,
-        mappings_of_players_to_agents_at_initialization: vec![],
-        mappings_of_players_to_agents_at_completion: vec![],
+        mappings_of_players_to_agents_at_initialization: vec![MappingOfPlayerToAgent {
+            number_of_player: 1,
+            number_of_agent: 1,
+        }],
+        mappings_of_players_to_agents_at_completion: vec![MappingOfPlayerToAgent {
+            number_of_player: 1,
+            number_of_agent: 1,
+        }],
         timings_of_agents: vec![],
         turns_of_players: vec![],
+        decisions: vec![],
         duration_in_milliseconds: 1200,
         serialized_moves: vec![],
     };

@@ -2,7 +2,7 @@ use sqlx::SqlitePool;
 
 use crate::{
     features::simulations::{
-        model::{AssignmentOfAgentToPlayer, AttributesOfSimulation, Simulation, SnapshotOfVariant},
+        model::{AgentParticipant, AttributesOfSimulation, Simulation, SnapshotOfVariant},
         persistence,
     },
     shared::domain::ids::IdOfSimulation,
@@ -44,28 +44,14 @@ pub async fn create_simulation_from_snapshot(
     metadata: MetadataOfExecutionEnvironment,
     stored_variant: persistence::SnapshotOfVariantFromDatabase,
 ) -> Result<Simulation, ErrorOfSimulationOperation> {
-    let assignments = request
-        .assignments
+    let agents = request
+        .agents
         .into_iter()
-        .map(|assignment| {
-            let defaults_of_agent = metadata
-                .defaults_of_agents
-                .get(&assignment.registered_agent_name)
-                .cloned()
-                .ok_or_else(|| {
-                    ErrorOfSimulationOperation::AgentNotCompatible(
-                        assignment.registered_agent_name.clone(),
-                    )
-                })?;
-            Ok(AssignmentOfAgentToPlayer {
-                number_of_player: assignment.number_of_player,
-                slot_of_agent: assignment.number_of_player,
-                registered_agent_name: assignment.registered_agent_name,
-                configuration: assignment.configuration,
-                defaults_of_agent,
-            })
+        .map(|participant| AgentParticipant {
+            number_of_agent: participant.number_of_agent,
+            registered_agent_name: participant.registered_agent_name,
         })
-        .collect::<Result<Vec<_>, ErrorOfSimulationOperation>>()?;
+        .collect();
 
     let simulation = Simulation::build(AttributesOfSimulation {
         name: request.name,
@@ -79,7 +65,7 @@ pub async fn create_simulation_from_snapshot(
         },
         count_of_trials_requested: request.count_of_trials_requested,
         max_turns_per_player: request.max_turns_per_player,
-        assignments,
+        agents,
         version_of_ludii: metadata.version_of_ludii,
         version_of_java: metadata.version_of_java,
     })?;

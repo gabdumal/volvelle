@@ -4,15 +4,14 @@ use std::{
 };
 
 use sqlx::{
-    SqlitePool,
-    migrate::Migrator,
+    SqlitePool, raw_sql,
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions},
 };
 use thiserror::Error;
 
 pub const DIRECTORY_NAME_OF_DATABASE: &str = "database";
 
-static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
+const INITIAL_SCHEMA: &str = include_str!("../../migrations/0001_initial.sql");
 
 #[derive(Debug, Error)]
 pub enum ErrorOfDatabaseInitialization {
@@ -24,11 +23,13 @@ pub enum ErrorOfDatabaseInitialization {
     },
     #[error("Could not connect to SQLite: {0}")]
     Connection(#[from] sqlx::Error),
-    #[error("Could not apply SQLite migrations: {0}")]
-    Migration(#[from] sqlx::migrate::MigrateError),
+    #[error("Could not initialize the SQLite schema: {0}")]
+    Schema(String),
 }
 
-/// Opens the application's one SQLite database and applies its schema.
+/// Opens the application's one SQLite database and creates its initial schema.
+/// Existing databases from earlier development snapshots must be deleted explicitly;
+/// this application intentionally has no schema-versioning or upgrade path.
 pub async fn connect_database(
     path: impl AsRef<Path>,
 ) -> Result<SqlitePool, ErrorOfDatabaseInitialization> {
@@ -62,9 +63,18 @@ pub async fn connect_database(
         .connect_with(options)
         .await?;
 
-    if let Err(error) = MIGRATOR.run(&pool).await {
-        pool.close().await;
-        return Err(ErrorOfDatabaseInitialization::Migration(error));
+    let has_project_table = sqlx::query_scalar::<_, i64>(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'projects')",
+    )
+    .fetch_one(&pool)
+    .await?;
+    if has_project_table == 0 {
+        let mut transaction = pool.begin().await?;
+        raw_sql(INITIAL_SCHEMA)
+            .execute(&mut *transaction)
+            .await
+            .map_err(|error| ErrorOfDatabaseInitialization::Schema(error.to_string()))?;
+        transaction.commit().await?;
     }
 
     Ok(pool)

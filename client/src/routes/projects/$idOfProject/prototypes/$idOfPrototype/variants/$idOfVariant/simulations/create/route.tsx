@@ -134,7 +134,6 @@ const PageToCreateSimulation = ({
       ) : (
         <FormOfSimulation
           defaultValues={createDefaultValuesOfFormOfSimulation(countOfPlayers)}
-          idOfVariant={idOfVariant}
           mode="create"
           onCancel={navigateToVariantDetails}
           onSuccess={handleSuccess}

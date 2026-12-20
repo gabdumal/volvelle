@@ -27,36 +27,12 @@ pub fn fingerprint_of_ludii_source(content: &str) -> String {
     format!("sha256:{hexadecimal_digest}")
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConfigurationOfAgent {
-    pub max_seconds_per_move: Option<f64>,
-    pub max_iterations_per_move: Option<i32>,
-    pub max_search_depth_per_move: Option<i32>,
-    pub leniency: Option<f64>,
-}
-
-/// Values reported by the selected Ludii agent when the Simulation was created.
-/// These are display metadata; explicit overrides remain in `ConfigurationOfAgent`.
+/// A stable participant in a Simulation. This identity is independent of Ludii Player roles.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DefaultsOfAgent {
-    pub max_seconds_per_move: Option<f64>,
-    pub max_iterations_per_move: Option<i32>,
-    pub max_search_depth_per_move: Option<i32>,
-    pub leniency: Option<f64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AssignmentOfAgentToPlayer {
-    /// Player position this agent controls at trial initialization.
-    pub number_of_player: u32,
-    /// Stable agent identity within the trial; it does not change when players swap.
-    pub slot_of_agent: u32,
+pub struct AgentParticipant {
+    pub number_of_agent: u32,
     pub registered_agent_name: String,
-    pub configuration: ConfigurationOfAgent,
-    pub defaults_of_agent: DefaultsOfAgent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,7 +52,7 @@ pub struct ConfigurationOfSimulation {
     pub variant: SnapshotOfVariant,
     pub count_of_trials_requested: u32,
     pub max_turns_per_player: Option<i32>,
-    pub assignments: Vec<AssignmentOfAgentToPlayer>,
+    pub agents: Vec<AgentParticipant>,
     pub version_of_ludii: String,
     pub version_of_java: String,
 }
@@ -92,7 +68,7 @@ pub struct AttributesOfSimulation {
     pub variant: SnapshotOfVariant,
     pub count_of_trials_requested: u32,
     pub max_turns_per_player: Option<i32>,
-    pub assignments: Vec<AssignmentOfAgentToPlayer>,
+    pub agents: Vec<AgentParticipant>,
     pub version_of_ludii: String,
     pub version_of_java: String,
 }
@@ -114,7 +90,7 @@ pub(super) fn validate_attributes(
         return Err(ErrorOfSimulation::MissingRuntimeVersion);
     }
     validate_variant_snapshot(&attributes.variant)?;
-    validate_assignments(&attributes.assignments)?;
+    validate_agents(&attributes.agents)?;
     Ok(())
 }
 
@@ -125,7 +101,7 @@ pub(super) fn validate_configuration(
         variant: configuration.variant.clone(),
         count_of_trials_requested: configuration.count_of_trials_requested,
         max_turns_per_player: configuration.max_turns_per_player,
-        assignments: configuration.assignments.clone(),
+        agents: configuration.agents.clone(),
         version_of_ludii: configuration.version_of_ludii.clone(),
         version_of_java: configuration.version_of_java.clone(),
         name: "Simulation".to_owned(),
@@ -154,65 +130,23 @@ fn validate_variant_snapshot(variant: &SnapshotOfVariant) -> Result<(), ErrorOfS
     Ok(())
 }
 
-fn validate_assignments(
-    assignments: &[AssignmentOfAgentToPlayer],
-) -> Result<(), ErrorOfSimulation> {
-    let count_of_players =
-        u32::try_from(assignments.len()).map_err(|_| ErrorOfSimulation::InvalidPlayerCount)?;
-    if count_of_players == 0 {
-        return Err(ErrorOfSimulation::InvalidPlayerCount);
+fn validate_agents(agents: &[AgentParticipant]) -> Result<(), ErrorOfSimulation> {
+    let count_of_agents =
+        u32::try_from(agents.len()).map_err(|_| ErrorOfSimulation::InvalidAgentCount)?;
+    if count_of_agents == 0 {
+        return Err(ErrorOfSimulation::InvalidAgentCount);
     }
-    let mut players = assignments
+    let mut numbers = agents
         .iter()
-        .map(|assignment| assignment.number_of_player)
+        .map(|agent| agent.number_of_agent)
         .collect::<Vec<_>>();
-    players.sort_unstable();
-    if players != (1..=count_of_players).collect::<Vec<_>>() {
-        return Err(ErrorOfSimulation::InvalidAgentAssignments);
+    numbers.sort_unstable();
+    if numbers != (1..=count_of_agents).collect::<Vec<_>>() {
+        return Err(ErrorOfSimulation::InvalidAgentParticipants);
     }
-    for assignment in assignments {
-        if assignment.slot_of_agent != assignment.number_of_player {
-            return Err(ErrorOfSimulation::InvalidAgentAssignments);
-        }
-        if assignment.registered_agent_name.trim().is_empty() {
+    for agent in agents {
+        if agent.registered_agent_name.trim().is_empty() {
             return Err(ErrorOfSimulation::InvalidAgentName);
-        }
-        if let Some(seconds) = assignment.configuration.max_seconds_per_move
-            && (!seconds.is_finite() || seconds <= 0.0)
-        {
-            return Err(ErrorOfSimulation::InvalidAgentLimit);
-        }
-        if assignment
-            .configuration
-            .max_iterations_per_move
-            .is_some_and(|limit| limit <= 0)
-            || assignment
-                .configuration
-                .max_search_depth_per_move
-                .is_some_and(|limit| limit <= 0)
-        {
-            return Err(ErrorOfSimulation::InvalidAgentLimit);
-        }
-        if assignment
-            .configuration
-            .leniency
-            .is_some_and(|value| !value.is_finite())
-        {
-            return Err(ErrorOfSimulation::InvalidAgentLimit);
-        }
-        // Captured Ludii defaults are descriptive metadata, not user-supplied limits.
-        // Preserve values such as zero when Ludii uses them to represent an unbounded
-        // default; only reject values that cannot be represented safely in JSON.
-        if assignment
-            .defaults_of_agent
-            .max_seconds_per_move
-            .is_some_and(|value| !value.is_finite())
-            || assignment
-                .defaults_of_agent
-                .leniency
-                .is_some_and(|value| !value.is_finite())
-        {
-            return Err(ErrorOfSimulation::InvalidAgentLimit);
         }
     }
     Ok(())
@@ -223,27 +157,26 @@ pub(crate) fn fingerprint_of_configuration(
 ) -> Result<FingerprintOfSimulationConfiguration, ErrorOfSimulation> {
     let mut payload = serde_json::to_value(configuration)?;
     if let Some(object) = payload.as_object_mut()
-        && let Some(variant) = object.get_mut("variant").and_then(Value::as_object_mut) {
-            // Variant IDs are database identities. The source and structured Option–Item
-            // selections identify the game data, even across duplicate imports.
-            variant.remove("id");
-            if let Some(selections) = variant.get_mut("selections").and_then(Value::as_array_mut) {
-                selections.sort_by_key(|selection| {
-                    (
-                        selection
-                            .get("nameOfOption")
-                            .and_then(Value::as_str)
-                            .unwrap_or_default()
-                            .to_owned(),
-                        selection
-                            .get("nameOfItem")
-                            .and_then(Value::as_str)
-                            .unwrap_or_default()
-                            .to_owned(),
-                    )
-                });
-            }
+        && let Some(variant) = object.get_mut("variant").and_then(Value::as_object_mut)
+    {
+        variant.remove("id");
+        if let Some(selections) = variant.get_mut("selections").and_then(Value::as_array_mut) {
+            selections.sort_by_key(|selection| {
+                (
+                    selection
+                        .get("nameOfOption")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned(),
+                    selection
+                        .get("nameOfItem")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned(),
+                )
+            });
         }
+    }
     let canonical = canonicalize_json(payload);
     let bytes = serde_json::to_vec(&canonical)?;
     let mut digest = Sha256::new();

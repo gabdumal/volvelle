@@ -7,7 +7,7 @@ use crate::{
 
 use super::{
     ErrorOfSimulationOperation, RunningTrialAttempt, SimulationWithAncestry,
-    StatisticsOfPlayerInSimulation, SummaryOfSimulation,
+    StatisticsOfAgentInSimulation, StatisticsOfPlayerInSimulation, SummaryOfSimulation,
 };
 pub async fn get_simulation(
     database: &SqlitePool,
@@ -75,16 +75,16 @@ pub async fn get_simulation_summary(
     id_of_simulation: IdOfSimulation,
 ) -> Result<SummaryOfSimulation, ErrorOfSimulationOperation> {
     let simulation = persistence::get_simulation(database, id_of_simulation).await?;
-    let (aggregate, player_aggregates) =
+    let (aggregate, player_aggregates, agent_aggregates) =
         persistence::get_trial_aggregates(database, id_of_simulation).await?;
     let players_by_number = player_aggregates
         .into_iter()
         .map(|player| (player.number_of_player, player))
         .collect::<std::collections::BTreeMap<_, _>>();
     let count_of_players =
-        u32::try_from(simulation.configuration().assignments.len()).map_err(|_| {
+        u32::try_from(simulation.configuration().agents.len()).map_err(|_| {
             persistence::ErrorOfSimulationPersistence::InvalidStoredData(
-                "The Simulation has too many player assignments.".to_owned(),
+                "The Simulation has too many Agent participants.".to_owned(),
             )
         })?;
     let players = (1..=count_of_players)
@@ -92,6 +92,24 @@ pub async fn get_simulation_summary(
             let aggregate = players_by_number.get(&number_of_player);
             StatisticsOfPlayerInSimulation {
                 number_of_player,
+                count_of_completed_trials: aggregate
+                    .map_or(0, |value| value.count_of_completed_trials),
+                count_of_wins: aggregate.map_or(0, |value| value.count_of_wins),
+                count_of_first_places: aggregate.map_or(0, |value| value.count_of_first_places),
+                average_rank: aggregate.and_then(|value| value.average_rank),
+            }
+        })
+        .collect();
+
+    let agents_by_number = agent_aggregates
+        .into_iter()
+        .map(|agent| (agent.number_of_agent, agent))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let agents = (1..=count_of_players)
+        .map(|number_of_agent| {
+            let aggregate = agents_by_number.get(&number_of_agent);
+            StatisticsOfAgentInSimulation {
+                number_of_agent,
                 count_of_completed_trials: aggregate
                     .map_or(0, |value| value.count_of_completed_trials),
                 count_of_wins: aggregate.map_or(0, |value| value.count_of_wins),
@@ -113,6 +131,7 @@ pub async fn get_simulation_summary(
         average_duration_in_milliseconds: aggregate.average_duration_in_milliseconds,
         average_count_of_moves: aggregate.average_count_of_moves,
         players,
+        agents,
     })
 }
 

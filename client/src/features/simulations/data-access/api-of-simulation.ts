@@ -91,14 +91,6 @@ const apiOfSimulation = {
       commandName: "load complete Trial result",
       nameOfResource: "Trial result",
     }),
-  inspectAgents: async (idOfVariant: string, registeredNames: string[]) =>
-    await executeSimulationCommand({
-      command: async () =>
-        await commands.inspectLudiiAgentsForVariant(idOfVariant, registeredNames),
-      commandIdentifier: "inspect_ludii_agents_for_variant",
-      commandName: "inspect selected Ludii agent configurations",
-      nameOfResource: "selected Ludii agent configurations",
-    }),
   list: async (idOfVariant: string) =>
     await executeSimulationCommand({
       command: async () => await commands.listSimulationsOfVariant(idOfVariant),

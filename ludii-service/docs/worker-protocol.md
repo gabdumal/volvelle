@@ -16,8 +16,7 @@ The desktop application starts one `ludii-worker` JVM process when Ludii functio
 |---|---|---|---|
 | `game.inspect` | `RequestToInspectGame` | `ResponseOfLudiiGameInspection` | Inspect a Ludii source definition and expose its options/origins. |
 | `game.compile` | `RequestToCompileGame` | `ResponseOfLudiiGameCompilation` | Validate a source definition with a complete option selection. |
-| `ludii.listAgentsForGame` | `RequestToInspectLudiiAgents` | `LudiiAgentsForGame` | Discover agents compatible with the selected game configuration. |
-| `ludii.inspectAgents` | `RequestToInspectLudiiAgentConfigurations` | `List<LudiiRegisteredAgent>` | Inspect configuration parameters for registered agents. |
+| `ludii.listAgentsForGame` | `RequestToListLudiiAgentsForGame` | `LudiiAgentsForGame` | Discover agents compatible with the selected game configuration. |
 | `simulation.executeTrial` | `RequestToExecuteLudiiTrial` | `ResponseOfLudiiTrialExecution` | Execute one independent Trial and return its complete result. |
 
 Game DTOs are grouped in `transport/games/dto/GameDtos.kt`; agent DTOs are grouped in `transport/ludii/dto/LudiiAgentDtos.kt`; Trial request/result DTOs are in `transport/simulations/dto/LudiiTrialExecution.kt`. Keep additions with their feature rather than introducing one source file per small DTO.

@@ -5,8 +5,6 @@ import { parseResultOfTrial } from "@/features/simulations/data-access/schemas-o
 
 const MILLISECONDS_BETWEEN_QUEUE_STATUS_REFRESHES = 2_000;
 const keysOfSimulation = {
-  agentConfigurations: (idOfVariant: string, registeredNames: readonly string[]) =>
-    ["simulations", "agent-configurations", idOfVariant, ...registeredNames] as const,
   all: ["simulations"] as const,
   creationRequirements: (idOfVariant: string) =>
     ["simulations", "creation-requirements", idOfVariant] as const,
@@ -29,13 +27,6 @@ const keysOfSimulation = {
 };
 
 const queriesOfSimulation = {
-  agentConfigurations: (idOfVariant: string, registeredNames: readonly string[]) => {
-    const uniqueRegisteredNames = [...new Set(registeredNames)].sort();
-    return queryOptions({
-      queryFn: async () => await apiOfSimulation.inspectAgents(idOfVariant, uniqueRegisteredNames),
-      queryKey: keysOfSimulation.agentConfigurations(idOfVariant, uniqueRegisteredNames),
-    });
-  },
   creationRequirements: (idOfVariant: string) =>
     queryOptions({
       queryFn: async () => await apiOfSimulation.getCreationRequirements(idOfVariant),

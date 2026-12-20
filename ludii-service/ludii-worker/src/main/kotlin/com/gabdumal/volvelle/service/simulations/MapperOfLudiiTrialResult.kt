@@ -2,6 +2,7 @@ package com.gabdumal.volvelle.service.simulations
 
 import com.gabdumal.volvelle.transport.simulations.dto.MappingOfPlayerToAgent
 import com.gabdumal.volvelle.transport.simulations.dto.OutcomeOfLudiiTrialExecution
+import com.gabdumal.volvelle.transport.simulations.dto.RankOfAgent
 import com.gabdumal.volvelle.transport.simulations.dto.RankOfPlayer
 import com.gabdumal.volvelle.transport.simulations.dto.ResultOfLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.TerminationReasonOfTrial
@@ -10,7 +11,7 @@ import com.gabdumal.volvelle.transport.simulations.dto.TurnsOfPlayer
 import other.context.Context
 import kotlin.math.max
 
-/** Converts completed Ludii state and playback metrics into the runtime's transport result. */
+/** Converts Ludii's final state and playback observations into a Trial result. */
 internal class MapperOfLudiiTrialResult {
     fun createOutcome(
         initializedTrial: InitializedTrial,
@@ -37,6 +38,9 @@ internal class MapperOfLudiiTrialResult {
     ): ResultOfLudiiTrial {
         val trial = context.trial()
         val status = trial.status()
+        val mappingsAtCompletion = mappingsOfPlayersToAgents(context)
+        val agentByPlayer = mappingsAtCompletion.associate { it.numberOfPlayer to it.numberOfAgent }
+        val winningPlayer = status?.winner()?.takeIf { it > 0 }?.toLong()
         val ludiiRanking = trial.ranking()
         val rankingValues =
             if (!trial.over() || ludiiRanking == null) {
@@ -44,6 +48,19 @@ internal class MapperOfLudiiTrialResult {
             } else {
                 (1..countOfPlayers).map { player -> ludiiRanking[player] }
             }
+        val rankingOfPlayers = createRanking(trial.over(), rankingValues, countOfPlayers)
+        val rankingOfAgents =
+            rankingOfPlayers
+                .map { ranking ->
+                    RankOfAgent(
+                        numberOfAgent =
+                            requireNotNull(agentByPlayer[ranking.numberOfPlayer]) {
+                                "Ludii's completion mapping omitted Player ${ranking.numberOfPlayer}."
+                            },
+                        rank = ranking.rank,
+                    )
+                }.sortedBy(RankOfAgent::numberOfAgent)
+
         return ResultOfLudiiTrial(
             terminationReason =
                 if (playback.wasTruncated && !trial.over()) {
@@ -51,15 +68,18 @@ internal class MapperOfLudiiTrialResult {
                 } else {
                     TerminationReasonOfTrial.GAME_ENDED
                 },
-            numberOfWinningPlayer = status?.winner()?.takeIf { it > 0 }?.toLong(),
-            ranking = createRanking(trial.over(), rankingValues, countOfPlayers),
+            numberOfWinningPlayer = winningPlayer,
+            numberOfWinningAgent = winningPlayer?.let { agentByPlayer[it] },
+            ranking = rankingOfPlayers,
+            rankingOfAgents = rankingOfAgents,
             endType = status?.endType()?.toString(),
             countOfSetupMoves = initializedTrial.countOfSetupMoves.toLong(),
             countOfPlayoutMoves = max(0, trial.numMoves() - initializedTrial.countOfSetupMoves).toLong(),
             mappingsOfPlayersToAgentsAtInitialization = initializedTrial.mappingsAtInitialization,
-            mappingsOfPlayersToAgentsAtCompletion = mappingsOfPlayersToAgents(context),
+            mappingsOfPlayersToAgentsAtCompletion = mappingsAtCompletion,
             timingsOfAgents = createTimings(agents.metricsByAgent),
             turnsOfPlayers = createTurnCounts(playback.turnsOfPlayers),
+            decisions = agents.decisions(),
             durationInMilliseconds = playback.durationInMilliseconds,
             serializedMoves = (0 until trial.numMoves()).map { trial.getMove(it).toTrialFormat(null) },
         )
@@ -82,10 +102,10 @@ internal class MapperOfLudiiTrialResult {
     }
 
     internal fun createTimings(metricsByAgent: Map<Int, MetricsOfAgent>): List<TimingOfAgent> =
-        metricsByAgent.toSortedMap().map { (slot, metrics) ->
+        metricsByAgent.toSortedMap().map { (numberOfAgent, metrics) ->
             TimingOfAgent(
-                slot.toLong(),
-                metrics.countOfDecisions.get().toLong(),
+                numberOfAgent.toLong(),
+                metrics.decisions.size.toLong(),
                 metrics.totalNanos.get() / NANOS_PER_MILLISECOND,
             )
         }
@@ -96,9 +116,7 @@ internal class MapperOfLudiiTrialResult {
         }
 
     internal fun mappingsOfPlayersToAgents(context: Context): List<MappingOfPlayerToAgent> =
-        (1..context.game().players().count()).map { player ->
-            MappingOfPlayerToAgent(player.toLong(), context.state().playerToAgent(player).toLong())
-        }
+        DispatchOfLudiiAgents.mappings(context, context.game().players().count())
 
     private companion object {
         const val NANOS_PER_MILLISECOND = 1_000_000L

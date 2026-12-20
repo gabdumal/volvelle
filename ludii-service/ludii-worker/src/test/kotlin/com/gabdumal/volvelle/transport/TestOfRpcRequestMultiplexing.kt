@@ -5,9 +5,7 @@ import com.gabdumal.volvelle.transport.games.dto.RequestToInspectGame
 import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameCompilation
 import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameInspection
 import com.gabdumal.volvelle.transport.ludii.dto.LudiiAgentsForGame
-import com.gabdumal.volvelle.transport.ludii.dto.LudiiRegisteredAgent
-import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgentConfigurations
-import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgents
+import com.gabdumal.volvelle.transport.ludii.dto.RequestToListLudiiAgentsForGame
 import com.gabdumal.volvelle.transport.simulations.dto.OutcomeOfLudiiTrialExecution
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.ResponseOfLudiiTrialExecution
@@ -45,33 +43,14 @@ class TestOfRpcRequestMultiplexing :
                     override fun compileGame(request: RequestToCompileGame) =
                         CompletableFuture.completedFuture(ResponseOfLudiiGameCompilation(true, emptyList()))
 
-                    override fun listLudiiAgentsForGame(request: RequestToInspectLudiiAgents) =
+                    override fun listLudiiAgentsForGame(request: RequestToListLudiiAgentsForGame) =
                         CompletableFuture.completedFuture(
                             LudiiAgentsForGame(
                                 version = "1.3.14",
                                 javaVersion = "25",
                                 nameOfGame = "Test",
                                 countOfPlayers = 2,
-                                isAlternating = true,
-                                isSimultaneous = false,
-                                isStochastic = false,
                                 registeredAgentNames = listOf("Random"),
-                                notes = emptyList(),
-                            ),
-                        )
-
-                    override fun inspectLudiiAgents(request: RequestToInspectLudiiAgentConfigurations) =
-                        CompletableFuture.completedFuture(
-                            listOf(
-                                LudiiRegisteredAgent(
-                                    registeredName = "Random",
-                                    className = "other.AI",
-                                    friendlyName = "Random",
-                                    defaultMaxSecondsPerMove = null,
-                                    defaultMaxIterationsPerMove = null,
-                                    defaultMaxSearchDepthPerMove = null,
-                                    defaultLeniency = null,
-                                ),
                             ),
                         )
 
@@ -122,14 +101,9 @@ class TestOfRpcRequestMultiplexing :
                     .get(5, TimeUnit.SECONDS)
                     .successOfCompilation shouldBe true
                 remoteService
-                    .listLudiiAgentsForGame(RequestToInspectLudiiAgents("test source", emptyList()))
+                    .listLudiiAgentsForGame(RequestToListLudiiAgentsForGame("test source", emptyList()))
                     .get(5, TimeUnit.SECONDS)
                     .registeredAgentNames shouldBe listOf("Random")
-                remoteService
-                    .inspectLudiiAgents(RequestToInspectLudiiAgentConfigurations(listOf("Random")))
-                    .get(5, TimeUnit.SECONDS)
-                    .single()
-                    .registeredName shouldBe "Random"
 
                 val slowResponse = remoteService.executeLudiiTrial(request("slow"))
                 val fastResponse = remoteService.executeLudiiTrial(request("fast"))
@@ -175,8 +149,7 @@ private fun request(id: String): RequestToExecuteLudiiTrial =
         contentOfSource = "",
         selections = emptyList(),
         maxTurnsPerPlayer = null,
-        mappingsOfPlayersToAgentsAtInitialization = emptyList(),
-        assignments = emptyList(),
+        agents = emptyList(),
     )
 
 private fun response(message: String): ResponseOfLudiiTrialExecution =

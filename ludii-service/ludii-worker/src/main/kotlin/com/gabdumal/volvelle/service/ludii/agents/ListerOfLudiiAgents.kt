@@ -7,7 +7,7 @@ import com.gabdumal.volvelle.service.ludii.loading.executeLudiiOperation
 import com.gabdumal.volvelle.service.validation.requireContentOfSource
 import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
 import com.gabdumal.volvelle.transport.ludii.dto.LudiiAgentsForGame
-import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgents
+import com.gabdumal.volvelle.transport.ludii.dto.RequestToListLudiiAgentsForGame
 import utils.AIRegistry
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
@@ -20,7 +20,7 @@ class ListerOfLudiiAgents(
 ) {
     private val discoveriesByFingerprint = ConcurrentHashMap<String, LudiiAgentsForGame>()
 
-    fun list(request: RequestToInspectLudiiAgents): LudiiAgentsForGame {
+    fun list(request: RequestToListLudiiAgentsForGame): LudiiAgentsForGame {
         val source = requireContentOfSource(request.contentOfSource)
         val fingerprint = fingerprintOf(source, request.selections)
         discoveriesByFingerprint[fingerprint]?.let { cached ->
@@ -66,20 +66,7 @@ class ListerOfLudiiAgents(
                         javaVersion = System.getProperty("java.version"),
                         nameOfGame = game.name(),
                         countOfPlayers = game.players().count(),
-                        isAlternating = game.isAlternatingMoveGame(),
-                        isSimultaneous = game.isSimultaneousMoveGame(),
-                        isStochastic = game.isStochasticGame(),
                         registeredAgentNames = names,
-                        notes =
-                            listOf(
-                                "Agent names come from utils.AIRegistry.generateValidAgentNames(game), " +
-                                    "Ludii 1.3.14's own game-filtered agent registry.",
-                                "Agent configuration is inspected only after an agent is selected.",
-                                "The registry name is the identifier to persist; several names can " +
-                                    "instantiate the same implementation class with different configuration.",
-                                "The returned list excludes Human and From JAR special menu entries " +
-                                    "because the registry does not report them as playable built-in agents.",
-                            ),
                     )
                 }
 

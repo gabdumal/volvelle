@@ -1,7 +1,5 @@
 use std::time::Duration;
 
-use crate::integrations::ludii_simulation::ConfigurationOfAgentForTrial;
-
 use super::*;
 
 impl CoordinatorOfSimulations {
@@ -432,20 +430,14 @@ fn request_of_trial(
     configuration: &ConfigurationOfSimulation,
     trial: &Trial,
 ) -> RequestToExecuteLudiiTrial {
-    let assignments = configuration
-        .assignments
+    let agents = configuration
+        .agents
         .iter()
-        .map(|assignment| AgentForTrial {
-            number_of_player: assignment.number_of_player,
-            slot_of_agent: assignment.slot_of_agent,
-            registered_agent_name: assignment.registered_agent_name.clone(),
-            configuration: ConfigurationOfAgentForTrial::from(&assignment.configuration),
+        .map(|participant| AgentForTrial {
+            number_of_agent: participant.number_of_agent,
+            registered_agent_name: participant.registered_agent_name.clone(),
         })
         .collect();
-    // Assignment validation guarantees one assignment for every contiguous player number.
-    let count_of_players = u32::try_from(configuration.assignments.len())
-        .expect("validated assignments fit the supported player count");
-
     RequestToExecuteLudiiTrial {
         id_of_simulation,
         id_of_trial: *trial.id(),
@@ -455,12 +447,6 @@ fn request_of_trial(
         content_of_source: configuration.variant.content_of_source.clone(),
         selections: configuration.variant.selections.clone(),
         max_turns_per_player: configuration.max_turns_per_player,
-        mappings_of_players_to_agents_at_initialization: (1..=count_of_players)
-            .map(|number_of_player| MappingOfPlayerToAgent {
-                number_of_player,
-                slot_of_agent: number_of_player,
-            })
-            .collect(),
-        assignments,
+        agents,
     }
 }

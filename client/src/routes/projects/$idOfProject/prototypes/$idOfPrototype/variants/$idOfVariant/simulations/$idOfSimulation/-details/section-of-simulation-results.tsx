@@ -97,6 +97,36 @@ const SectionOfSimulationResults = ({ onRetry, query }: PropsOfSectionOfSimulati
                 </TableBody>
               </Table>
             </div>
+            <div className="min-w-0">
+              <Table aria-label="Simulation results by Agent participant">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Agent participant</TableHead>
+                    <TableHead>Wins</TableHead>
+                    <TableHead>First places</TableHead>
+                    <TableHead>Average rank</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {summary.agents.map((agent) => (
+                    <TableRow key={agent.numberOfAgent}>
+                      <TableCell>
+                        Agent <span className="tabular-nums">{agent.numberOfAgent}</span>
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        {agent.countOfWins.toLocaleString()}
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        {agent.countOfFirstPlaces.toLocaleString()}
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        {agent.averageRank?.toFixed(DECIMAL_PLACES_FOR_AVERAGE_RANK) ?? "—"}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           </div>
         </>
       );

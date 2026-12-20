@@ -39,42 +39,20 @@ const TIMEOUT_OF_LUDII_RUNTIME_REQUEST: Duration = Duration::from_secs(24 * 60 *
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct RequestToInspectLudiiAgents<'a> {
+struct RequestToListLudiiAgentsForGame<'a> {
     content_of_source: &'a str,
     selections: &'a [SelectionOfOption],
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct LudiiRegisteredAgent {
-    pub registered_name: String,
-    pub class_name: Option<String>,
-    pub friendly_name: Option<String>,
-    pub default_max_seconds_per_move: Option<f64>,
-    pub default_max_iterations_per_move: Option<i32>,
-    pub default_max_search_depth_per_move: Option<i32>,
-    pub default_leniency: Option<f64>,
-    pub error: Option<String>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct RequestToInspectLudiiAgentConfigurations<'a> {
-    registered_names: &'a [String],
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+/// Game metadata and compatible strategies reported by Ludii's own registry.
 pub struct DiscoveryOfLudiiAgentsForGame {
     pub version: String,
     pub java_version: String,
     pub name_of_game: String,
     pub count_of_players: i32,
-    pub is_alternating: bool,
-    pub is_simultaneous: bool,
-    pub is_stochastic: bool,
     pub registered_agent_names: Vec<String>,
-    pub notes: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -171,7 +149,7 @@ impl RuntimeOfLudii {
         match call.wait() {
             Ok(raw_response) => {
                 let response = decode_ludii_response(method, raw_response.as_str())?;
-                if matches!(method, "ludii.listAgentsForGame" | "ludii.inspectAgents") {
+                if method == "ludii.listAgentsForGame" {
                     tracing::info!(
                         rpc_method = method,
                         elapsed_milliseconds = started_at.elapsed().as_millis() as u64,
@@ -184,7 +162,7 @@ impl RuntimeOfLudii {
                 if matches!(&error, CallError::TimedOut | CallError::Closed) {
                     self.retire_generation(&runtime_instance_id);
                 }
-                if matches!(method, "ludii.listAgentsForGame" | "ludii.inspectAgents") {
+                if method == "ludii.listAgentsForGame" {
                     tracing::warn!(
                         rpc_method = method,
                         elapsed_milliseconds = started_at.elapsed().as_millis() as u64,
@@ -206,20 +184,10 @@ impl RuntimeOfLudii {
     ) -> Result<DiscoveryOfLudiiAgentsForGame, String> {
         self.request_typed(
             "ludii.listAgentsForGame",
-            &RequestToInspectLudiiAgents {
+            &RequestToListLudiiAgentsForGame {
                 content_of_source,
                 selections,
             },
-        )
-    }
-
-    pub fn inspect_agents(
-        &self,
-        registered_names: &[String],
-    ) -> Result<Vec<LudiiRegisteredAgent>, String> {
-        self.request_typed(
-            "ludii.inspectAgents",
-            &RequestToInspectLudiiAgentConfigurations { registered_names },
         )
     }
 
@@ -940,45 +908,20 @@ mod tests {
     }
 
     #[test]
-    fn deserializes_noun_first_ludii_agent_metadata_fields() {
+    fn deserializes_ludii_game_metadata_and_compatible_agent_names() {
         let response = serde_json::json!({
             "version": "1.3.14",
             "javaVersion": "25",
             "nameOfGame": "Tic-Tac-Toe",
             "countOfPlayers": 2,
-            "isAlternating": true,
-            "isSimultaneous": false,
-            "isStochastic": false,
-            "registeredAgentNames": [],
-            "notes": []
+            "registeredAgentNames": ["Random", "UCT"]
         });
 
         let metadata: DiscoveryOfLudiiAgentsForGame = serde_json::from_value(response).unwrap();
 
         assert_eq!(metadata.name_of_game, "Tic-Tac-Toe");
         assert_eq!(metadata.count_of_players, 2);
-    }
-
-    #[test]
-    fn deserializes_lightweight_game_filtered_agent_names() {
-        let response = serde_json::json!({
-            "version": "1.3.14",
-            "javaVersion": "25.0.5",
-            "nameOfGame": "Tic-Tac-Toe",
-            "countOfPlayers": 2,
-            "isAlternating": true,
-            "isSimultaneous": false,
-            "isStochastic": false,
-            "registeredAgentNames": ["Random", "UCT"],
-            "notes": ["Names come from Ludii's game-filtered registry."]
-        });
-
-        let metadata: DiscoveryOfLudiiAgentsForGame = serde_json::from_value(response).unwrap();
-        assert_eq!(
-            metadata.registered_agent_names,
-            vec!["Random".to_owned(), "UCT".to_owned()]
-        );
-        assert_eq!(metadata.notes.len(), 1);
+        assert_eq!(metadata.registered_agent_names, vec!["Random", "UCT"]);
     }
 
     #[test]

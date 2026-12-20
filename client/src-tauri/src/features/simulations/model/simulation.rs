@@ -74,8 +74,8 @@ impl Simulation {
     pub fn build(attributes: AttributesOfSimulation) -> Result<Self, ErrorOfSimulation> {
         validate_attributes(&attributes)?;
 
-        let mut assignments = attributes.assignments;
-        assignments.sort_by_key(|assignment| assignment.number_of_player);
+        let mut agents = attributes.agents;
+        agents.sort_by_key(|agent| agent.number_of_agent);
 
         let name =
             NameOfSimulation::try_new(attributes.name).map_err(ErrorOfSimulation::InvalidName)?;
@@ -85,7 +85,7 @@ impl Simulation {
             variant: attributes.variant,
             count_of_trials_requested: attributes.count_of_trials_requested,
             max_turns_per_player: attributes.max_turns_per_player,
-            assignments,
+            agents,
             version_of_ludii: attributes.version_of_ludii,
             version_of_java: attributes.version_of_java,
         };

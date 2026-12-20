@@ -1,8 +1,6 @@
 package com.gabdumal.volvelle.service.simulations
 
 import com.gabdumal.volvelle.transport.simulations.dto.AgentForTrial
-import com.gabdumal.volvelle.transport.simulations.dto.ConfigurationOfAgentForTrial
-import com.gabdumal.volvelle.transport.simulations.dto.MappingOfPlayerToAgent
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
@@ -12,27 +10,14 @@ class TestOfLudiiTrialRequestValidator :
     FunSpec({
         val validator = ValidatorOfLudiiTrialRequest({ "1.3.14" }, { "25.0.1" })
 
-        test("accepts the full unsigned 32-bit trial number and signed Ludii limits") {
-            val request =
-                createRequest(
-                    numberOfTrial = 4_294_967_295L,
-                    maxTurnsPerPlayer = Int.MAX_VALUE,
-                    configuration =
-                        ConfigurationOfAgentForTrial(
-                            maxSecondsPerMove = 0.25,
-                            maxIterationsPerMove = Int.MAX_VALUE,
-                            maxSearchDepthPerMove = Int.MAX_VALUE,
-                            leniency = null,
-                        ),
-                )
-
+        test("accepts the full unsigned 32-bit trial number and valid participant assignments") {
+            val request = createRequest(numberOfTrial = 4_294_967_295L, maxTurnsPerPlayer = Int.MAX_VALUE)
             validator.validateRuntimeVersions(request)
             validator.validateRequest(request, countOfPlayers = 2)
         }
 
         test("rejects a different Ludii or Java runtime version") {
             val request = createRequest()
-
             shouldThrow<IllegalArgumentException> {
                 ValidatorOfLudiiTrialRequest({ "1.3.13" }, { "25.0.1" }).validateRuntimeVersions(request)
             }
@@ -50,86 +35,32 @@ class TestOfLudiiTrialRequestValidator :
             }
         }
 
-        test("rejects assignments that do not cover every player and agent slot exactly once") {
-            val duplicatePlayer = createRequest().copy(assignments = listOf(agent(1L, 1L), agent(1L, 2L)))
-            val duplicateSlot = createRequest().copy(assignments = listOf(agent(1L, 1L), agent(2L, 1L)))
-
-            shouldThrow<IllegalArgumentException> {
-                validator.validateRequest(duplicatePlayer, countOfPlayers = 2)
-            }
-            shouldThrow<IllegalArgumentException> {
-                validator.validateRequest(duplicateSlot, countOfPlayers = 2)
-            }
-        }
-
-        test("rejects missing source, non-positive turn limits, and invalid agent limits") {
-            val blankSource = createRequest().copy(contentOfSource = "  ")
-            val invalidTurns = createRequest(maxTurnsPerPlayer = 0)
-            val invalidSeconds =
-                createRequest(
-                    configuration =
-                        ConfigurationOfAgentForTrial(
-                            maxSecondsPerMove = Double.POSITIVE_INFINITY,
-                            maxIterationsPerMove = null,
-                            maxSearchDepthPerMove = null,
-                            leniency = null,
-                        ),
-                )
-
-            shouldThrow<IllegalArgumentException> {
-                validator.validateRequest(blankSource, countOfPlayers = 2)
-            }
-            shouldThrow<IllegalArgumentException> {
-                validator.validateRequest(invalidTurns, countOfPlayers = 2)
-            }
-            shouldThrow<IllegalArgumentException> {
-                validator.validateRequest(invalidSeconds, countOfPlayers = 2)
-            }
-        }
-
-        test("rejects non-positive Ludii Int limits") {
-            val invalidTurnLimit = createRequest(maxTurnsPerPlayer = 0)
-            val invalidIterations =
-                createRequest(
-                    configuration =
-                        ConfigurationOfAgentForTrial(
-                            maxSecondsPerMove = null,
-                            maxIterationsPerMove = 0,
-                            maxSearchDepthPerMove = null,
-                            leniency = null,
-                        ),
-                )
-            val invalidSearchDepth =
-                createRequest(
-                    configuration =
-                        ConfigurationOfAgentForTrial(
-                            maxSecondsPerMove = null,
-                            maxIterationsPerMove = null,
-                            maxSearchDepthPerMove = 0,
-                            leniency = null,
-                        ),
-                )
-
-            shouldThrow<IllegalArgumentException> {
-                validator.validateRequest(invalidTurnLimit, countOfPlayers = 2)
-            }
-            shouldThrow<IllegalArgumentException> {
-                validator.validateRequest(invalidIterations, countOfPlayers = 2)
-            }
-            shouldThrow<IllegalArgumentException> {
-                validator.validateRequest(invalidSearchDepth, countOfPlayers = 2)
-            }
-        }
-
-        test("requires one configured initial mapping per player") {
-            val request = createRequest().copy(mappingsOfPlayersToAgentsAtInitialization = emptyList())
-
-            val failure =
+        test("requires exactly one participant for each agent number") {
+            val missingAgent = createRequest().copy(agents = listOf(agent(1L)))
+            val duplicateAgent = createRequest().copy(agents = listOf(agent(1L), agent(1L)))
+            val outOfRangeAgent = createRequest().copy(agents = listOf(agent(1L), agent(3L)))
+            listOf(missingAgent, duplicateAgent, outOfRangeAgent).forEach { request ->
                 shouldThrow<IllegalArgumentException> {
                     validator.validateRequest(request, countOfPlayers = 2)
                 }
+            }
+        }
 
-            failure.message shouldBe "The initial player-to-agent mapping must cover every player."
+        test("rejects missing source and non-positive turn limits") {
+            shouldThrow<IllegalArgumentException> {
+                validator.validateRequest(createRequest(contentOfSource = "  "), countOfPlayers = 2)
+            }
+            shouldThrow<IllegalArgumentException> {
+                validator.validateRequest(createRequest(maxTurnsPerPlayer = 0), countOfPlayers = 2)
+            }
+        }
+
+        test("rejects a participant count that differs from Ludii's player count") {
+            val failure =
+                shouldThrow<IllegalArgumentException> {
+                    validator.validateRequest(createRequest(), countOfPlayers = 3)
+                }
+            failure.message shouldBe "Exactly one agent participant is required per player."
         }
     })
 
@@ -137,10 +68,8 @@ private fun createRequest(
     numberOfTrial: Long = 1L,
     maxTurnsPerPlayer: Int? = null,
     contentOfSource: String = "(game \"test\")",
-    configuration: ConfigurationOfAgentForTrial = emptyConfigurationOfAgent(),
-): RequestToExecuteLudiiTrial {
-    val mapping = listOf(MappingOfPlayerToAgent(1L, 1L), MappingOfPlayerToAgent(2L, 2L))
-    return RequestToExecuteLudiiTrial(
+): RequestToExecuteLudiiTrial =
+    RequestToExecuteLudiiTrial(
         idOfSimulation = "simulation",
         idOfTrial = "trial",
         numberOfTrial = numberOfTrial,
@@ -149,15 +78,7 @@ private fun createRequest(
         contentOfSource = contentOfSource,
         selections = emptyList(),
         maxTurnsPerPlayer = maxTurnsPerPlayer,
-        mappingsOfPlayersToAgentsAtInitialization = mapping,
-        assignments = listOf(agent(1L, 1L, configuration), agent(2L, 2L, configuration)),
+        agents = listOf(agent(1L), agent(2L)),
     )
-}
 
-private fun agent(
-    player: Long,
-    slot: Long,
-    configuration: ConfigurationOfAgentForTrial = emptyConfigurationOfAgent(),
-) = AgentForTrial(player, slot, "Random", configuration)
-
-private fun emptyConfigurationOfAgent() = ConfigurationOfAgentForTrial(null, null, null, null)
+private fun agent(numberOfAgent: Long) = AgentForTrial(numberOfAgent, "Random")

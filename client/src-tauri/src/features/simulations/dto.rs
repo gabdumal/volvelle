@@ -4,8 +4,8 @@ use specta::Type;
 use super::{
     model::{ConfigurationOfSimulation, Simulation, StatusOfSimulation},
     operations::{
-        AssignmentRequestedByUser, RequestToCreateSimulation as RequestToCreateSimulationDomain,
-        SimulationWithAncestry,
+        AgentParticipantRequestedByUser,
+        RequestToCreateSimulation as RequestToCreateSimulationDomain, SimulationWithAncestry,
     },
     persistence::TrialSummary,
 };
@@ -33,36 +33,26 @@ pub struct RequestToCreateSimulation {
     pub notes: String,
     pub count_of_trials_requested: u32,
     pub max_turns_per_player: Option<i32>,
-    pub assignments: Vec<AssignmentOfAgentForSimulation>,
+    pub agents: Vec<AgentParticipantForSimulation>,
 }
 
 #[derive(Debug, Clone, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AssignmentOfAgentForSimulation {
-    pub number_of_player: u32,
+pub struct AgentParticipantForSimulation {
+    pub number_of_agent: u32,
     pub registered_agent_name: String,
-    pub max_seconds_per_move: Option<f64>,
-    pub max_iterations_per_move: Option<i32>,
-    pub max_search_depth_per_move: Option<i32>,
-    pub leniency: Option<f64>,
 }
 
 impl TryFrom<RequestToCreateSimulation> for RequestToCreateSimulationDomain {
     type Error = String;
 
     fn try_from(request: RequestToCreateSimulation) -> Result<Self, Self::Error> {
-        let assignments = request
-            .assignments
+        let agents = request
+            .agents
             .into_iter()
-            .map(|assignment| AssignmentRequestedByUser {
-                number_of_player: assignment.number_of_player,
-                registered_agent_name: assignment.registered_agent_name,
-                configuration: super::model::ConfigurationOfAgent {
-                    max_seconds_per_move: assignment.max_seconds_per_move,
-                    max_iterations_per_move: assignment.max_iterations_per_move,
-                    max_search_depth_per_move: assignment.max_search_depth_per_move,
-                    leniency: assignment.leniency,
-                },
+            .map(|agent| AgentParticipantRequestedByUser {
+                number_of_agent: agent.number_of_agent,
+                registered_agent_name: agent.registered_agent_name,
             })
             .collect();
 
@@ -75,7 +65,7 @@ impl TryFrom<RequestToCreateSimulation> for RequestToCreateSimulationDomain {
             notes: request.notes,
             count_of_trials_requested: request.count_of_trials_requested,
             max_turns_per_player: request.max_turns_per_player,
-            assignments,
+            agents,
         })
     }
 }
@@ -246,6 +236,16 @@ pub struct PlayerStatisticsInSimulationSummary {
     pub average_rank: Option<f64>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentStatisticsInSimulationSummary {
+    pub number_of_agent: u32,
+    pub count_of_completed_trials: u32,
+    pub count_of_wins: u32,
+    pub count_of_first_places: u32,
+    pub average_rank: Option<f64>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ResponseOfSimulationProgress {
@@ -286,6 +286,7 @@ pub struct ResponseOfSimulationSummary {
     pub average_duration_in_milliseconds: Option<f64>,
     pub average_count_of_moves: Option<f64>,
     pub players: Vec<PlayerStatisticsInSimulationSummary>,
+    pub agents: Vec<AgentStatisticsInSimulationSummary>,
 }
 
 impl From<super::operations::SummaryOfSimulation> for ResponseOfSimulationSummary {
@@ -310,6 +311,17 @@ impl From<super::operations::SummaryOfSimulation> for ResponseOfSimulationSummar
                     count_of_wins: player.count_of_wins,
                     count_of_first_places: player.count_of_first_places,
                     average_rank: player.average_rank,
+                })
+                .collect(),
+            agents: summary
+                .agents
+                .into_iter()
+                .map(|agent| AgentStatisticsInSimulationSummary {
+                    number_of_agent: agent.number_of_agent,
+                    count_of_completed_trials: agent.count_of_completed_trials,
+                    count_of_wins: agent.count_of_wins,
+                    count_of_first_places: agent.count_of_first_places,
+                    average_rank: agent.average_rank,
                 })
                 .collect(),
         }
@@ -340,8 +352,8 @@ impl ToLowerCamelCase for String {
 #[cfg(test)]
 mod tests {
     use super::{
-        AssignmentOfAgentForSimulation, LudiiAgentsForGame, RequestToCreateSimulation,
-        RequestToUpdateSimulationAnnotations, StatusOfSimulation, TrialInSimulationList,
+        LudiiAgentsForGame, RequestToCreateSimulation, RequestToUpdateSimulationAnnotations,
+        StatusOfSimulation, TrialInSimulationList,
     };
     use crate::features::simulations::{
         model::{StatusOfTrial, TerminationReasonOfTrial},
@@ -351,21 +363,18 @@ mod tests {
     use crate::shared::domain::ids::{IdOfSimulation, IdOfTrial};
 
     fn request() -> RequestToCreateSimulation {
-        RequestToCreateSimulation {
-            id_of_variant: "00000000-0000-4000-8000-000000000001".to_owned(),
-            name: "Simulation".to_owned(),
-            notes: String::new(),
-            count_of_trials_requested: 10,
-            max_turns_per_player: None,
-            assignments: vec![AssignmentOfAgentForSimulation {
-                number_of_player: 1,
-                registered_agent_name: "Random".to_owned(),
-                max_seconds_per_move: None,
-                max_iterations_per_move: None,
-                max_search_depth_per_move: None,
-                leniency: None,
-            }],
-        }
+        serde_json::from_value(serde_json::json!({
+            "idOfVariant": "00000000-0000-4000-8000-000000000001",
+            "name": "Simulation",
+            "notes": "",
+            "countOfTrialsRequested": 10,
+            "maxTurnsPerPlayer": null,
+            "agents": [{
+                "numberOfAgent": 1,
+                "registeredAgentName": "Random"
+            }]
+        }))
+        .unwrap()
     }
 
     #[test]
@@ -435,9 +444,33 @@ mod tests {
     }
 
     #[test]
-    fn create_request_maps_only_supported_agent_execution_limits() {
+    fn create_request_maps_agent_participant_identity_and_strategy() {
         let domain = RequestToCreateSimulationDomain::try_from(request()).unwrap();
-        assert_eq!(domain.assignments.len(), 1);
-        assert_eq!(domain.assignments[0].configuration, Default::default());
+        assert_eq!(domain.agents.len(), 1);
+        assert_eq!(domain.agents[0].number_of_agent, 1);
+        assert_eq!(domain.agents[0].registered_agent_name, "Random");
+
+        let mut obsolete_request = serde_json::json!({
+            "idOfVariant": "00000000-0000-4000-8000-000000000001",
+            "name": "Simulation",
+            "notes": "",
+            "countOfTrialsRequested": 10,
+            "maxTurnsPerPlayer": null,
+            "agents": [{
+                "numberOfAgent": 1,
+                "registeredAgentName": "Random",
+                "configuration": {}
+            }]
+        });
+        assert!(
+            serde_json::from_value::<RequestToCreateSimulation>(obsolete_request.clone()).is_err()
+        );
+
+        obsolete_request["agents"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("configuration");
+        obsolete_request["assignments"] = serde_json::json!([]);
+        assert!(serde_json::from_value::<RequestToCreateSimulation>(obsolete_request).is_err());
     }
 }

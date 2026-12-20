@@ -1,5 +1,6 @@
 package com.gabdumal.volvelle.service.simulations
 
+import com.gabdumal.volvelle.transport.simulations.dto.DecisionOfAgent
 import com.gabdumal.volvelle.transport.simulations.dto.RankOfPlayer
 import com.gabdumal.volvelle.transport.simulations.dto.TimingOfAgent
 import com.gabdumal.volvelle.transport.simulations.dto.TurnsOfPlayer
@@ -27,15 +28,18 @@ class TestOfLudiiTrialResultMapper :
                 listOf(RankOfPlayer(1L, 1.0), RankOfPlayer(2L, 1.5), RankOfPlayer(3L, 1.5))
         }
 
-        test("maps agent timings in slot order and converts nanoseconds to milliseconds") {
+        test("maps agent timings in participant order and converts nanoseconds to milliseconds") {
             val secondAgent =
                 MetricsOfAgent().apply {
-                    countOfDecisions.set(3)
+                    decisions.add(DecisionOfAgent(1L, 1L, 2L, 2L))
+                    decisions.add(DecisionOfAgent(2L, 2L, 1L, 2L))
+                    decisions.add(DecisionOfAgent(4L, 4L, 2L, 2L))
                     totalNanos.set(4_999_999L)
                 }
             val firstAgent =
                 MetricsOfAgent().apply {
-                    countOfDecisions.set(2)
+                    decisions.add(DecisionOfAgent(0L, 0L, 1L, 1L))
+                    decisions.add(DecisionOfAgent(3L, 3L, 2L, 1L))
                     totalNanos.set(8_000_000L)
                 }
 

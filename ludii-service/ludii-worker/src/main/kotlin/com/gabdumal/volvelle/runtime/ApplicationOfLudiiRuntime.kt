@@ -2,7 +2,6 @@ package com.gabdumal.volvelle.runtime
 
 import com.gabdumal.volvelle.service.games.HandlerOfGameCompilation
 import com.gabdumal.volvelle.service.games.HandlerOfGameInspection
-import com.gabdumal.volvelle.service.ludii.agents.InspectorOfLudiiAgents
 import com.gabdumal.volvelle.service.ludii.agents.ListerOfLudiiAgents
 import com.gabdumal.volvelle.service.ludii.compilation.CompilerOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.inspection.InspectorOfLudiiGame
@@ -13,8 +12,7 @@ import com.gabdumal.volvelle.transport.ServerOfRpc
 import com.gabdumal.volvelle.transport.ServiceOfVolvelle
 import com.gabdumal.volvelle.transport.games.dto.RequestToCompileGame
 import com.gabdumal.volvelle.transport.games.dto.RequestToInspectGame
-import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgentConfigurations
-import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgents
+import com.gabdumal.volvelle.transport.ludii.dto.RequestToListLudiiAgentsForGame
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 import java.io.PrintStream
 import java.util.concurrent.CompletableFuture
@@ -34,7 +32,6 @@ class ApplicationOfLudiiRuntime {
         val inspectGame = HandlerOfGameInspection(loader, InspectorOfLudiiGame())
         val compileGame = HandlerOfGameCompilation(loader, CompilerOfLudiiGame(loader))
         val listAgents = ListerOfLudiiAgents(loader)
-        val inspectAgents = InspectorOfLudiiAgents()
         val simulationService = ImplementationOfLudiiSimulationService(ExecutorOfLudiiTrial(loader))
 
         val service =
@@ -45,11 +42,8 @@ class ApplicationOfLudiiRuntime {
                 override fun compileGame(request: RequestToCompileGame) =
                     CompletableFuture.supplyAsync({ compileGame.compile(request) }, requestExecutor)
 
-                override fun listLudiiAgentsForGame(request: RequestToInspectLudiiAgents) =
+                override fun listLudiiAgentsForGame(request: RequestToListLudiiAgentsForGame) =
                     CompletableFuture.supplyAsync({ listAgents.list(request) }, requestExecutor)
-
-                override fun inspectLudiiAgents(request: RequestToInspectLudiiAgentConfigurations) =
-                    CompletableFuture.supplyAsync({ inspectAgents.inspect(request) }, requestExecutor)
 
                 override fun executeLudiiTrial(request: RequestToExecuteLudiiTrial) =
                     simulationService.executeLudiiTrial(request)

@@ -19,7 +19,7 @@ import { Alert, AlertDescription } from "@/shared/components/ui/alert";
 import { FieldSetOfForm } from "@/shared/forms/fields/field-set-of-form";
 import { useFormOfEntity } from "@/shared/forms/use-form-of-entity";
 
-import { FieldsOfFormOfSimulationWithSelectedAgentNames } from "./fields-of-simulation-player-assignments";
+import { FieldsOfFormOfSimulationWithSelectedAgentNames } from "./fields-of-simulation-agent-participants";
 
 const FIELDS_OF_FORM_OF_SIMULATION = [
   "countOfTrialsRequested",
@@ -39,7 +39,6 @@ const InformationAboutSimulationQueue = () => (
 
 interface PropsOfFormOfSimulationForCreation {
   defaultValues: ValuesOfFormOfSimulation;
-  idOfVariant: string;
   mode: "create";
   onCancel: () => Promise<unknown>;
   onSuccess: (simulation: ResponseOfSimulationCreation) => Promise<unknown>;
@@ -49,14 +48,13 @@ interface PropsOfFormOfSimulationForCreation {
 
 const FormOfSimulationForCreation = ({
   defaultValues,
-  idOfVariant,
   mode,
   onCancel,
   onSuccess,
   registeredAgentNames,
   submit,
 }: PropsOfFormOfSimulationForCreation) => {
-  const idOfPlayerAssignments = useId();
+  const idOfAgentParticipants = useId();
   const form = useFormOfEntity<
     ValuesOfFormOfSimulation,
     ResponseOfSimulationCreation,
@@ -81,8 +79,7 @@ const FormOfSimulationForCreation = ({
       >
         <FieldsOfFormOfSimulationWithSelectedAgentNames
           form={form}
-          idOfPlayerAssignments={idOfPlayerAssignments}
-          idOfVariant={idOfVariant}
+          idOfAgentParticipants={idOfAgentParticipants}
           registeredAgentNames={registeredAgentNames}
         />
 
@@ -163,7 +160,6 @@ const FormOfSimulation = (props: PropsOfFormOfSimulation) => {
     return (
       <FormOfSimulationForCreation
         defaultValues={props.defaultValues}
-        idOfVariant={props.idOfVariant}
         mode="create"
         onCancel={props.onCancel}
         onSuccess={props.onSuccess}

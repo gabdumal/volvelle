@@ -13,9 +13,7 @@ import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameInspection
 import com.gabdumal.volvelle.transport.games.dto.SelectionModeOfOriginDefinitionInLudiiInspection
 import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
 import com.gabdumal.volvelle.transport.ludii.dto.LudiiAgentsForGame
-import com.gabdumal.volvelle.transport.ludii.dto.LudiiRegisteredAgent
-import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgentConfigurations
-import com.gabdumal.volvelle.transport.ludii.dto.RequestToInspectLudiiAgents
+import com.gabdumal.volvelle.transport.ludii.dto.RequestToListLudiiAgentsForGame
 import com.gabdumal.volvelle.transport.simulations.dto.TerminationReasonOfTrial
 import com.google.gson.JsonParser
 import io.kotest.core.spec.style.FunSpec
@@ -57,7 +55,7 @@ class TestOfGameServiceContract :
 
             val agentDiscoveryRequest =
                 gson.toJson(
-                    RequestToInspectLudiiAgents(
+                    RequestToListLudiiAgentsForGame(
                         contentOfSource = "(game \"Chess\")",
                         selections = listOf(SelectionOfOption("Board Size", "5x5")),
                     ),
@@ -266,29 +264,16 @@ class TestOfGameServiceContract :
             )
         }
 
-        test("agent-discovery requests and responses enforce required and nullable fields") {
+        test("agent-discovery requests and responses enforce required fields") {
             val gson = gsonConfiguredForJsonRpc()
             val agentRequest =
-                RequestToInspectLudiiAgents(
+                RequestToListLudiiAgentsForGame(
                     contentOfSource = "(game \"Chess\")",
                     selections = listOf(SelectionOfOption("Board Size", "5x5")),
                 )
             val decodedAgentRequest =
-                gson.fromJson(gson.toJson(agentRequest), RequestToInspectLudiiAgents::class.java)
+                gson.fromJson(gson.toJson(agentRequest), RequestToListLudiiAgentsForGame::class.java)
             check(decodedAgentRequest == agentRequest)
-
-            val configurationRequest = RequestToInspectLudiiAgentConfigurations(listOf("Random", "UCT"))
-            val decodedConfigurationRequest =
-                gson.fromJson(
-                    gson.toJson(configurationRequest),
-                    RequestToInspectLudiiAgentConfigurations::class.java,
-                )
-            check(decodedConfigurationRequest == configurationRequest)
-            check(
-                runCatching {
-                    gson.fromJson("{}", RequestToInspectLudiiAgentConfigurations::class.java)
-                }.isFailure,
-            )
 
             val gameMetadata =
                 LudiiAgentsForGame(
@@ -296,39 +281,15 @@ class TestOfGameServiceContract :
                     javaVersion = "25",
                     nameOfGame = "Chess",
                     countOfPlayers = 2,
-                    isAlternating = true,
-                    isSimultaneous = false,
-                    isStochastic = false,
                     registeredAgentNames = listOf("Random", "UCT"),
-                    notes = emptyList(),
                 )
             val gameJson = JsonParser.parseString(gson.toJson(gameMetadata)).asJsonObject
             val decodedGameMetadata = gson.fromJson(gameJson, LudiiAgentsForGame::class.java)
             check(decodedGameMetadata == gameMetadata)
-            val missingNotes = gameJson.deepCopy().apply { remove("notes") }
+            val missingRegisteredAgentNames = gameJson.deepCopy().apply { remove("registeredAgentNames") }
             check(
                 runCatching {
-                    gson.fromJson(missingNotes, LudiiAgentsForGame::class.java)
-                }.isFailure,
-            )
-
-            val agentJson =
-                """
-                {
-                    "registeredName":"Random"
-                }
-                """.trimIndent()
-            val decodedAgent = gson.fromJson(agentJson, LudiiRegisteredAgent::class.java)
-            check(decodedAgent.registeredName == "Random")
-            check(decodedAgent.className == null)
-            check(decodedAgent.defaultMaxIterationsPerMove == null)
-            check(decodedAgent.error == null)
-            check(
-                runCatching {
-                    gson.fromJson(
-                        """{}""",
-                        LudiiRegisteredAgent::class.java,
-                    )
+                    gson.fromJson(missingRegisteredAgentNames, LudiiAgentsForGame::class.java)
                 }.isFailure,
             )
         }

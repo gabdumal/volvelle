@@ -115,7 +115,6 @@ define_command_builders! {
     ],
     builder_with_simulation_commands => [
         simulations::commands::list_ludii_agents_for_variant,
-        simulations::commands::inspect_ludii_agents_for_variant,
         simulations::commands::create_simulation,
         simulations::commands::update_annotations_of_simulation,
         simulations::commands::delete_simulation,
@@ -441,7 +440,6 @@ mod tests {
             "updateActivationOfVariants:",
             "updateAnnotationsOfVariant:",
             "listLudiiAgentsForVariant:",
-            "inspectLudiiAgentsForVariant:",
             "createSimulation:",
             "updateAnnotationsOfSimulation:",
             "deleteSimulation:",

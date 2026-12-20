@@ -19,7 +19,7 @@ Do not add another state manager, repository framework, custom query lifecycle, 
 
 ## API contracts
 
-The desktop and worker are developed and shipped together against one current, unversioned internal contract. Rust owns the Tauri command DTOs and strictly rejects unknown request fields; Specta generates the TypeScript bindings from those definitions. Zod validates user-entered form data, not a duplicate copy of the IPC schema. Across the worker boundary, Kotlin strictly decodes JSON-RPC requests and Rust strictly decodes worker responses. Each receiving side validates its own boundary once; the sending side serializes its typed representation. There are no Volvelle API version fields, compatibility aliases, fallback readers, or older-format negotiation paths. SQLx migrations remain ordered because they evolve the database schema; they are not an API versioning mechanism.
+The desktop and worker are developed and shipped together against one current, unversioned internal contract. Rust owns the Tauri command DTOs and strictly rejects unknown request fields; Specta generates the TypeScript bindings from those definitions. Zod validates user-entered form data, not a duplicate copy of the IPC schema. Across the worker boundary, Kotlin strictly decodes JSON-RPC requests and Rust strictly decodes worker responses. Each receiving side validates its own boundary once; the sending side serializes its typed representation. There are no Volvelle API version fields, compatibility aliases, fallback readers, or older-format negotiation paths. During this early development stage, the database is created from one complete initial schema; architectural changes replace that schema and reset the local database rather than adding legacy-data migrations.
 
 ## Persistence
 
@@ -52,7 +52,6 @@ Choose the read boundary from the data the screen actually needs:
 | Simulation progress                          | One compact progress snapshot while active; full result aggregates only while inactive              |
 | Queue and worker resources                   | Active Simulation ID read on entry and invalidated by lifecycle events; leased-slot occupancy refreshed while active |
 | Variant inspection and creation requirements | Separate Prototype-scoped reads, fetched by the screens that need those requirements              |
-| Agent configuration                          | Only the unique registered agent names selected for the current assignments                       |
 | Trial history                                | All compact Trial summaries for one inactive Simulation; search, sort, filter, and page locally   |
 | Trial result                                 | One full result payload for the selected Trial, scoped to its Simulation and fetched when its detail route opens |
 
@@ -70,23 +69,29 @@ Use normal TanStack Router and Query APIs. Route loaders should await required d
 
 ## Playtest model and identity
 
-Volvelle studies how gameplay strategies interact with game rules and content, including advantages associated with player roles. It is a playtesting tool, not a general benchmark of AI algorithms.
+Volvelle studies how gameplay strategies interact with game rules and content, including advantages associated with Player roles. It is a playtesting tool, not a general benchmark of AI algorithms.
 
-A **player** is a role defined by Ludii (for example, Blue, Red, White, or Black). An **agent slot** identifies the participant assigned to that role at Trial initialization. A **registered agent** is the strategy implementation and configuration instantiated for a slot. The same registered strategy assigned to two slots must produce two independent agent instances.
+The domain model distinguishes four concepts:
 
-The Simulation defines the initial assignment. The user controls it; Volvelle does not rotate or rebalance roles automatically. After the game starts, Ludii owns the current player-to-agent mapping and all role changes. Use Ludii's current `State.playerToAgent(player)` mapping; do not reproduce swap, pie-rule, or turn-selection logic in Volvelle. ConHex is a useful GUI example of a colour swap.
+- A **Player** is a role defined by Ludii (for example, Blue, Red, White, or Black). Player numbers identify roles and remain the keys for role-based rankings and primary statistics.
+- A **registered agent** is a strategy implementation exposed by Ludii's registry. It is a selectable strategy definition, not a participant identity.
+- An **Agent participant** is a stable controller in one Simulation, identified by its Ludii agent number. It selects one registered strategy; it does not expose generic overrides for Ludii's AI settings. Its identity does not change when Ludii swaps the Player role it controls.
+- An **agent instance** is the fresh mutable Ludii `AI` object owned by one Agent participant in one Trial. Selecting the same registered strategy for two participants creates two independent instances.
 
-Player-role outcomes are the primary measure of game dynamics. Participant-level outcomes and behavior are supplementary. Existing Trial results retain mappings at initialization and completion, agent decision timings, player turn counts, the winning player number, and serialized moves. Structured per-decision actor/role attribution and an explicit initial mover remain deferred; see the [Playtest execution plan](playtest-execution-plan.md).
+Ludii owns role changes and participant dispatch. In an alternating phase, Ludii selects an AI through `State.playerToAgent(mover)`; in a simultaneous phase, its native model dispatches the AI indexed by Player. The Kotlin adapter observes the active model and attributes the invocation using the same rule Ludii used. It does not implement swaps, pie rules, or turn selection. ConHex is a useful GUI example of a colour swap.
+
+Player-role outcomes are the primary measure of game dynamics. Agent-participant outcomes and behavior are supplementary and are derived from the mapping in force at the relevant point. Decision history records both the acting Player and Agent participant. Each Trial captures the actual initialization and completion mappings after Ludii initializes and executes the game; there is no user-selectable or persisted `initialMover` setting. The first recorded decision identifies the first participant decision when that distinction is useful.
 
 ## Simulation execution
 
-Rust owns Simulation lifecycle, FIFO scheduling, Trial admission, persistence, and worker supervision. One Simulation is active at a time. Its Trials share one Tokio semaphore and one supervised, lazy Ludii JVM. The scheduler claims and persists work outside worker execution transactions; worker calls never run inside SQLite transactions. Pause stops new admissions and drains admitted Trials before the Simulation becomes paused. Resume returns it to the queue tail. Startup recovery marks interrupted work failed and skips pending Trials.
+Rust owns Simulation lifecycle, FIFO scheduling, Trial admission, persistence, and worker supervision. One Simulation is active at a time. Its Trials share one Tokio semaphore and one supervised, lazy Ludii JVM. Rust controls concurrency between independent Trials; within a Trial, Volvelle calls Ludii's standard `Model.startNewStep(context, agents, timeLimits)` overload and lets the active model choose how to execute decisions. This retains Ludii's native behavior: alternating agents are executed inline and simultaneous agents can execute on separate threads. Worker calls never run inside SQLite transactions. Pause stops new admissions and drains admitted Trials before the Simulation becomes paused. Resume returns it to the queue tail. Startup recovery marks interrupted work failed and skips pending Trials.
 
 The Trial-slot ceiling is the process-available CPU parallelism, optionally lowered by the user's saved machine setting. The JVM heap is configured separately with `VOLVELLE_JVM_MAX_HEAP_MIB` (default `1536`, accepted range `512`–`65536`). Available memory is telemetry; it does not currently control Trial admission.
 
 ### Trial execution independence
 
-Execution independence is mandatory. Each Trial is a separate playtest match with a fresh configured Ludii `Game`, `Trial`, root `Context`, and a new AI instance for every assigned agent slot. Mutable game and agent state must never be reused across Trials. Assigning the same registered strategy to two slots creates two instances.
+Execution independence is mandatory. Each Trial is a separate playtest match with a fresh configured Ludii `Game`, `Trial`, root `Context`, and a new AI instance for every Agent participant. Mutable game and agent state must never be reused across Trials. Assigning the same registered strategy to two Agent participants creates two instances.
+Each AI instance retains its Ludii-native settings. Volvelle uses the AI's own maximum-seconds-per-move value as the model's time limit and does not override iteration count, search depth, or leniency. There is no generic Agent-limits form or agent-inspection RPC.
 
 The loader may cache immutable source and option metadata, but not configured Games or other mutable execution objects. Custom agents and future procedural personas must keep mutable session and search state in their per-Trial instances, never in process-wide mutable state.
 
@@ -108,7 +113,7 @@ The Kotlin worker uses the JDK `CompletableFuture` and `ExecutorService` boundar
 
 ## Startup and shutdown
 
-The single-instance plugin keeps one backend process as the owner of the shared database, scheduler, and JVM supervisor. Launching Volvelle again opens another native window in that process instead of starting a second backend or merely focusing the existing window. All windows share Rust-managed state and receive application events. Independent backend processes are not supported because startup recovery and Simulation scheduling are process-owned. Startup opens the database, applies its migration, initializes machine settings and the lazy JVM supervisor, and recovers interrupted Simulation work before starting the scheduler.
+The single-instance plugin keeps one backend process as the owner of the shared database, scheduler, and JVM supervisor. Launching Volvelle again opens another native window in that process instead of starting a second backend or merely focusing the existing window. All windows share Rust-managed state and receive application events. Independent backend processes are not supported because startup recovery and Simulation scheduling are process-owned. Startup opens a fresh database from the single initial schema, initializes machine settings and the lazy JVM supervisor, and recovers interrupted Simulation work before starting the scheduler. Previous database layouts are unsupported; reset the local database when the initial schema is replaced.
 
 Shutdown stops the scheduler and its Trial work, shuts down the supervised JVM, and closes the database pool. Resource ownership follows this order; there is no cross-database shutdown coordination.
 

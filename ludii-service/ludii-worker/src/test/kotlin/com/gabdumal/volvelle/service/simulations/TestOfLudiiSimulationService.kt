@@ -127,8 +127,7 @@ private fun request(id: String) =
         contentOfSource = "(game \"test\")",
         selections = emptyList<SelectionOfOption>(),
         maxTurnsPerPlayer = null,
-        mappingsOfPlayersToAgentsAtInitialization = emptyList(),
-        assignments = emptyList(),
+        agents = emptyList(),
     )
 
 private fun failed(message: String) = ResponseOfLudiiTrialExecution(OutcomeOfLudiiTrialExecution.Failed(message))

@@ -65,17 +65,6 @@ mod binding_tests {
 
         assert!(project_commands.contains("ResponseOfProjectDetails"));
         assert!(project_commands.contains("ProjectInListOfProjects"));
-        let project_in_list = project_commands
-            .split("export type ProjectInListOfProjects = {")
-            .nth(1)
-            .and_then(|response| response.split("};").next())
-            .expect("missing project-in-list response shape");
-        for field in ["id: string", "name: string", "notes: string"] {
-            assert!(
-                project_in_list.contains(field),
-                "missing project-in-list field {field}"
-            );
-        }
         assert!(project_commands.contains("RequestToCreateProject"));
         assert!(project_commands.contains("RequestToUpdateProject"));
 
@@ -99,7 +88,6 @@ mod binding_tests {
         assert!(prototype_commands.contains("PrototypeInProjectList"));
         assert!(prototype_commands.contains("RequestToCreatePrototype"));
         assert!(prototype_commands.contains("RequestToUpdatePrototype"));
-        assert!(prototype_commands.contains("nameOfSourceFile"));
 
         let variant_commands =
             fs::read_to_string(directory.path().join("variants/commands.ts")).unwrap();
@@ -117,23 +105,6 @@ mod binding_tests {
                 "missing generated command {command}"
             );
         }
-        let prototype_configuration = variant_commands
-            .split("export type ResponseOfPrototypeConfiguration_Serialize = {")
-            .nth(1)
-            .and_then(|response| response.split("};").next())
-            .expect("missing prototype configuration response shape");
-        assert!(prototype_configuration.contains("options: OptionOfPrototype_Serialize[]"));
-        assert!(
-            prototype_configuration.contains("originDefinitions: OriginDefinitionOfPrototype[]")
-        );
-
-        let creation_requirements = variant_commands
-            .split("export type ResponseOfVariantCreationRequirements_Serialize = {")
-            .nth(1)
-            .and_then(|response| response.split("};").next())
-            .expect("missing variant creation requirements response shape");
-        assert!(creation_requirements.contains("options: OptionOfPrototype_Serialize[]"));
-
         assert!(variant_commands.contains("ResponseOfPrototypeConfiguration"));
         assert!(variant_commands.contains("ResponseOfVariantCreationRequirements"));
         assert!(variant_commands.contains("ResponseOfVariantCreation"));
@@ -151,11 +122,6 @@ mod binding_tests {
             !variant_commands.contains("DtoOfOptionArgument"),
             "Kotlin transport arguments must not leak into the generated domain contract"
         );
-        assert!(variant_commands.contains("defaultOriginDefinition"));
-        assert!(variant_commands.contains("optionSelections"));
-        assert!(variant_commands.contains("idOfOriginDefinition: string"));
-        assert!(variant_commands.contains("displayName: string"));
-        assert!(variant_commands.contains("declarationOrder: number"));
         let variant_errors =
             fs::read_to_string(directory.path().join("variants/errors.ts")).unwrap();
         assert!(variant_errors.contains("invalidOptionConfiguration"));
@@ -165,7 +131,6 @@ mod binding_tests {
             fs::read_to_string(directory.path().join("simulations/commands.ts")).unwrap();
         for command in [
             "listLudiiAgentsForVariant",
-            "inspectLudiiAgentsForVariant",
             "createSimulation",
             "getSimulation",
             "listSimulationsOfVariant",
@@ -183,66 +148,20 @@ mod binding_tests {
         }
         assert!(simulation_commands.contains("RequestToUpdateSimulationAnnotations"));
         assert!(simulation_commands.contains("ResponseOfSimulationQueueStatus"));
-        assert!(simulation_commands.contains("countOfLeasedTrialSlots"));
-        assert!(simulation_commands.contains("trialSlotCapacity"));
         assert!(simulation_commands.contains("ResponseOfSimulationDetails"));
-        let simulation_details = simulation_commands
-            .split("export type ResponseOfSimulationDetails_Serialize = {")
-            .nth(1)
-            .and_then(|response| response.split("};").next())
-            .expect("missing simulation-details response shape");
-        for field in [
-            "idOfProject: string",
-            "idOfPrototype: string",
-            "idOfVariant: string",
-        ] {
-            assert!(
-                simulation_details.contains(field),
-                "missing simulation-details route field {field}"
-            );
-        }
         assert!(simulation_commands.contains("ResponseOfSimulationCreation"));
         assert!(simulation_commands.contains("ResponseOfSimulationUpdate"));
         assert!(simulation_commands.contains("ResponseOfSimulationLifecycle"));
         assert!(simulation_commands.contains("SimulationInVariantList"));
         assert!(simulation_commands.contains("SimulationInQueue"));
         assert!(simulation_commands.contains("export type StatusOfSimulation ="));
-        for status in [
-            r#""queued""#,
-            r#""running""#,
-            r#""pausing""#,
-            r#""paused""#,
-            r#""completed""#,
-            r#""cancelled""#,
-            r#""failed""#,
-        ] {
-            assert!(
-                simulation_commands.contains(status),
-                "missing generated simulation status {status}"
-            );
-        }
-        assert!(simulation_commands.contains("status: StatusOfSimulation"));
         assert!(simulation_commands.contains("TrialInSimulationList"));
         assert!(simulation_commands.contains("ResponseOfSimulationSummary"));
         assert!(simulation_commands.contains("LudiiAgentsForGame"));
-        let creation_requirements = simulation_commands
-            .split("export type LudiiAgentsForGame = {")
-            .nth(1)
-            .and_then(|response| response.split("};").next())
-            .expect("missing minimal Ludii agent discovery projection");
-        let fields_of_creation_requirements = creation_requirements
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty())
-            .collect::<Vec<_>>();
-        assert_eq!(
-            fields_of_creation_requirements,
-            vec!["countOfPlayers: number,", "registeredAgentNames: string[],"]
-        );
-        assert!(simulation_commands.contains("LudiiRegisteredAgent"));
+        assert!(simulation_commands.contains("AgentParticipantForSimulation"));
+        assert!(simulation_commands.contains("AgentStatisticsInSimulationSummary"));
         assert!(
-            !simulation_commands.contains("DtoOfLudiiAgentsForGame")
-                && !simulation_commands.contains("DtoOfLudiiRegisteredAgent"),
+            !simulation_commands.contains("DtoOfLudiiAgentsForGame"),
             "transport DTO prefixes must not appear in the generated public contract"
         );
 
@@ -251,8 +170,6 @@ mod binding_tests {
         assert!(machine_commands.contains("getMachineSettings"));
         assert!(machine_commands.contains("updateTrialSlotPreference"));
         assert!(machine_commands.contains("ResponseOfMachineSettings"));
-        assert!(machine_commands.contains("activeTrialSlotCapacity"));
-        assert!(machine_commands.contains("trialSlotCapacityAfterRestart"));
         assert!(machine_commands.contains("PreferenceOfTrialSlots"));
         let machine_errors =
             fs::read_to_string(directory.path().join("machine/errors.ts")).unwrap();

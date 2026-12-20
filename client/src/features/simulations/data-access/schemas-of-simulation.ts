@@ -2,27 +2,13 @@ import { z } from "zod";
 
 const SCHEMA_OF_SIMULATION_CONFIGURATION_FOR_DISPLAY = z
   .object({
-    assignments: z.array(
+    agents: z.array(
       z
         .object({
-          configuration: z
-            .object({
-              leniency: z.number().nullable(),
-              maxIterationsPerMove: z.number().int().nullable(),
-              maxSearchDepthPerMove: z.number().int().nullable(),
-              maxSecondsPerMove: z.number().nullable(),
-            })
-            .loose(),
-          defaultsOfAgent: z.object({
-            leniency: z.number().nullable(),
-            maxIterationsPerMove: z.number().int().nullable(),
-            maxSearchDepthPerMove: z.number().int().nullable(),
-            maxSecondsPerMove: z.number().nullable(),
-          }),
-          numberOfPlayer: z.number().int().positive(),
+          numberOfAgent: z.number().int().positive(),
           registeredAgentName: z.string(),
         })
-        .loose(),
+        .strict(),
     ),
     countOfTrialsRequested: z.number().int().positive(),
     maxTurnsPerPlayer: z.number().int().positive().nullable(),
@@ -48,8 +34,22 @@ type ConfigurationOfSimulationForDisplay = z.infer<
 
 const SCHEMA_OF_PLAYER_TO_AGENT_MAPPING = z
   .object({
+    numberOfAgent: z.number().int().positive(),
     numberOfPlayer: z.number().int().positive(),
-    slotOfAgent: z.number().int().nonnegative(),
+  })
+  .strict();
+
+const SCHEMA_OF_PLAYER_RANK = z
+  .object({
+    numberOfPlayer: z.number().int().positive(),
+    rank: z.number().positive(),
+  })
+  .strict();
+
+const SCHEMA_OF_AGENT_RANK = z
+  .object({
+    numberOfAgent: z.number().int().positive(),
+    rank: z.number().positive(),
   })
   .strict();
 
@@ -57,19 +57,24 @@ const SCHEMA_OF_RESULT_OF_TRIAL = z
   .object({
     countOfPlayoutMoves: z.number().int().nonnegative(),
     countOfSetupMoves: z.number().int().nonnegative(),
+    decisions: z.array(
+      z
+        .object({
+          decisionIndex: z.number().int().nonnegative(),
+          moveIndex: z.number().int().nonnegative(),
+          numberOfAgent: z.number().int().positive(),
+          numberOfPlayer: z.number().int().positive(),
+        })
+        .strict(),
+    ),
     durationInMilliseconds: z.number().int().nonnegative(),
     endType: z.string().nullable(),
     mappingsOfPlayersToAgentsAtCompletion: z.array(SCHEMA_OF_PLAYER_TO_AGENT_MAPPING),
     mappingsOfPlayersToAgentsAtInitialization: z.array(SCHEMA_OF_PLAYER_TO_AGENT_MAPPING),
+    numberOfWinningAgent: z.number().int().positive().nullable(),
     numberOfWinningPlayer: z.number().int().positive().nullable(),
-    ranking: z.array(
-      z
-        .object({
-          numberOfPlayer: z.number().int().positive(),
-          rank: z.number(),
-        })
-        .strict(),
-    ),
+    ranking: z.array(SCHEMA_OF_PLAYER_RANK),
+    rankingOfAgents: z.array(SCHEMA_OF_AGENT_RANK),
     serializedMoves: z.array(z.string()),
     terminationReason: z.enum([
       "gameEnded",
@@ -84,7 +89,7 @@ const SCHEMA_OF_RESULT_OF_TRIAL = z
       z
         .object({
           countOfDecisions: z.number().int().nonnegative(),
-          slotOfAgent: z.number().int().nonnegative(),
+          numberOfAgent: z.number().int().positive(),
           totalThinkingTimeInMilliseconds: z.number().int().nonnegative(),
         })
         .strict(),

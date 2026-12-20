@@ -1,14 +1,15 @@
 package com.gabdumal.volvelle.service.simulations
 
-import com.gabdumal.volvelle.service.ludii.agents.readIntLimitOrNull
 import com.gabdumal.volvelle.transport.simulations.dto.AgentForTrial
+import com.gabdumal.volvelle.transport.simulations.dto.DecisionOfAgent
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 import other.AI
+import other.context.Context
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
-/** Creates one isolated Ludii agent adapter per assignment and owns its cleanup. */
+/** Creates one isolated Ludii AI instance per configured participant and owns its cleanup. */
 internal class FactoryOfLudiiTrialAgents(
     private val resolveAgent: (String) -> AI?,
 ) {
@@ -19,7 +20,7 @@ internal class FactoryOfLudiiTrialAgents(
         checkpoint: () -> Unit = {},
     ): RuntimeOfAgents {
         val metricsByAgent =
-            request.assignments.associate { it.slotOfAgent.toInt() to MetricsOfAgent() }
+            request.agents.associate { it.numberOfAgent.toInt() to MetricsOfAgent() }
         val runtime =
             RuntimeOfAgents(
                 agents = MutableList<AI?>(countOfPlayers + 1) { null },
@@ -29,20 +30,19 @@ internal class FactoryOfLudiiTrialAgents(
             )
         val initialization =
             runCatching {
-                request.assignments.forEach { assignment ->
+                request.agents.forEach { agent ->
                     checkpoint()
-                    val slot = assignment.slotOfAgent.toInt()
+                    val numberOfAgent = agent.numberOfAgent.toInt()
                     val adapter =
                         createAgentAdapter(
-                            assignment,
-                            metricsByAgent.getValue(slot),
+                            agent,
+                            metricsByAgent.getValue(numberOfAgent),
+                            runtime,
                         )
-                    runtime.agents[slot] = adapter
+                    runtime.agents[numberOfAgent] = adapter
                     runtime.agentsToClose += adapter
-                    adapter.configureDelegate()
-                    adapter.initAI(game, slot)
-                    runtime.timeLimits[slot] =
-                        assignment.configuration.maxSecondsPerMove ?: adapter.defaultMaxSecondsPerMove
+                    adapter.initAI(game, numberOfAgent)
+                    runtime.timeLimits[numberOfAgent] = adapter.nativeMaxSecondsPerMove
                     checkpoint()
                 }
             }
@@ -70,7 +70,7 @@ internal class FactoryOfLudiiTrialAgents(
             }
         }
         runtime.agentsToClose.clear()
-        runtime.agents.indices.forEach { slot -> runtime.agents[slot] = null }
+        runtime.agents.indices.forEach { numberOfAgent -> runtime.agents[numberOfAgent] = null }
 
         val cleanupFailure = failureOfCleanup ?: return
         if (failure != null) {
@@ -78,26 +78,27 @@ internal class FactoryOfLudiiTrialAgents(
                 failure.addSuppressed(cleanupFailure)
             }
         } else {
-            throw IllegalStateException("Ludii could not close all trial agents.", cleanupFailure)
+            throw IllegalStateException("Ludii could not close all Trial agents.", cleanupFailure)
         }
     }
 
     private fun createAgentAdapter(
-        assignment: AgentForTrial,
+        agent: AgentForTrial,
         metrics: MetricsOfAgent,
+        runtime: RuntimeOfAgents,
     ): AgentForExecution {
         val delegate =
-            requireNotNull(resolveAgent(assignment.registeredAgentName)) {
-                "Ludii no longer registers agent '${assignment.registeredAgentName}'."
+            requireNotNull(resolveAgent(agent.registeredAgentName)) {
+                "Ludii no longer registers agent '${agent.registeredAgentName}'."
             }
-        return AgentForExecution(assignment, delegate, metrics)
+        return AgentForExecution(agent, delegate, metrics, runtime)
     }
 }
 
-/** Metrics are shared by the agent adapter and the result mapper. */
+/** Metrics and decision history belong to one agent participant in one Trial. */
 internal class MetricsOfAgent {
-    val countOfDecisions = AtomicInteger(0)
     val totalNanos = AtomicLong(0L)
+    val decisions = ConcurrentLinkedQueue<DecisionOfAgent>()
 }
 
 internal class RuntimeOfAgents(
@@ -105,14 +106,43 @@ internal class RuntimeOfAgents(
     val timeLimits: DoubleArray,
     val metricsByAgent: Map<Int, MetricsOfAgent>,
     internal val agentsToClose: MutableList<AI>,
-)
+) {
+    private val nextDecisionIndex = AtomicLong(0L)
+
+    fun recordDecision(
+        numberOfAgent: Int,
+        numberOfPlayer: Int,
+        context: Context,
+    ) {
+        val decisionIndex = nextDecisionIndex.getAndIncrement()
+        val metrics =
+            requireNotNull(metricsByAgent[numberOfAgent]) {
+                "Ludii requested an unconfigured agent participant: $numberOfAgent."
+            }
+        metrics.decisions.add(
+            DecisionOfAgent(
+                decisionIndex = decisionIndex,
+                moveIndex = context.trial().numMoves().toLong(),
+                numberOfPlayer = numberOfPlayer.toLong(),
+                numberOfAgent = numberOfAgent.toLong(),
+            ),
+        )
+    }
+
+    fun decisions(): List<DecisionOfAgent> =
+        metricsByAgent.values
+            .flatMap { it.decisions.toList() }
+            .sortedBy(DecisionOfAgent::decisionIndex)
+}
 
 private class AgentForExecution(
-    private val assignment: AgentForTrial,
+    agent: AgentForTrial,
     private val delegate: AI,
     private val metrics: MetricsOfAgent,
+    private val runtime: RuntimeOfAgents,
 ) : AI() {
     private val isClosed = AtomicBoolean(false)
+    private val numberOfAgent = agent.numberOfAgent.toInt()
 
     init {
         setWantsCheatRNG(delegate.wantsCheatRNG())
@@ -123,43 +153,29 @@ private class AgentForExecution(
         delegate.setWantsCheatRNG(value)
     }
 
-    val defaultMaxSecondsPerMove: Double
+    val nativeMaxSecondsPerMove: Double
         get() = delegate.maxSecondsPerMove()
-
-    fun configureDelegate() {
-        assignment.configuration.leniency?.let(delegate::setLeniency)
-    }
 
     override fun initAI(
         game: game.Game,
         playerID: Int,
     ) {
         delegate.initAI(game, playerID)
+        setWantsCheatRNG(delegate.wantsCheatRNG())
     }
 
     override fun selectAction(
         game: game.Game,
-        context: other.context.Context,
+        context: Context,
         maxSeconds: Double,
         maxIterations: Int,
         maxDepth: Int,
     ): other.move.Move {
-        val configuredMaxSecondsPerMove = assignment.configuration.maxSecondsPerMove
-        val configuredMaxIterationsPerMove = assignment.configuration.maxIterationsPerMove
-        val configuredMaxSearchDepthPerMove = assignment.configuration.maxSearchDepthPerMove
-        val seconds = configuredMaxSecondsPerMove ?: maxSeconds
-        val iterations =
-            configuredMaxIterationsPerMove
-                ?: delegate.readIntLimitOrNull("maxIterationsPerMove")
-                ?: maxIterations
-        val depth =
-            configuredMaxSearchDepthPerMove
-                ?: delegate.readIntLimitOrNull("maxSearchDepthPerMove")
-                ?: maxDepth
-        metrics.countOfDecisions.incrementAndGet()
+        val numberOfPlayer = DispatchOfLudiiAgents.numberOfPlayerForAgent(context, numberOfAgent)
+        runtime.recordDecision(numberOfAgent, numberOfPlayer, context)
         val startedAt = System.nanoTime()
         return try {
-            delegate.selectAction(game, context, seconds, iterations, depth)
+            delegate.selectAction(game, context, maxSeconds, maxIterations, maxDepth)
         } finally {
             metrics.totalNanos.addAndGet(System.nanoTime() - startedAt)
         }

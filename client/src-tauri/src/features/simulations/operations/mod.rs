@@ -1,21 +1,15 @@
-use std::collections::BTreeMap;
-
 use thiserror::Error;
 
 use crate::shared::domain::ids::IdOfVariant;
 
 pub use super::persistence::{ClaimOfTrial, RunningTrialAttempt, SimulationWithAncestry};
 
-use super::{
-    model::{ConfigurationOfAgent, DefaultsOfAgent},
-    persistence::ErrorOfSimulationPersistence,
-};
+use super::persistence::ErrorOfSimulationPersistence;
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct AssignmentRequestedByUser {
-    pub number_of_player: u32,
+pub struct AgentParticipantRequestedByUser {
+    pub number_of_agent: u32,
     pub registered_agent_name: String,
-    pub configuration: ConfigurationOfAgent,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -25,12 +19,21 @@ pub struct RequestToCreateSimulation {
     pub notes: String,
     pub count_of_trials_requested: u32,
     pub max_turns_per_player: Option<i32>,
-    pub assignments: Vec<AssignmentRequestedByUser>,
+    pub agents: Vec<AgentParticipantRequestedByUser>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct StatisticsOfPlayerInSimulation {
     pub number_of_player: u32,
+    pub count_of_completed_trials: u32,
+    pub count_of_wins: u32,
+    pub count_of_first_places: u32,
+    pub average_rank: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct StatisticsOfAgentInSimulation {
+    pub number_of_agent: u32,
     pub count_of_completed_trials: u32,
     pub count_of_wins: u32,
     pub count_of_first_places: u32,
@@ -63,8 +66,10 @@ pub struct SummaryOfSimulation {
     pub average_duration_in_milliseconds: Option<f64>,
     /// Mean recorded setup + playout moves over trials that returned a result.
     pub average_count_of_moves: Option<f64>,
-    /// Outcome statistics are player-indexed because Ludii rankings are indexed by player.
+    /// Primary role statistics, using Ludii's Player-indexed rankings.
     pub players: Vec<StatisticsOfPlayerInSimulation>,
+    /// Supplementary participant statistics derived through each Trial's effective mapping.
+    pub agents: Vec<StatisticsOfAgentInSimulation>,
 }
 
 /// Facts returned by the trusted Ludii runtime, not supplied by the frontend.
@@ -72,7 +77,6 @@ pub struct SummaryOfSimulation {
 pub struct MetadataOfExecutionEnvironment {
     pub version_of_ludii: String,
     pub version_of_java: String,
-    pub defaults_of_agents: BTreeMap<String, DefaultsOfAgent>,
 }
 
 #[derive(Debug, Error)]

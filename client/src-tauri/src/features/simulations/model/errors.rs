@@ -15,16 +15,12 @@ pub enum ErrorOfSimulation {
     InvalidMaximumTurnLimit,
     #[error("The variant snapshot is invalid.")]
     InvalidVariantSnapshot,
-    #[error("At least one player assignment is required.")]
-    InvalidPlayerCount,
-    #[error("Agent assignments must cover player positions 1 through N exactly once.")]
-    InvalidAgentAssignments,
+    #[error("At least one Agent participant is required.")]
+    InvalidAgentCount,
+    #[error("Agent participants must cover agent numbers 1 through N exactly once.")]
+    InvalidAgentParticipants,
     #[error("An agent registry name cannot be blank.")]
     InvalidAgentName,
-    #[error(
-        "Agent resource limits must be positive values supported by Ludii's signed 32-bit API."
-    )]
-    InvalidAgentLimit,
     #[error("Ludii and Java runtime versions are required.")]
     MissingRuntimeVersion,
     #[error("The persisted simulation configuration fingerprint does not match its snapshot.")]
@@ -48,8 +44,6 @@ pub enum ErrorOfSimulation {
         "Per-player turn counts must contain at most one entry per valid player number and respect the configured cap."
     )]
     InvalidTrialTurnCounts,
-    #[error("The trial's initial player-to-agent mapping does not match its assignments.")]
-    InvalidInitialPlayerAgentMapping,
     #[error(
         "The trial result contains an invalid or incomplete player-to-agent mapping or agent timing entry."
     )]

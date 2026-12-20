@@ -206,7 +206,14 @@ struct RowOfTrialAggregates {
 pub async fn get_trial_aggregates(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
-) -> Result<(AggregateOfTrials, Vec<AggregateOfPlayerOutcomes>), ErrorOfSimulationPersistence> {
+) -> Result<
+    (
+        AggregateOfTrials,
+        Vec<AggregateOfPlayerOutcomes>,
+        Vec<AggregateOfAgentOutcomes>,
+    ),
+    ErrorOfSimulationPersistence,
+> {
     let row = sqlx::query_as::<_, RowOfTrialAggregates>(
         "SELECT \
            COUNT(*) FILTER (WHERE status = 'pending') AS count_of_pending, \
@@ -265,7 +272,31 @@ pub async fn get_trial_aggregates(
             })
         })
         .collect::<Result<Vec<_>, ErrorOfSimulationPersistence>>()?;
-    Ok((aggregate, players))
+
+    let rows = sqlx::query_as::<_, (i64, i64, i64, i64, Option<f64>)>(
+        "SELECT outcome.number_of_agent, COUNT(*), SUM(outcome.is_winner), \
+         SUM(outcome.is_first_place), AVG(outcome.rank) \
+         FROM trial_agent_outcomes AS outcome \
+         INNER JOIN trials_of_simulation AS trial ON trial.id = outcome.id_of_trial \
+         WHERE trial.id_of_simulation = ? AND trial.status = 'completed' \
+         GROUP BY outcome.number_of_agent ORDER BY outcome.number_of_agent",
+    )
+    .bind(id_of_simulation.to_string())
+    .fetch_all(database)
+    .await?;
+    let agents = rows
+        .into_iter()
+        .map(|(agent, count, wins, first_places, average_rank)| {
+            Ok(AggregateOfAgentOutcomes {
+                number_of_agent: to_u32(agent)?,
+                count_of_completed_trials: to_u32(count)?,
+                count_of_wins: to_u32(wins)?,
+                count_of_first_places: to_u32(first_places)?,
+                average_rank,
+            })
+        })
+        .collect::<Result<Vec<_>, ErrorOfSimulationPersistence>>()?;
+    Ok((aggregate, players, agents))
 }
 
 pub async fn has_pending_trial(
@@ -546,6 +577,30 @@ async fn finish_trial_with_attempt_status(
                     .bind(i64::from(result.number_of_winning_player == Some(rank.number_of_player)))
                     .bind(i64::from((rank.rank - 1.0).abs() < f64::EPSILON))
                     .execute(&mut *transaction).await?;
+            }
+            for rank in &result.ranking_of_agents {
+                sqlx::query(
+                    "INSERT INTO trial_agent_outcomes (id_of_trial, number_of_agent, rank, is_winner, is_first_place) VALUES (?, ?, ?, ?, ?)",
+                )
+                .bind(&id_of_trial)
+                .bind(i64::from(rank.number_of_agent))
+                .bind(rank.rank)
+                .bind(i64::from(result.number_of_winning_agent == Some(rank.number_of_agent)))
+                .bind(i64::from((rank.rank - 1.0).abs() < f64::EPSILON))
+                .execute(&mut *transaction)
+                .await?;
+            }
+            for decision in &result.decisions {
+                sqlx::query(
+                    "INSERT INTO trial_decisions (id_of_trial, decision_index, move_index, number_of_player, number_of_agent) VALUES (?, ?, ?, ?, ?)",
+                )
+                .bind(&id_of_trial)
+                .bind(i64::from(decision.decision_index))
+                .bind(i64::from(decision.move_index))
+                .bind(i64::from(decision.number_of_player))
+                .bind(i64::from(decision.number_of_agent))
+                .execute(&mut *transaction)
+                .await?;
             }
         }
     }

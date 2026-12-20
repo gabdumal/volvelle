@@ -3,7 +3,7 @@ use std::{collections::BTreeSet, time::Instant};
 use tauri::State;
 
 use crate::{
-    integrations::ludii::{DiscoveryOfLudiiAgentsForGame, LudiiRegisteredAgent, RuntimeOfLudii},
+    integrations::ludii::{DiscoveryOfLudiiAgentsForGame, RuntimeOfLudii},
     shared::domain::ids::{IdOfSimulation, IdOfVariant, parse_typed_id},
 };
 
@@ -17,7 +17,6 @@ use super::{
         TrialInSimulationList,
     },
     errors::{CommandErrorOfSimulation, ErrorOfSimulationCommand},
-    model::DefaultsOfAgent,
     operations::{self, ErrorOfSimulationOperation, MetadataOfExecutionEnvironment},
     persistence,
 };
@@ -69,8 +68,7 @@ where
     }
 }
 
-/// Returns the player count and compatible agent names required by the create form.
-/// The richer discovery record stays inside Rust for create-time validation and snapshotting.
+/// Returns the game's player count and compatible registered strategies for Simulation creation.
 #[tauri::command]
 pub async fn list_ludii_agents_for_variant(
     state: State<'_, sqlx::SqlitePool>,
@@ -112,36 +110,6 @@ pub async fn list_ludii_agents_for_variant(
 }
 
 #[tauri::command]
-pub async fn inspect_ludii_agents_for_variant(
-    state: State<'_, sqlx::SqlitePool>,
-    ludii_runtime: State<'_, RuntimeOfLudii>,
-    id_of_variant: String,
-    registered_names: Vec<String>,
-) -> Result<Vec<LudiiRegisteredAgent>, CommandErrorOfSimulation> {
-    let id_of_variant = parse_id_of_variant(&id_of_variant)?;
-    let variant = persistence::get_variant_snapshot(state.inner(), id_of_variant)
-        .await
-        .map_err(|error| ErrorOfSimulationCommand::Operation(error.into()))?;
-    let requested_names = unique_registered_agent_names(&registered_names);
-    let runtime = (*ludii_runtime).clone();
-    let content_of_source = variant.content_of_source;
-    let selections = variant.selections;
-
-    run_ludii_operation_on_blocking_pool("agent_inspection", move || {
-        let discovery = runtime
-            .list_agents_for_game(&content_of_source, &selections)
-            .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)?;
-        ensure_agents_are_compatible(&discovery, &requested_names)?;
-
-        runtime
-            .inspect_agents(&requested_names)
-            .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)
-    })
-    .await
-    .map_err(Into::into)
-}
-
-#[tauri::command]
 pub async fn create_simulation(
     state: State<'_, sqlx::SqlitePool>,
     ludii_runtime: State<'_, RuntimeOfLudii>,
@@ -156,51 +124,40 @@ pub async fn create_simulation(
         .map_err(|error| ErrorOfSimulationCommand::Operation(error.into()))?;
     let requested_names = unique_registered_agent_names(
         &request
-            .assignments
+            .agents
             .iter()
-            .map(|assignment| assignment.registered_agent_name.clone())
+            .map(|agent| agent.registered_agent_name.clone())
             .collect::<Vec<_>>(),
     );
     let runtime = (*ludii_runtime).clone();
     let content_of_source = variant.content_of_source.clone();
     let selections = variant.selections.clone();
-    let (runtime_agents, inspected_agents) =
+    let runtime_agents =
         run_ludii_operation_on_blocking_pool("simulation_creation_preparation", move || {
             let runtime_agents = runtime
                 .list_agents_for_game(&content_of_source, &selections)
                 .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)?;
             ensure_agents_are_compatible(&runtime_agents, &requested_names)?;
-            let inspected_agents = runtime
-                .inspect_agents(&requested_names)
-                .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)?;
-
-            Ok((runtime_agents, inspected_agents))
+            Ok(runtime_agents)
         })
         .await?;
 
-    let inspected_agents = inspected_agents
-        .into_iter()
-        .filter(|agent| agent.error.is_none())
-        .collect::<Vec<_>>();
-    let defaults_of_agents = inspected_agents
-        .into_iter()
-        .map(|agent| {
-            (
-                agent.registered_name,
-                DefaultsOfAgent {
-                    max_seconds_per_move: agent.default_max_seconds_per_move,
-                    max_iterations_per_move: agent.default_max_iterations_per_move,
-                    max_search_depth_per_move: agent.default_max_search_depth_per_move,
-                    leniency: agent.default_leniency,
-                },
-            )
-        })
-        .collect();
+    let count_of_agents = usize::try_from(runtime_agents.count_of_players).map_err(|_| {
+        ErrorOfSimulationCommand::RuntimeUnavailable(format!(
+            "Ludii reported an invalid player count: {}.",
+            runtime_agents.count_of_players
+        ))
+    })?;
+    if request.agents.len() != count_of_agents {
+        return Err(ErrorOfSimulationCommand::InvalidRequest(format!(
+            "The game requires exactly {count_of_agents} Agent participants."
+        ))
+        .into());
+    }
 
     let metadata = MetadataOfExecutionEnvironment {
         version_of_ludii: runtime_agents.version,
         version_of_java: runtime_agents.java_version,
-        defaults_of_agents,
     };
 
     let _activation_guard = coordinator.lock_activation().await;
@@ -515,11 +472,7 @@ mod tests {
             java_version: "25".to_owned(),
             name_of_game: "Tic-Tac-Toe".to_owned(),
             count_of_players: 2,
-            is_alternating: true,
-            is_simultaneous: false,
-            is_stochastic: false,
             registered_agent_names: vec!["Random".to_owned()],
-            notes: Vec::new(),
         };
 
         assert!(ensure_agents_are_compatible(&discovery, &["Random".to_owned()]).is_ok());
