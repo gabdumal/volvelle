@@ -17,10 +17,18 @@ interface ErrorOfLifecycleAction {
 }
 
 const useSimulationDetails = (simulation: ResponseOfSimulationDetails) => {
-  const summaryQuery = useQuery(queriesOfSimulation.summary(simulation.id));
+  const isActive = isActiveStatusOfSimulation(simulation.status);
+  const progressQuery = useQuery({
+    ...queriesOfSimulation.progress(simulation.id),
+    enabled: isActive,
+  });
+  const summaryQuery = useQuery({
+    ...queriesOfSimulation.summary(simulation.id),
+    enabled: !isActive,
+  });
   const trialsQuery = useQuery({
     ...queriesOfSimulation.trials(simulation.id),
-    enabled: !isActiveStatusOfSimulation(simulation.status),
+    enabled: !isActive,
   });
   const [recordedErrorOfLifecycleAction, setRecordedErrorOfLifecycleAction] =
     useState<ErrorOfLifecycleAction | null>(null);
@@ -63,6 +71,9 @@ const useSimulationDetails = (simulation: ResponseOfSimulationDetails) => {
     mutation.mutate();
   };
 
+  const retryProgress = async (): Promise<void> => {
+    await (isActive ? progressQuery : summaryQuery).refetch({ throwOnError: true });
+  };
   const retrySummary = async (): Promise<void> => {
     await summaryQuery.refetch({ throwOnError: true });
   };
@@ -82,6 +93,8 @@ const useSimulationDetails = (simulation: ResponseOfSimulationDetails) => {
       executeLifecycleAction(resumeMutation);
     },
     isPendingMutation,
+    progressQuery,
+    retryProgress,
     retrySummary,
     retryTrials,
     summaryQuery,

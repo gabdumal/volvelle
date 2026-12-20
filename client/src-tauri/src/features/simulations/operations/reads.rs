@@ -60,8 +60,6 @@ pub async fn get_simulation_progress(
     let counts = persistence::get_trial_progress_counts(database, id_of_simulation).await?;
 
     Ok(super::ProgressOfSimulation {
-        status: counts.status,
-        count_of_trials_requested: counts.count_of_trials_requested,
         count_of_pending_trials: counts.pending,
         count_of_running_trials: counts.running,
         count_of_completed_trials: counts.completed,
@@ -104,7 +102,6 @@ pub async fn get_simulation_summary(
         .collect();
 
     Ok(SummaryOfSimulation {
-        count_of_trials_requested: simulation.configuration().count_of_trials_requested,
         count_of_pending_trials: aggregate.count_of_pending,
         count_of_running_trials: aggregate.count_of_running,
         count_of_completed_trials: aggregate.count_of_completed,

@@ -1,6 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 
-import { IconHistory, IconHistoryOff, IconSearch } from "@tabler/icons-react";
+import { IconHistory, IconSearch } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { createColumnHelper } from "@tanstack/react-table";
 import { useMemo } from "react";
@@ -9,10 +9,6 @@ import type { TrialInSimulationList_Serialize } from "@/shared/api/generated/sim
 import type { FeaturesOfDataTable } from "@/shared/components/collections/data-table/core/features-of-data-table";
 import type { OptionOfSelectWithLabel } from "@/shared/components/collections/select-with-label";
 
-import {
-  type StatusOfSimulation,
-  isActiveStatusOfSimulation,
-} from "@/features/simulations/model/status-of-simulation";
 import { compareStatusesOfTrial } from "@/features/simulations/model/status-of-trial";
 import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/route";
 import { ButtonForEntityName } from "@/shared/components/collections/button-for-entity-name";
@@ -219,36 +215,16 @@ const OPTIONS_OF_TRIAL_STATUS_FILTER: readonly OptionOfSelectWithLabel[] = [
   { label: "Skipped", value: "skipped" },
 ];
 
-const PRESENTATION_OF_TRIAL_HISTORY_BY_ACTIVE_STATUS = {
-  pausing: {
-    description:
-      "The simulation is finishing its active trials before pausing. Trial history will appear when it has paused.",
-    title: "Simulation is pausing",
-  },
-  queued: {
-    description:
-      "This simulation is waiting for an execution slot. Trial history will appear after execution pauses or finishes.",
-    title: "Simulation is queued",
-  },
-  running: {
-    description:
-      "Trial records are hidden while execution is active. Follow the live progress above, or pause the simulation to inspect completed trials.",
-    title: "Simulation is running",
-  },
-} satisfies Record<"pausing" | "queued" | "running", { description: string; title: string }>;
-
 interface PropsOfSectionOfSimulationTrialHistory {
   idOfSimulation: string;
   onRetry: () => Promise<void>;
   query: UseQueryResult<TrialInSimulationList_Serialize[]>;
-  status: StatusOfSimulation;
 }
 
 const SectionOfSimulationTrialHistory = ({
   idOfSimulation,
   onRetry,
   query,
-  status,
 }: PropsOfSectionOfSimulationTrialHistory) => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
   const columnsOfTrial = useMemo(
@@ -264,20 +240,6 @@ const SectionOfSimulationTrialHistory = ({
   const trials = query.data ?? [];
 
   const contentOfTrials = (() => {
-    if (isActiveStatusOfSimulation(status)) {
-      return (
-        <Feedback
-          assertive={false}
-          border="dashed"
-          description={PRESENTATION_OF_TRIAL_HISTORY_BY_ACTIVE_STATUS[status].description}
-          headingLevel="h3"
-          icon={<IconHistoryOff />}
-          title={PRESENTATION_OF_TRIAL_HISTORY_BY_ACTIVE_STATUS[status].title}
-          tone="muted"
-        />
-      );
-    }
-
     if (!query.data) {
       if (query.isPending) {
         return (

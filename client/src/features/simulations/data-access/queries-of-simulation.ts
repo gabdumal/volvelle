@@ -3,7 +3,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { apiOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
 import { parseResultOfTrial } from "@/features/simulations/data-access/schemas-of-simulation";
 
-const MILLISECONDS_BETWEEN_WORKER_USAGE_REFRESHES = 2_000;
+const MILLISECONDS_BETWEEN_QUEUE_STATUS_REFRESHES = 2_000;
 const keysOfSimulation = {
   agentConfigurations: (idOfVariant: string, registeredNames: readonly string[]) =>
     ["simulations", "agent-configurations", idOfVariant, ...registeredNames] as const,
@@ -14,6 +14,8 @@ const keysOfSimulation = {
   details: () => ["simulations", "detail"] as const,
   list: (idOfVariant: string) => ["simulations", "list", idOfVariant] as const,
   lists: () => ["simulations", "list"] as const,
+  progress: (idOfSimulation: string) => ["simulations", "progress", idOfSimulation] as const,
+  progresses: () => ["simulations", "progress"] as const,
   queue: () => ["simulations", "queue"] as const,
   queueStatus: () => ["simulations", "queue-status"] as const,
   summaries: () => ["simulations", "summary"] as const,
@@ -54,6 +56,11 @@ const queriesOfSimulation = {
       queryFn: async () => await apiOfSimulation.listQueued(),
       queryKey: keysOfSimulation.queue(),
     }),
+  progress: (idOfSimulation: string) =>
+    queryOptions({
+      queryFn: async () => await apiOfSimulation.getProgress(idOfSimulation),
+      queryKey: keysOfSimulation.progress(idOfSimulation),
+    }),
   queueStatus: () =>
     queryOptions({
       queryFn: async () => await apiOfSimulation.getQueueStatus(),
@@ -77,4 +84,4 @@ const queriesOfSimulation = {
     }),
 };
 
-export { keysOfSimulation, MILLISECONDS_BETWEEN_WORKER_USAGE_REFRESHES, queriesOfSimulation };
+export { keysOfSimulation, MILLISECONDS_BETWEEN_QUEUE_STATUS_REFRESHES, queriesOfSimulation };

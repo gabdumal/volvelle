@@ -21,7 +21,7 @@ Do not optimize hypothetical performance problems. A performance mechanism belon
 - Rust owns durable state and Simulation scheduling. One Tokio semaphore admits Trial work; one supervised Ludii JVM executes it. Pause drains admitted Trials before acknowledging the paused state; shutdown drains the active Simulation before closing the worker and database.
 - Kotlin bridges asynchronous RPC to synchronous Ludii execution with the Java executor/future model.
 - TanStack Router loaders fetch data required by a route. Components, breadcrumbs, links, and tables read the same TanStack Query cache entries through the corresponding query options.
-- Mutations update or invalidate affected query keys. Backend events notify the frontend about autonomous Simulation lifecycle and progress changes.
+- Mutations update or invalidate affected query keys. Backend lifecycle events invalidate durable Simulation data; compact progress events update only the active progress query, without frontend progress polling. Full result aggregates and Trial history are fetched only after a Simulation becomes inactive. Queue-status polling runs only while a Simulation is active, for live leased-slot usage; lifecycle and activation events invalidate the active Simulation ID, and idle leased-slot usage is zero.
 - SQLite is authoritative. Frontend caches are derived and are reconciled through mutations and backend events.
 - Keep saved server state in TanStack Query. React local state should represent an actual unsaved draft or transient UI interaction; do not mirror Query data through synchronization effects.
 

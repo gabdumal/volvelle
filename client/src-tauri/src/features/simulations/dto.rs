@@ -191,7 +191,6 @@ pub struct SimulationInQueue {
 #[serde(rename_all = "camelCase")]
 pub struct ResponseOfSimulationQueueStatus {
     pub id_of_active_simulation: Option<String>,
-    pub count_of_queued_simulations: u32,
     pub count_of_leased_trial_slots: u32,
     pub trial_slot_capacity: u32,
 }
@@ -247,10 +246,35 @@ pub struct PlayerStatisticsInSimulationSummary {
     pub average_rank: Option<f64>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ResponseOfSimulationProgress {
+    pub count_of_pending_trials: u32,
+    pub count_of_running_trials: u32,
+    pub count_of_completed_trials: u32,
+    pub count_of_truncated_trials: u32,
+    pub count_of_cancelled_trials: u32,
+    pub count_of_failed_trials: u32,
+    pub count_of_skipped_trials: u32,
+}
+
+impl From<super::operations::ProgressOfSimulation> for ResponseOfSimulationProgress {
+    fn from(progress: super::operations::ProgressOfSimulation) -> Self {
+        Self {
+            count_of_pending_trials: progress.count_of_pending_trials,
+            count_of_running_trials: progress.count_of_running_trials,
+            count_of_completed_trials: progress.count_of_completed_trials,
+            count_of_truncated_trials: progress.count_of_truncated_trials,
+            count_of_cancelled_trials: progress.count_of_cancelled_trials,
+            count_of_failed_trials: progress.count_of_failed_trials,
+            count_of_skipped_trials: progress.count_of_skipped_trials,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ResponseOfSimulationSummary {
-    pub count_of_trials_requested: u32,
     pub count_of_pending_trials: u32,
     pub count_of_running_trials: u32,
     pub count_of_completed_trials: u32,
@@ -267,7 +291,6 @@ pub struct ResponseOfSimulationSummary {
 impl From<super::operations::SummaryOfSimulation> for ResponseOfSimulationSummary {
     fn from(summary: super::operations::SummaryOfSimulation) -> Self {
         Self {
-            count_of_trials_requested: summary.count_of_trials_requested,
             count_of_pending_trials: summary.count_of_pending_trials,
             count_of_running_trials: summary.count_of_running_trials,
             count_of_completed_trials: summary.count_of_completed_trials,

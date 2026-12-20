@@ -85,12 +85,6 @@ pub struct RunningTrialAttempt {
     pub id_of_attempt: IdOfTrialAttempt,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StatusOfSimulationQueue {
-    pub id_of_active_simulation: Option<IdOfSimulation>,
-    pub count_of_queued_simulations: u32,
-}
-
 #[derive(Debug, Error)]
 pub enum ErrorOfSimulationPersistence {
     #[error("Database operation failed: {0}")]

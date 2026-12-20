@@ -2,7 +2,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
 import {
-  MILLISECONDS_BETWEEN_WORKER_USAGE_REFRESHES,
+  MILLISECONDS_BETWEEN_QUEUE_STATUS_REFRESHES,
   queriesOfSimulation,
 } from "@/features/simulations/data-access/queries-of-simulation";
 import { Page } from "@/shared/components/layout/page";
@@ -14,7 +14,10 @@ import { SectionOfWaitingQueue } from "./-sections/section-of-waiting-queue";
 const OverviewOfSimulationQueue = () => {
   const queryOfQueueStatus = useSuspenseQuery({
     ...queriesOfSimulation.queueStatus(),
-    refetchInterval: MILLISECONDS_BETWEEN_WORKER_USAGE_REFRESHES,
+    refetchInterval: (query) =>
+      query.state.data?.idOfActiveSimulation === null
+        ? false
+        : MILLISECONDS_BETWEEN_QUEUE_STATUS_REFRESHES,
   });
   const queryOfQueue = useSuspenseQuery(queriesOfSimulation.queue());
 

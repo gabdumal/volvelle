@@ -2,10 +2,7 @@ use std::collections::BTreeMap;
 
 use thiserror::Error;
 
-use crate::{
-    features::simulations::model::StatusOfSimulation,
-    shared::domain::ids::{IdOfSimulation, IdOfVariant},
-};
+use crate::shared::domain::ids::IdOfVariant;
 
 pub use super::persistence::{ClaimOfTrial, RunningTrialAttempt, SimulationWithAncestry};
 
@@ -40,16 +37,8 @@ pub struct StatisticsOfPlayerInSimulation {
     pub average_rank: Option<f64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StatusOfSimulationQueue {
-    pub id_of_active_simulation: Option<IdOfSimulation>,
-    pub count_of_queued_simulations: u32,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProgressOfSimulation {
-    pub status: StatusOfSimulation,
-    pub count_of_trials_requested: u32,
     pub count_of_pending_trials: u32,
     pub count_of_running_trials: u32,
     pub count_of_completed_trials: u32,
@@ -61,7 +50,6 @@ pub struct ProgressOfSimulation {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SummaryOfSimulation {
-    pub count_of_trials_requested: u32,
     pub count_of_pending_trials: u32,
     pub count_of_running_trials: u32,
     pub count_of_completed_trials: u32,

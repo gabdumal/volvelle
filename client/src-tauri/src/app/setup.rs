@@ -125,6 +125,7 @@ define_command_builders! {
         simulations::commands::get_simulation_queue_status,
         simulations::commands::list_trials_of_simulation,
         simulations::commands::get_trial_result,
+        simulations::commands::get_simulation_progress,
         simulations::commands::get_simulation_summary,
         simulations::commands::pause_simulation,
         simulations::commands::resume_simulation,

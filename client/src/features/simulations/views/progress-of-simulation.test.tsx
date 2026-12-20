@@ -1,9 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vite-plus/test";
 
-import type { ResponseOfSimulationSummary } from "@/shared/api/generated/simulations/commands";
+import type { ResponseOfSimulationProgress } from "@/shared/api/generated/simulations/commands";
 
-import { SUMMARY_OF_SIMULATION } from "@/features/simulations/testing/fixtures-of-simulation";
 import { ProgressOfSimulation } from "@/features/simulations/views/progress-of-simulation";
 
 const COUNT_OF_CANCELLED_TRIALS = 0;
@@ -16,17 +15,15 @@ const COUNT_OF_TRUNCATED_TRIALS = 1;
 const COUNT_OF_TRIALS_REQUESTED = 12;
 const EXPECTED_COUNT_OF_RESOLVED_TRIALS = 6;
 
-const SUMMARY_OF_PROGRESS = {
-  ...SUMMARY_OF_SIMULATION,
+const PROGRESS_OF_SIMULATION = {
   countOfCancelledTrials: COUNT_OF_CANCELLED_TRIALS,
   countOfCompletedTrials: COUNT_OF_COMPLETED_TRIALS,
   countOfFailedTrials: COUNT_OF_FAILED_TRIALS,
   countOfPendingTrials: COUNT_OF_PENDING_TRIALS,
   countOfRunningTrials: COUNT_OF_RUNNING_TRIALS,
   countOfSkippedTrials: COUNT_OF_SKIPPED_TRIALS,
-  countOfTrialsRequested: COUNT_OF_TRIALS_REQUESTED,
   countOfTruncatedTrials: COUNT_OF_TRUNCATED_TRIALS,
-} satisfies ResponseOfSimulationSummary;
+} satisfies ResponseOfSimulationProgress;
 
 const STATUSES_OF_PROGRESS = [
   { label: "Running", value: String(COUNT_OF_RUNNING_TRIALS) },
@@ -39,8 +36,13 @@ const STATUSES_OF_PROGRESS = [
 ] as const;
 
 describe("ProgressOfSimulation", () => {
-  it("uses the requested total and trial-status counts from the summary", () => {
-    render(<ProgressOfSimulation summary={SUMMARY_OF_PROGRESS} />);
+  it("uses the requested total and compact trial-status counts", () => {
+    render(
+      <ProgressOfSimulation
+        countOfTrialsRequested={COUNT_OF_TRIALS_REQUESTED}
+        progress={PROGRESS_OF_SIMULATION}
+      />,
+    );
 
     const progressCount = screen
       .getByRole("progressbar")

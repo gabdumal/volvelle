@@ -216,8 +216,6 @@ impl CoordinatorOfSimulations {
         self.database_changes.publish_simulation_progress(
             crate::infrastructure::database_changes::EventOfSimulationProgress {
                 id_of_simulation: id.to_string(),
-                status: progress.status,
-                count_of_trials_requested: progress.count_of_trials_requested,
                 count_of_pending_trials: progress.count_of_pending_trials,
                 count_of_running_trials: progress.count_of_running_trials,
                 count_of_completed_trials: progress.count_of_completed_trials,

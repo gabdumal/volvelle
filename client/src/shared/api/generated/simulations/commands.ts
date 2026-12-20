@@ -21,6 +21,7 @@ export const commands = {
 	getSimulationQueueStatus: (options?: InvokeOptions) => typedError<ResponseOfSimulationQueueStatus_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation_queue_status", undefined, options)),
 	listTrialsOfSimulation: (idOfSimulation: string, options?: InvokeOptions) => typedError<TrialInSimulationList_Serialize[], CommandErrorOfSimulation>(__TAURI_INVOKE("list_trials_of_simulation", { idOfSimulation }, options)),
 	getTrialResult: (idOfSimulation: string, idOfTrial: string, options?: InvokeOptions) => typedError<string | null, CommandErrorOfSimulation>(__TAURI_INVOKE("get_trial_result", { idOfSimulation, idOfTrial }, options)),
+	getSimulationProgress: (idOfSimulation: string, options?: InvokeOptions) => typedError<ResponseOfSimulationProgress, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation_progress", { idOfSimulation }, options)),
 	getSimulationSummary: (idOfSimulation: string, options?: InvokeOptions) => typedError<ResponseOfSimulationSummary_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("get_simulation_summary", { idOfSimulation }, options)),
 	pauseSimulation: (id: string, options?: InvokeOptions) => typedError<ResponseOfSimulationLifecycle_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("pause_simulation", { id }, options)),
 	resumeSimulation: (id: string, options?: InvokeOptions) => typedError<ResponseOfSimulationLifecycle_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("resume_simulation", { id }, options)),
@@ -272,18 +273,26 @@ export type ResponseOfSimulationLifecycle_Serialize = {
 	finishedAt: string | null,
 };
 
+export type ResponseOfSimulationProgress = {
+	countOfPendingTrials: number,
+	countOfRunningTrials: number,
+	countOfCompletedTrials: number,
+	countOfTruncatedTrials: number,
+	countOfCancelledTrials: number,
+	countOfFailedTrials: number,
+	countOfSkippedTrials: number,
+};
+
 export type ResponseOfSimulationQueueStatus = ResponseOfSimulationQueueStatus_Serialize | ResponseOfSimulationQueueStatus_Deserialize;
 
 export type ResponseOfSimulationQueueStatus_Deserialize = {
 	idOfActiveSimulation?: string | null,
-	countOfQueuedSimulations: number,
 	countOfLeasedTrialSlots: number,
 	trialSlotCapacity: number,
 };
 
 export type ResponseOfSimulationQueueStatus_Serialize = {
 	idOfActiveSimulation: string | null,
-	countOfQueuedSimulations: number,
 	countOfLeasedTrialSlots: number,
 	trialSlotCapacity: number,
 };
@@ -291,7 +300,6 @@ export type ResponseOfSimulationQueueStatus_Serialize = {
 export type ResponseOfSimulationSummary = ResponseOfSimulationSummary_Serialize | ResponseOfSimulationSummary_Deserialize;
 
 export type ResponseOfSimulationSummary_Deserialize = {
-	countOfTrialsRequested: number,
 	countOfPendingTrials: number,
 	countOfRunningTrials: number,
 	countOfCompletedTrials: number,
@@ -306,7 +314,6 @@ export type ResponseOfSimulationSummary_Deserialize = {
 };
 
 export type ResponseOfSimulationSummary_Serialize = {
-	countOfTrialsRequested: number,
 	countOfPendingTrials: number,
 	countOfRunningTrials: number,
 	countOfCompletedTrials: number,

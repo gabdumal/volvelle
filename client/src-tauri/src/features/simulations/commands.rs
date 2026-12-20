@@ -12,8 +12,9 @@ use super::{
     dto::{
         LudiiAgentsForGame, RequestToCreateSimulation, RequestToUpdateSimulationAnnotations,
         ResponseOfSimulationCreation, ResponseOfSimulationDetails, ResponseOfSimulationLifecycle,
-        ResponseOfSimulationQueueStatus, ResponseOfSimulationSummary, ResponseOfSimulationUpdate,
-        SimulationInQueue, SimulationInVariantList, TrialInSimulationList,
+        ResponseOfSimulationProgress, ResponseOfSimulationQueueStatus, ResponseOfSimulationSummary,
+        ResponseOfSimulationUpdate, SimulationInQueue, SimulationInVariantList,
+        TrialInSimulationList,
     },
     errors::{CommandErrorOfSimulation, ErrorOfSimulationCommand},
     model::DefaultsOfAgent,
@@ -374,8 +375,7 @@ pub async fn get_simulation_queue_status(
         })?;
     let (count_of_leased_trial_slots, trial_slot_capacity) = coordinator.trial_slot_occupancy();
     Ok(ResponseOfSimulationQueueStatus {
-        id_of_active_simulation: status.id_of_active_simulation.map(|id| id.to_string()),
-        count_of_queued_simulations: status.count_of_queued_simulations,
+        id_of_active_simulation: status.map(|id| id.to_string()),
         count_of_leased_trial_slots,
         trial_slot_capacity,
     })
@@ -410,6 +410,18 @@ pub async fn get_trial_result(
     })?;
     operations::get_trial_result_payload(state.inner(), id_of_simulation, id_of_trial)
         .await
+        .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error)))
+}
+
+#[tauri::command]
+pub async fn get_simulation_progress(
+    state: State<'_, sqlx::SqlitePool>,
+    id_of_simulation: String,
+) -> Result<ResponseOfSimulationProgress, CommandErrorOfSimulation> {
+    let id_of_simulation = parse_id_of_simulation(&id_of_simulation)?;
+    operations::get_simulation_progress(state.inner(), id_of_simulation)
+        .await
+        .map(ResponseOfSimulationProgress::from)
         .map_err(|error| CommandErrorOfSimulation::from(ErrorOfSimulationCommand::Operation(error)))
 }
 

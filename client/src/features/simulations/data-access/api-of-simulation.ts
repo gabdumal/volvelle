@@ -70,6 +70,13 @@ const apiOfSimulation = {
       commandName: "load simulation queue status",
       nameOfResource: "simulation queue status",
     }),
+  getProgress: async (idOfSimulation: string) =>
+    await executeSimulationCommand({
+      command: async () => await commands.getSimulationProgress(idOfSimulation),
+      commandIdentifier: "get_simulation_progress",
+      commandName: "load simulation progress",
+      nameOfResource: "simulation progress",
+    }),
   getSummary: async (idOfSimulation: string) =>
     await executeSimulationCommand({
       command: async () => await commands.getSimulationSummary(idOfSimulation),

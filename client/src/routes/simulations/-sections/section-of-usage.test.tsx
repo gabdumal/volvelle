@@ -18,7 +18,6 @@ vi.mock("@tauri-apps/api/event", () => ({
 type HandlerOfMachineResourceUsage = (event: { payload: unknown }) => void;
 
 const COUNT_OF_LEASED_TRIAL_SLOTS = 6;
-const COUNT_OF_QUEUED_SIMULATIONS = 0;
 const COUNT_OF_TRIAL_SLOT_CAPACITY = 16;
 const CPU_USAGE_PERCENT = 42;
 const COUNT_OF_EXPECTED_LISTENERS = 1;
@@ -38,7 +37,6 @@ const USAGE_OF_MACHINE_RESOURCES = {
 };
 const STATUS_OF_SIMULATION_QUEUE: ResponseOfSimulationQueueStatus_Serialize = {
   countOfLeasedTrialSlots: COUNT_OF_LEASED_TRIAL_SLOTS,
-  countOfQueuedSimulations: COUNT_OF_QUEUED_SIMULATIONS,
   idOfActiveSimulation: "simulation-1",
   trialSlotCapacity: COUNT_OF_TRIAL_SLOT_CAPACITY,
 };

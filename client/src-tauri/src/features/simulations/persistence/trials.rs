@@ -1,6 +1,6 @@
 use crate::shared::domain::ids::IdOfTrialAttempt;
 
-use super::mapping::{parse_simulation_status, parse_termination_reason, parse_trial_status};
+use super::mapping::{parse_termination_reason, parse_trial_status};
 
 use super::*;
 
@@ -125,8 +125,6 @@ pub async fn get_trial_result_payload(
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CountsOfTrialProgress {
-    pub status: StatusOfSimulation,
-    pub count_of_trials_requested: u32,
     pub pending: u32,
     pub running: u32,
     pub completed: u32,
@@ -138,8 +136,6 @@ pub struct CountsOfTrialProgress {
 
 #[derive(Debug, sqlx::FromRow)]
 struct RowOfTrialProgressCounts {
-    status: String,
-    count_of_trials_requested: i64,
     pending: i64,
     running: i64,
     completed: i64,
@@ -149,7 +145,7 @@ struct RowOfTrialProgressCounts {
     skipped: i64,
 }
 
-/// Reads compact columns for coalesced live progress events.
+/// Reads only changing Trial counters for initial progress snapshots and live progress events.
 /// COUNT(*) lets SQLite use the existing status index as a covering index. The query does not
 /// deserialize the frozen Simulation configuration or result payloads.
 pub async fn get_trial_progress_counts(
@@ -157,8 +153,7 @@ pub async fn get_trial_progress_counts(
     id_of_simulation: IdOfSimulation,
 ) -> Result<CountsOfTrialProgress, ErrorOfSimulationPersistence> {
     let row = sqlx::query_as::<_, RowOfTrialProgressCounts>(
-        "SELECT simulation.status, simulation.count_of_trials_requested, \
-           COUNT(*) FILTER (WHERE trial.status = 'pending') AS pending, \
+        "SELECT COUNT(*) FILTER (WHERE trial.status = 'pending') AS pending, \
            COUNT(*) FILTER (WHERE trial.status = 'running') AS running, \
            COUNT(*) FILTER (WHERE trial.status = 'completed') AS completed, \
            COUNT(*) FILTER (WHERE trial.status = 'truncated') AS truncated, \
@@ -184,11 +179,6 @@ pub async fn get_trial_progress_counts(
     };
 
     Ok(CountsOfTrialProgress {
-        status: parse_simulation_status(&row.status)?,
-        count_of_trials_requested: to_count(
-            row.count_of_trials_requested,
-            "Requested Trial count",
-        )?,
         pending: to_count(row.pending, "Pending Trial count")?,
         running: to_count(row.running, "Running Trial count")?,
         completed: to_count(row.completed, "Completed Trial count")?,

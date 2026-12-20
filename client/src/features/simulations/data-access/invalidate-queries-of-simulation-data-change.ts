@@ -21,6 +21,9 @@ const queryKeysOfChange = (
         typeof idOfSimulation === "string"
           ? keysOfSimulation.detail(idOfSimulation)
           : keysOfSimulation.details(),
+        typeof idOfSimulation === "string"
+          ? keysOfSimulation.progress(idOfSimulation)
+          : keysOfSimulation.progresses(),
         typeof idOfVariant === "string"
           ? keysOfSimulation.list(idOfVariant)
           : keysOfSimulation.lists(),

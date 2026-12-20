@@ -1,8 +1,6 @@
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-use crate::features::simulations::model::StatusOfSimulation;
-
 pub const EVENT_OF_SIMULATION_DATA_CHANGE: &str = "simulation-data-changed";
 pub const EVENT_OF_SIMULATION_PROGRESS: &str = "simulation-progress";
 
@@ -29,8 +27,6 @@ pub struct EventOfSimulationDataChanged {
 #[serde(rename_all = "camelCase")]
 pub struct EventOfSimulationProgress {
     pub id_of_simulation: String,
-    pub status: StatusOfSimulation,
-    pub count_of_trials_requested: u32,
     pub count_of_pending_trials: u32,
     pub count_of_running_trials: u32,
     pub count_of_completed_trials: u32,
@@ -82,7 +78,7 @@ impl PublisherOfDatabaseChanges {
         }
     }
 
-    /// Publishes a compact live progress snapshot; clients coalesce refreshes of durable data.
+    /// Publishes compact live Trial counters for active progress views.
     pub fn publish_simulation_progress(&self, event: EventOfSimulationProgress) {
         if let Err(error) = self.application.emit(EVENT_OF_SIMULATION_PROGRESS, event) {
             tracing::warn!(%error, "Could not publish the simulation-progress event");
@@ -97,14 +93,10 @@ mod tests {
     use super::{
         EventOfSimulationDataChanged, EventOfSimulationProgress, ScopeOfSimulationDataChange,
     };
-    use crate::features::simulations::model::StatusOfSimulation;
-
     #[test]
     fn simulation_progress_event_serializes_compact_counts_in_camel_case() {
         let event = EventOfSimulationProgress {
             id_of_simulation: "simulation-1".to_owned(),
-            status: StatusOfSimulation::Running,
-            count_of_trials_requested: 5,
             count_of_pending_trials: 2,
             count_of_running_trials: 1,
             count_of_completed_trials: 1,
@@ -116,7 +108,6 @@ mod tests {
 
         let serialized = serde_json::to_value(event).unwrap();
         assert_eq!(serialized["idOfSimulation"], "simulation-1");
-        assert_eq!(serialized["status"], "running");
         assert_eq!(serialized["countOfRunningTrials"], 1);
         assert_eq!(serialized["countOfCompletedTrials"], 1);
     }

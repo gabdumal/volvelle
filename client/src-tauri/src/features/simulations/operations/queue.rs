@@ -2,7 +2,7 @@ use sqlx::SqlitePool;
 
 use crate::{features::simulations::persistence, shared::domain::ids::IdOfSimulation};
 
-use super::{ErrorOfSimulationOperation, SimulationWithAncestry, StatusOfSimulationQueue};
+use super::{ErrorOfSimulationOperation, SimulationWithAncestry};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct QueuedSimulation {
@@ -18,12 +18,8 @@ pub async fn activate_next_queued_simulation(
 
 pub async fn get_simulation_queue_status(
     database: &SqlitePool,
-) -> Result<StatusOfSimulationQueue, ErrorOfSimulationOperation> {
-    let status = persistence::get_simulation_queue_status(database).await?;
-    Ok(StatusOfSimulationQueue {
-        id_of_active_simulation: status.id_of_active_simulation,
-        count_of_queued_simulations: status.count_of_queued_simulations,
-    })
+) -> Result<Option<IdOfSimulation>, ErrorOfSimulationOperation> {
+    Ok(persistence::get_simulation_queue_status(database).await?)
 }
 
 pub async fn list_queued_simulations(

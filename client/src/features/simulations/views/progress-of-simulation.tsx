@@ -1,4 +1,4 @@
-import type { ResponseOfSimulationSummary } from "@/shared/api/generated/simulations/commands";
+import type { ResponseOfSimulationProgress } from "@/shared/api/generated/simulations/commands";
 
 import { countOfResolvedTrials } from "@/features/simulations/model/utilities-of-simulation";
 import {
@@ -8,27 +8,31 @@ import {
 import { StatusOfProgress } from "@/shared/components/status-of-progress";
 
 interface PropsOfProgressOfSimulation {
-  summary: ResponseOfSimulationSummary;
+  countOfTrialsRequested: number;
+  progress: ResponseOfSimulationProgress;
 }
 
-const ProgressOfSimulation = ({ summary }: PropsOfProgressOfSimulation) => {
-  const countOfResolved = countOfResolvedTrials(summary);
+const ProgressOfSimulation = ({
+  countOfTrialsRequested,
+  progress,
+}: PropsOfProgressOfSimulation) => {
+  const countOfResolved = countOfResolvedTrials(progress);
 
   const statuses = [
-    { label: "Running", value: summary.countOfRunningTrials },
-    { label: "Pending", value: summary.countOfPendingTrials },
-    { label: "Completed", value: summary.countOfCompletedTrials },
-    { label: "Truncated", value: summary.countOfTruncatedTrials },
-    { label: "Failed", value: summary.countOfFailedTrials },
-    { label: "Cancelled", value: summary.countOfCancelledTrials },
-    { label: "Skipped", value: summary.countOfSkippedTrials },
+    { label: "Running", value: progress.countOfRunningTrials },
+    { label: "Pending", value: progress.countOfPendingTrials },
+    { label: "Completed", value: progress.countOfCompletedTrials },
+    { label: "Truncated", value: progress.countOfTruncatedTrials },
+    { label: "Failed", value: progress.countOfFailedTrials },
+    { label: "Cancelled", value: progress.countOfCancelledTrials },
+    { label: "Skipped", value: progress.countOfSkippedTrials },
   ];
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <StatusOfProgress
         concludedTerm="resolved"
-        countOfAll={summary.countOfTrialsRequested}
+        countOfAll={countOfTrialsRequested}
         countOfConcluded={countOfResolved}
         nameOfResource="trials"
       />

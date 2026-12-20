@@ -47,13 +47,11 @@ pub async fn activate_next_queued_simulation(
 
 pub async fn get_simulation_queue_status(
     database: &SqlitePool,
-) -> Result<StatusOfSimulationQueue, ErrorOfSimulationPersistence> {
-    let (active, queued): (Option<String>, i64) = sqlx::query_as(
-        "SELECT \
-          (SELECT id FROM simulations WHERE status IN ('running','pausing') LIMIT 1), \
-          (SELECT COUNT(*) FROM simulations WHERE status = 'queued')",
+) -> Result<Option<IdOfSimulation>, ErrorOfSimulationPersistence> {
+    let active = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM simulations WHERE status IN ('running','pausing') LIMIT 1",
     )
-    .fetch_one(database)
+    .fetch_optional(database)
     .await?;
     let id_of_active_simulation = active
         .map(|id| {
@@ -64,14 +62,7 @@ pub async fn get_simulation_queue_status(
             })
         })
         .transpose()?;
-    Ok(StatusOfSimulationQueue {
-        id_of_active_simulation,
-        count_of_queued_simulations: u32::try_from(queued).map_err(|_| {
-            ErrorOfSimulationPersistence::InvalidStoredData(
-                "The Simulation queue count exceeds the supported range".to_owned(),
-            )
-        })?,
-    })
+    Ok(id_of_active_simulation)
 }
 
 /// Returns dispatchable queued Simulations first, followed by paused Simulations awaiting resume.

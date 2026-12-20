@@ -7,7 +7,10 @@ import { DEFINITION_OF_SIMULATION } from "@/features/simulations/data-access/def
 import { useDeleteMutationOfSimulation } from "@/features/simulations/data-access/mutations-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import { parseConfigurationOfSimulation } from "@/features/simulations/data-access/schemas-of-simulation";
-import { capabilitiesOfSimulationStatus } from "@/features/simulations/model/status-of-simulation";
+import {
+  capabilitiesOfSimulationStatus,
+  isActiveStatusOfSimulation,
+} from "@/features/simulations/model/status-of-simulation";
 import { labelOfVariant } from "@/features/variants/model/utilities-of-variant";
 import { StateOfMissingVariant } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/state-of-missing-variant";
 import { useVariantRouteContext } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/-shared/use-variant-route-context";
@@ -15,8 +18,8 @@ import { Route as RouteOfVariant } from "@/routes/projects/$idOfProject/prototyp
 import { SectionOfSimulationConfiguration } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-configuration";
 import { SectionOfSimulationPlayerAssignments } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-player-assignments";
 import { SectionOfSimulationStatus } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-status";
-import { SectionOfSimulationSummary } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-summary";
-import { SectionOfSimulationTrialHistory } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-trial-history";
+import { SectionOfSimulationOutcomes } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-outcomes";
+import { SectionOfSimulationProgress } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/section-of-simulation-progress";
 import { useSimulationDetails } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/-details/use-simulation-details";
 import { Route as RouteOfSimulation } from "@/routes/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/$idOfSimulation/route";
 import { createAncestorsOfVariant } from "@/routes/projects/-shared/ancestors-of-resource-hierarchy";
@@ -53,6 +56,8 @@ const PageToViewSimulationDetails = ({
     handlePause,
     handleResume,
     isPendingMutation,
+    progressQuery,
+    retryProgress,
     retrySummary,
     retryTrials,
     summaryQuery,
@@ -138,7 +143,11 @@ const PageToViewSimulationDetails = ({
         </EntryOfDescriptionList>
       </SectionOfDetailsOfResource>
 
-      <SectionOfSimulationSummary onRetry={retrySummary} query={summaryQuery} />
+      <SectionOfSimulationProgress
+        countOfTrialsRequested={simulation.countOfTrialsRequested}
+        onRetry={retryProgress}
+        query={isActiveStatusOfSimulation(simulation.status) ? progressQuery : summaryQuery}
+      />
 
       <SectionOfSimulationConfiguration
         configuration={configuration}
@@ -147,10 +156,12 @@ const PageToViewSimulationDetails = ({
 
       <SectionOfSimulationPlayerAssignments configuration={configuration} />
 
-      <SectionOfSimulationTrialHistory
+      <SectionOfSimulationOutcomes
         idOfSimulation={simulation.id}
-        onRetry={retryTrials}
-        query={trialsQuery}
+        onRetryResults={retrySummary}
+        onRetryTrials={retryTrials}
+        queryOfResults={summaryQuery}
+        queryOfTrials={trialsQuery}
         status={simulation.status}
       />
     </Page>

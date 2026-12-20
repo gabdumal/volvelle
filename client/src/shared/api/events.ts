@@ -1,5 +1,3 @@
-import type { StatusOfSimulation } from "@/shared/api/generated/simulations/commands";
-
 /**
  * Event payload emitted after a committed simulation-related SQLite mutation.
  * Event payloads are invalidation hints; query DTOs remain authoritative.
@@ -22,10 +20,8 @@ interface EventOfSimulationProgress {
   countOfPendingTrials: number;
   countOfRunningTrials: number;
   countOfSkippedTrials: number;
-  countOfTrialsRequested: number;
   countOfTruncatedTrials: number;
   idOfSimulation: string;
-  status: StatusOfSimulation;
 }
 
 /** Periodic system-wide CPU and memory measurements used by the Usage section. */

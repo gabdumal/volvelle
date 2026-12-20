@@ -27,16 +27,16 @@ export const SectionOfActiveSimulation = ({
     enabled: idOfActiveSimulation !== null,
   });
   const simulation = queryOfActiveSimulation.data;
-  const queryOfActiveSimulationSummary = useQuery({
-    ...queriesOfSimulation.summary(idOfActiveSimulation ?? ""),
+  const queryOfActiveSimulationProgress = useQuery({
+    ...queriesOfSimulation.progress(idOfActiveSimulation ?? ""),
     enabled: Boolean(idOfActiveSimulation),
   });
 
   const retryActiveSimulation = async (): Promise<void> => {
     await queryOfActiveSimulation.refetch({ throwOnError: true });
   };
-  const retryActiveSimulationSummary = async (): Promise<void> => {
-    await queryOfActiveSimulationSummary.refetch({ throwOnError: true });
+  const retryActiveSimulationProgress = async (): Promise<void> => {
+    await queryOfActiveSimulationProgress.refetch({ throwOnError: true });
   };
 
   const content = (() => {
@@ -98,28 +98,31 @@ export const SectionOfActiveSimulation = ({
 
         <Section headingLevel="h3" title="Trial progress">
           {(() => {
-            if (queryOfActiveSimulationSummary.data) {
+            if (queryOfActiveSimulationProgress.data) {
               return (
                 <div className="flex flex-col gap-3">
-                  {queryOfActiveSimulationSummary.isError ? (
+                  {queryOfActiveSimulationProgress.isError ? (
                     <DataRefreshWarning
-                      error={queryOfActiveSimulationSummary.error}
+                      error={queryOfActiveSimulationProgress.error}
                       headingLevel="h4"
-                      onRetry={retryActiveSimulationSummary}
+                      onRetry={retryActiveSimulationProgress}
                     />
                   ) : null}
-                  <ProgressOfSimulation summary={queryOfActiveSimulationSummary.data} />
+                  <ProgressOfSimulation
+                    countOfTrialsRequested={simulation.countOfTrialsRequested}
+                    progress={queryOfActiveSimulationProgress.data}
+                  />
                 </div>
               );
             }
 
-            if (queryOfActiveSimulationSummary.isError) {
+            if (queryOfActiveSimulationProgress.isError) {
               return (
                 <StateOfDataLoadingError
                   description="Trial progress for the active simulation could not be loaded."
-                  error={queryOfActiveSimulationSummary.error}
+                  error={queryOfActiveSimulationProgress.error}
                   headingLevel="h4"
-                  onRetry={retryActiveSimulationSummary}
+                  onRetry={retryActiveSimulationProgress}
                   title="Trial progress unavailable"
                 />
               );

@@ -1,18 +1,18 @@
-import type { ResponseOfSimulationSummary } from "@/shared/api/generated/simulations/commands";
+import type { ResponseOfSimulationProgress } from "@/shared/api/generated/simulations/commands";
 
 import { EMPTY } from "@/shared/lib/utils";
 
-const countOfResolvedTrials = (summary?: ResponseOfSimulationSummary): number => {
-  if (typeof summary === "undefined") {
+const countOfResolvedTrials = (progress?: ResponseOfSimulationProgress): number => {
+  if (typeof progress === "undefined") {
     return EMPTY;
   }
 
   return (
-    summary.countOfCompletedTrials +
-    summary.countOfTruncatedTrials +
-    summary.countOfCancelledTrials +
-    summary.countOfFailedTrials +
-    summary.countOfSkippedTrials
+    progress.countOfCompletedTrials +
+    progress.countOfTruncatedTrials +
+    progress.countOfCancelledTrials +
+    progress.countOfFailedTrials +
+    progress.countOfSkippedTrials
   );
 };
 
