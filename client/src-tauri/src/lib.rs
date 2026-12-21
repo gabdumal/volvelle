@@ -158,8 +158,8 @@ mod binding_tests {
         assert!(simulation_commands.contains("TrialInSimulationList"));
         assert!(simulation_commands.contains("ResponseOfSimulationSummary"));
         assert!(simulation_commands.contains("LudiiAgentsForGame"));
-        assert!(simulation_commands.contains("AgentParticipantForSimulation"));
-        assert!(simulation_commands.contains("AgentStatisticsInSimulationSummary"));
+        assert!(simulation_commands.contains("ParticipantForSimulation"));
+        assert!(simulation_commands.contains("ParticipantStatisticsInSimulationSummary"));
         assert!(
             !simulation_commands.contains("DtoOfLudiiAgentsForGame"),
             "transport DTO prefixes must not appear in the generated public contract"

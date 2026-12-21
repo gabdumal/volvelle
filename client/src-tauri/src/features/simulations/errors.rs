@@ -89,9 +89,11 @@ impl From<ErrorOfSimulationCommand> for CommandErrorOfSimulation {
                 )
             }
             ErrorOfSimulationCommand::Operation(error) => match error {
-                ErrorOfSimulationOperation::AgentNotCompatible(name) => (
+                ErrorOfSimulationOperation::RegisteredAgentStrategyNotCompatible(name) => (
                     ERROR_CODES_OF_SIMULATION.agent_not_compatible,
-                    format!("The selected agent '{name}' is not available for this variant."),
+                    format!(
+                        "The registered Agent strategy '{name}' is not available for this variant."
+                    ),
                 ),
                 ErrorOfSimulationOperation::Persistence(
                     ErrorOfSimulationPersistence::SimulationNotFound,

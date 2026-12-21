@@ -1,9 +1,9 @@
 package com.gabdumal.volvelle.service.simulations
 
-import com.gabdumal.volvelle.transport.simulations.dto.AgentForTrial
+import com.gabdumal.volvelle.transport.simulations.dto.ParticipantForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 
-/** Validates the worker request before loading any agent instances. */
+/** Validates the worker request before creating any per-Trial AI instances. */
 internal class ValidatorOfLudiiTrialRequest(
     private val actualLudiiVersion: () -> String,
     private val actualJavaVersion: () -> String?,
@@ -28,15 +28,17 @@ internal class ValidatorOfLudiiTrialRequest(
         }
         require(request.contentOfSource.isNotBlank()) { "contentOfSource is required." }
         validateTurnLimit(request.maxTurnsPerPlayer)
-        require(request.agents.size == countOfPlayers) {
-            "Exactly one agent participant is required per player."
+        require(request.participants.size == countOfPlayers) {
+            "Exactly one participant is required per player."
         }
-        val expectedAgentNumbers = (1L..countOfPlayers.toLong()).toSet()
-        require(request.agents.map(AgentForTrial::numberOfAgent).toSet() == expectedAgentNumbers) {
-            "Agent participants must cover every agent number exactly once."
+        val expectedParticipantNumbers = (1L..countOfPlayers.toLong()).toSet()
+        val actualParticipantNumbers =
+            request.participants.map(ParticipantForTrial::numberOfParticipant).toSet()
+        require(actualParticipantNumbers == expectedParticipantNumbers) {
+            "Participants must cover every participant number exactly once."
         }
-        require(request.agents.all { it.registeredAgentName.isNotBlank() }) {
-            "Every agent participant must select a registered strategy."
+        require(request.participants.all { it.registeredAgentStrategyName.isNotBlank() }) {
+            "Every Participant must select a registered Agent strategy."
         }
     }
 

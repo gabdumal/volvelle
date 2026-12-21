@@ -4,8 +4,8 @@ import com.gabdumal.volvelle.transport.games.dto.RequestToCompileGame
 import com.gabdumal.volvelle.transport.games.dto.RequestToInspectGame
 import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameCompilation
 import com.gabdumal.volvelle.transport.games.dto.ResponseOfLudiiGameInspection
-import com.gabdumal.volvelle.transport.ludii.dto.LudiiAgentsForGame
-import com.gabdumal.volvelle.transport.ludii.dto.RequestToListLudiiAgentsForGame
+import com.gabdumal.volvelle.transport.ludii.dto.DiscoveryOfCompatibleRegisteredAgentStrategiesForLudiiGame
+import com.gabdumal.volvelle.transport.ludii.dto.RequestToDiscoverCompatibleRegisteredAgentStrategiesForLudiiGame
 import com.gabdumal.volvelle.transport.simulations.dto.OutcomeOfLudiiTrialExecution
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.ResponseOfLudiiTrialExecution
@@ -43,16 +43,17 @@ class TestOfRpcRequestMultiplexing :
                     override fun compileGame(request: RequestToCompileGame) =
                         CompletableFuture.completedFuture(ResponseOfLudiiGameCompilation(true, emptyList()))
 
-                    override fun listLudiiAgentsForGame(request: RequestToListLudiiAgentsForGame) =
-                        CompletableFuture.completedFuture(
-                            LudiiAgentsForGame(
-                                version = "1.3.14",
-                                javaVersion = "25",
-                                nameOfGame = "Test",
-                                countOfPlayers = 2,
-                                registeredAgentNames = listOf("Random"),
-                            ),
-                        )
+                    override fun discoverCompatibleRegisteredAgentStrategiesForLudiiGame(
+                        request: RequestToDiscoverCompatibleRegisteredAgentStrategiesForLudiiGame,
+                    ) = CompletableFuture.completedFuture(
+                        DiscoveryOfCompatibleRegisteredAgentStrategiesForLudiiGame(
+                            versionOfLudii = "1.3.14",
+                            versionOfJava = "25",
+                            nameOfLudiiGame = "Test",
+                            countOfPlayers = 2,
+                            registeredAgentStrategyNames = listOf("Random"),
+                        ),
+                    )
 
                     override fun executeLudiiTrial(
                         request: RequestToExecuteLudiiTrial,
@@ -101,9 +102,10 @@ class TestOfRpcRequestMultiplexing :
                     .get(5, TimeUnit.SECONDS)
                     .successOfCompilation shouldBe true
                 remoteService
-                    .listLudiiAgentsForGame(RequestToListLudiiAgentsForGame("test source", emptyList()))
-                    .get(5, TimeUnit.SECONDS)
-                    .registeredAgentNames shouldBe listOf("Random")
+                    .discoverCompatibleRegisteredAgentStrategiesForLudiiGame(
+                        RequestToDiscoverCompatibleRegisteredAgentStrategiesForLudiiGame("test source", emptyList()),
+                    ).get(5, TimeUnit.SECONDS)
+                    .registeredAgentStrategyNames shouldBe listOf("Random")
 
                 val slowResponse = remoteService.executeLudiiTrial(request("slow"))
                 val fastResponse = remoteService.executeLudiiTrial(request("fast"))
@@ -149,7 +151,7 @@ private fun request(id: String): RequestToExecuteLudiiTrial =
         contentOfSource = "",
         selections = emptyList(),
         maxTurnsPerPlayer = null,
-        agents = emptyList(),
+        participants = emptyList(),
     )
 
 private fun response(message: String): ResponseOfLudiiTrialExecution =

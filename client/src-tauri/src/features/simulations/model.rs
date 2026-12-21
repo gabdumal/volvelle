@@ -7,10 +7,10 @@ mod trial;
 
 pub(crate) use configuration::fingerprint_of_configuration;
 pub use configuration::{
-    AgentParticipant, AttributesOfSimulation, ConfigurationOfSimulation,
+    AttributesOfSimulation, ConfigurationOfSimulation,
     DOMAIN_SEPARATOR_OF_LUDII_SOURCE_FINGERPRINT,
     DOMAIN_SEPARATOR_OF_SIMULATION_CONFIGURATION_FINGERPRINT, FingerprintOfSimulationConfiguration,
-    SnapshotOfVariant, fingerprint_of_ludii_source,
+    Participant, SnapshotOfVariant, fingerprint_of_ludii_source,
 };
 use configuration::{validate_attributes, validate_configuration};
 
@@ -22,8 +22,9 @@ pub use simulation::{EventOfSimulationLifecycle, Simulation, StatusOfSimulation}
 pub(super) use trial::AttributesOfReconstitutedTrial;
 pub(crate) use trial::validate_result_for_configuration;
 pub use trial::{
-    DecisionOfAgent, MappingOfPlayerToAgent, RankOfAgent, RankOfPlayer, ResultOfTrial,
-    StatusOfTrial, TerminationReasonOfTrial, TimingOfAgent, Trial, TurnsOfPlayer,
+    DecisionOfParticipant, MappingOfPlayerToParticipant, RankOfParticipant, RankOfPlayer,
+    ResultOfTrial, StatusOfTrial, TerminationReasonOfTrial, TimingOfParticipant, Trial,
+    TurnsOfPlayer,
 };
 
 #[cfg(test)]

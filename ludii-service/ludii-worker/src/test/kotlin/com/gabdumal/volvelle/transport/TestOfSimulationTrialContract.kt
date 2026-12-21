@@ -1,42 +1,42 @@
 package com.gabdumal.volvelle.transport
 
 import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
-import com.gabdumal.volvelle.transport.simulations.dto.AgentForTrial
-import com.gabdumal.volvelle.transport.simulations.dto.DecisionOfAgent
-import com.gabdumal.volvelle.transport.simulations.dto.MappingOfPlayerToAgent
+import com.gabdumal.volvelle.transport.simulations.dto.DecisionOfParticipant
+import com.gabdumal.volvelle.transport.simulations.dto.MappingOfPlayerToParticipant
 import com.gabdumal.volvelle.transport.simulations.dto.OutcomeOfLudiiTrialExecution
-import com.gabdumal.volvelle.transport.simulations.dto.RankOfAgent
+import com.gabdumal.volvelle.transport.simulations.dto.ParticipantForTrial
+import com.gabdumal.volvelle.transport.simulations.dto.RankOfParticipant
 import com.gabdumal.volvelle.transport.simulations.dto.RankOfPlayer
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.ResponseOfLudiiTrialExecution
 import com.gabdumal.volvelle.transport.simulations.dto.ResultOfLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.TerminationReasonOfTrial
-import com.gabdumal.volvelle.transport.simulations.dto.TimingOfAgent
+import com.gabdumal.volvelle.transport.simulations.dto.TimingOfParticipant
 import com.gabdumal.volvelle.transport.simulations.dto.TurnsOfPlayer
 import com.google.gson.JsonParser
 import io.kotest.core.spec.style.FunSpec
 
 class TestOfSimulationTrialContract :
     FunSpec({
-        test("trial requests serialize configured agent participants and game selections") {
+        test("trial requests serialize configured Participants and game selections") {
             val gson = gsonConfiguredForJsonRpc()
             val request = request()
             val json = gson.toJson(request)
             val requestObject = JsonParser.parseString(json).asJsonObject
 
-            check(requestObject.getAsJsonArray("agents").size() == 2)
+            check(requestObject.getAsJsonArray("participants").size() == 2)
             check(
                 requestObject
-                    .getAsJsonArray("agents")[0]
+                    .getAsJsonArray("participants")[0]
                     .asJsonObject
-                    .get("numberOfAgent")
+                    .get("numberOfParticipant")
                     .asLong == 1L,
             )
             check(
                 requestObject
-                    .getAsJsonArray("agents")[0]
+                    .getAsJsonArray("participants")[0]
                     .asJsonObject
-                    .get("registeredAgentName")
+                    .get("registeredAgentStrategyName")
                     .asString == "Random",
             )
             check(
@@ -51,10 +51,13 @@ class TestOfSimulationTrialContract :
             val decoded = gson.fromJson(json, RequestToExecuteLudiiTrial::class.java)
             check(decoded.maxTurnsPerPlayer == null)
             check(decoded.selections.single() == SelectionOfOption("Board Size", "5x5"))
-            check(decoded.agents == listOf(AgentForTrial(1L, "Random"), AgentForTrial(2L, "Random")))
+            check(
+                decoded.participants ==
+                    listOf(ParticipantForTrial(1L, "Random"), ParticipantForTrial(2L, "Random")),
+            )
         }
 
-        test("trial results preserve role outcomes, participant outcomes, and decision attribution") {
+        test("trial results preserve role outcomes, Participant outcomes, and decision attribution") {
             val result = result()
             val response = ResponseOfLudiiTrialExecution(OutcomeOfLudiiTrialExecution.Completed(result))
             val gson = gsonConfiguredForJsonRpc()
@@ -65,9 +68,12 @@ class TestOfSimulationTrialContract :
             val decoded = gson.fromJson(json, ResponseOfLudiiTrialExecution::class.java)
             val decodedResult = (decoded.outcome as OutcomeOfLudiiTrialExecution.Completed).result
             check(decodedResult.numberOfWinningPlayer == 1L)
-            check(decodedResult.numberOfWinningAgent == 2L)
-            check(decodedResult.mappingsOfPlayersToAgentsAtCompletion == result.mappingsOfPlayersToAgentsAtCompletion)
-            check(decodedResult.decisions.last() == DecisionOfAgent(3L, 3L, 1L, 2L))
+            check(decodedResult.numberOfWinningParticipant == 2L)
+            check(
+                decodedResult.mappingsOfPlayersToParticipantsAtCompletion ==
+                    result.mappingsOfPlayersToParticipantsAtCompletion,
+            )
+            check(decodedResult.decisionsOfParticipants.last() == DecisionOfParticipant(3L, 3L, 1L, 2L))
 
             val truncatedJson =
                 gson.toJson(ResponseOfLudiiTrialExecution(OutcomeOfLudiiTrialExecution.Truncated(result)))
@@ -83,7 +89,7 @@ class TestOfSimulationTrialContract :
                 gson.toJson(ResponseOfLudiiTrialExecution(OutcomeOfLudiiTrialExecution.Completed(result())))
             val missingRequiredResultField =
                 JsonParser.parseString(responseJson).asJsonObject.apply {
-                    getAsJsonObject("outcome").getAsJsonObject("result").remove("decisions")
+                    getAsJsonObject("outcome").getAsJsonObject("result").remove("decisionsOfParticipants")
                 }
             check(
                 runCatching {
@@ -111,31 +117,35 @@ private fun request(
     contentOfSource = "(game \"Chess\")",
     selections = listOf(SelectionOfOption("Board Size", "5x5")),
     maxTurnsPerPlayer = maxTurnsPerPlayer,
-    agents = listOf(AgentForTrial(1L, "Random"), AgentForTrial(2L, "Random")),
+    participants = listOf(ParticipantForTrial(1L, "Random"), ParticipantForTrial(2L, "Random")),
 )
 
 private fun result() =
     ResultOfLudiiTrial(
         terminationReason = TerminationReasonOfTrial.GAME_ENDED,
         numberOfWinningPlayer = 1L,
-        numberOfWinningAgent = 2L,
+        numberOfWinningParticipant = 2L,
         ranking = listOf(RankOfPlayer(1L, 1.0), RankOfPlayer(2L, 2.0)),
-        rankingOfAgents = listOf(RankOfAgent(1L, 2.0), RankOfAgent(2L, 1.0)),
+        rankingOfParticipants = listOf(RankOfParticipant(1L, 2.0), RankOfParticipant(2L, 1.0)),
         endType = "normal",
         countOfSetupMoves = 0L,
         countOfPlayoutMoves = 4L,
-        mappingsOfPlayersToAgentsAtInitialization =
-            listOf(MappingOfPlayerToAgent(1L, 1L), MappingOfPlayerToAgent(2L, 2L)),
-        mappingsOfPlayersToAgentsAtCompletion =
-            listOf(MappingOfPlayerToAgent(1L, 2L), MappingOfPlayerToAgent(2L, 1L)),
-        timingsOfAgents = listOf(TimingOfAgent(1L, 2L, 12L), TimingOfAgent(2L, 2L, 10L)),
-        turnsOfPlayers = listOf(TurnsOfPlayer(1L, 2L), TurnsOfPlayer(2L, 2L)),
-        decisions =
+        mappingsOfPlayersToParticipantsAtInitialization =
+            listOf(MappingOfPlayerToParticipant(1L, 1L), MappingOfPlayerToParticipant(2L, 2L)),
+        mappingsOfPlayersToParticipantsAtCompletion =
+            listOf(MappingOfPlayerToParticipant(1L, 2L), MappingOfPlayerToParticipant(2L, 1L)),
+        timingsOfParticipants =
             listOf(
-                DecisionOfAgent(0L, 0L, 1L, 1L),
-                DecisionOfAgent(1L, 1L, 2L, 2L),
-                DecisionOfAgent(2L, 2L, 2L, 1L),
-                DecisionOfAgent(3L, 3L, 1L, 2L),
+                TimingOfParticipant(1L, 2L, 12L),
+                TimingOfParticipant(2L, 2L, 10L),
+            ),
+        turnsOfPlayers = listOf(TurnsOfPlayer(1L, 2L), TurnsOfPlayer(2L, 2L)),
+        decisionsOfParticipants =
+            listOf(
+                DecisionOfParticipant(0L, 0L, 1L, 1L),
+                DecisionOfParticipant(1L, 1L, 2L, 2L),
+                DecisionOfParticipant(2L, 2L, 2L, 1L),
+                DecisionOfParticipant(3L, 3L, 1L, 2L),
             ),
         durationInMilliseconds = 12L,
         serializedMoves = listOf("move-1", "move-2", "swap", "move-4"),

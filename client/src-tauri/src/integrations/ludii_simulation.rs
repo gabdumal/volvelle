@@ -21,12 +21,12 @@ use crate::{
 
 pub const METHOD_OF_EXECUTE_LUDII_TRIAL: &str = "simulation.executeTrial";
 
-/// A stable participant strategy selected for one Trial.
+/// A Participant's registered Agent strategy for one Trial.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentForTrial {
-    pub number_of_agent: u32,
-    pub registered_agent_name: String,
+pub struct ParticipantForTrial {
+    pub number_of_participant: u32,
+    pub registered_agent_strategy_name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -40,7 +40,7 @@ pub struct RequestToExecuteLudiiTrial {
     pub content_of_source: String,
     pub selections: Vec<SelectionOfOption>,
     pub max_turns_per_player: Option<i32>,
-    pub agents: Vec<AgentForTrial>,
+    pub participants: Vec<ParticipantForTrial>,
 }
 
 /// The executor can finish naturally, truncate at Volvelle's turn cap, or fail.
@@ -175,14 +175,14 @@ mod tests {
 
     use crate::{
         features::simulations::model::{
-            DecisionOfAgent, MappingOfPlayerToAgent, RankOfAgent, RankOfPlayer, ResultOfTrial,
-            TerminationReasonOfTrial, TimingOfAgent, TurnsOfPlayer,
+            DecisionOfParticipant, MappingOfPlayerToParticipant, RankOfParticipant, RankOfPlayer,
+            ResultOfTrial, TerminationReasonOfTrial, TimingOfParticipant, TurnsOfPlayer,
         },
         shared::domain::ids::{IdOfSimulation, IdOfTrial},
     };
 
     use super::{
-        AgentForTrial, OutcomeOfLudiiTrialExecution, RequestToExecuteLudiiTrial,
+        OutcomeOfLudiiTrialExecution, ParticipantForTrial, RequestToExecuteLudiiTrial,
         ResponseOfLudiiTrialExecution, SelectionOfOption, ServiceForLudiiTrialExecution,
         execute_ludii_trial_on_blocking_pool, execute_ludii_trial_on_blocking_pool_with_duration,
     };
@@ -207,9 +207,9 @@ mod tests {
                 name_of_item: "5x5".to_owned(),
             }],
             max_turns_per_player: Some(100),
-            agents: vec![AgentForTrial {
-                number_of_agent: 1,
-                registered_agent_name: "Random".to_owned(),
+            participants: vec![ParticipantForTrial {
+                number_of_participant: 1,
+                registered_agent_strategy_name: "Random".to_owned(),
             }],
         }
     }
@@ -218,28 +218,30 @@ mod tests {
         ResultOfTrial {
             termination_reason: TerminationReasonOfTrial::GameEnded,
             number_of_winning_player: Some(1),
-            number_of_winning_agent: Some(1),
+            number_of_winning_participant: Some(1),
             ranking: vec![RankOfPlayer {
                 number_of_player: 1,
                 rank: 1.0,
             }],
-            ranking_of_agents: vec![RankOfAgent {
-                number_of_agent: 1,
+            ranking_of_participants: vec![RankOfParticipant {
+                number_of_participant: 1,
                 rank: 1.0,
             }],
             end_type: Some("normal".to_owned()),
             count_of_setup_moves: 0,
             count_of_playout_moves: 1,
-            mappings_of_players_to_agents_at_initialization: vec![MappingOfPlayerToAgent {
+            mappings_of_players_to_participants_at_initialization: vec![
+                MappingOfPlayerToParticipant {
+                    number_of_player: 1,
+                    number_of_participant: 1,
+                },
+            ],
+            mappings_of_players_to_participants_at_completion: vec![MappingOfPlayerToParticipant {
                 number_of_player: 1,
-                number_of_agent: 1,
+                number_of_participant: 1,
             }],
-            mappings_of_players_to_agents_at_completion: vec![MappingOfPlayerToAgent {
-                number_of_player: 1,
-                number_of_agent: 1,
-            }],
-            timings_of_agents: vec![TimingOfAgent {
-                number_of_agent: 1,
+            timings_of_participants: vec![TimingOfParticipant {
+                number_of_participant: 1,
                 count_of_decisions: 1,
                 total_thinking_time_in_milliseconds: 2,
             }],
@@ -247,11 +249,11 @@ mod tests {
                 number_of_player: 1,
                 count_of_turns: 1,
             }],
-            decisions: vec![DecisionOfAgent {
+            decisions_of_participants: vec![DecisionOfParticipant {
                 decision_index: 0,
                 move_index: 0,
                 number_of_player: 1,
-                number_of_agent: 1,
+                number_of_participant: 1,
             }],
             duration_in_milliseconds: 2,
             serialized_moves: vec!["move".to_owned()],
@@ -282,13 +284,14 @@ mod tests {
                 name_of_item: "3x3".to_owned(),
             }],
             max_turns_per_player: Some(200),
-            agents: expected["agents"]
+            participants: expected["participants"]
                 .as_array()
                 .unwrap()
                 .iter()
-                .map(|agent| AgentForTrial {
-                    number_of_agent: agent["numberOfAgent"].as_u64().unwrap() as u32,
-                    registered_agent_name: agent["registeredAgentName"]
+                .map(|participant| ParticipantForTrial {
+                    number_of_participant: participant["numberOfParticipant"].as_u64().unwrap()
+                        as u32,
+                    registered_agent_strategy_name: participant["registeredAgentStrategyName"]
                         .as_str()
                         .unwrap()
                         .to_owned(),
@@ -311,27 +314,39 @@ mod tests {
     }
 
     #[test]
-    fn request_and_result_use_distinct_player_and_agent_identities() {
+    fn request_and_result_use_distinct_player_and_participant_identities() {
         let request = request();
         let serialized_request = serde_json::to_value(&request).unwrap();
-        assert_eq!(serialized_request["agents"][0]["numberOfAgent"], 1);
+        assert_eq!(
+            serialized_request["participants"][0]["numberOfParticipant"],
+            1
+        );
         assert!(
-            serialized_request["agents"][0]
+            serialized_request["participants"][0]
                 .get("numberOfPlayer")
                 .is_none()
         );
         assert!(
             serialized_request
-                .get("mappingsOfPlayersToAgentsAtInitialization")
+                .get("mappingsOfPlayersToParticipantsAtInitialization")
                 .is_none()
         );
 
         let result = result_for_contract_test();
         let serialized_result = serde_json::to_value(&result).unwrap();
         assert_eq!(serialized_result["ranking"][0]["numberOfPlayer"], 1);
-        assert_eq!(serialized_result["rankingOfAgents"][0]["numberOfAgent"], 1);
-        assert_eq!(serialized_result["decisions"][0]["numberOfPlayer"], 1);
-        assert_eq!(serialized_result["decisions"][0]["numberOfAgent"], 1);
+        assert_eq!(
+            serialized_result["rankingOfParticipants"][0]["numberOfParticipant"],
+            1
+        );
+        assert_eq!(
+            serialized_result["decisionsOfParticipants"][0]["numberOfPlayer"],
+            1
+        );
+        assert_eq!(
+            serialized_result["decisionsOfParticipants"][0]["numberOfParticipant"],
+            1
+        );
         assert_eq!(
             serde_json::from_value::<ResultOfTrial>(serialized_result).unwrap(),
             result

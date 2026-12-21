@@ -7,9 +7,9 @@ pub use super::persistence::{ClaimOfTrial, RunningTrialAttempt, SimulationWithAn
 use super::persistence::ErrorOfSimulationPersistence;
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct AgentParticipantRequestedByUser {
-    pub number_of_agent: u32,
-    pub registered_agent_name: String,
+pub struct ParticipantRequestedByUser {
+    pub number_of_participant: u32,
+    pub registered_agent_strategy_name: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -19,7 +19,7 @@ pub struct RequestToCreateSimulation {
     pub notes: String,
     pub count_of_trials_requested: u32,
     pub max_turns_per_player: Option<i32>,
-    pub agents: Vec<AgentParticipantRequestedByUser>,
+    pub participants: Vec<ParticipantRequestedByUser>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -32,8 +32,8 @@ pub struct StatisticsOfPlayerInSimulation {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct StatisticsOfAgentInSimulation {
-    pub number_of_agent: u32,
+pub struct StatisticsOfParticipantInSimulation {
+    pub number_of_participant: u32,
     pub count_of_completed_trials: u32,
     pub count_of_wins: u32,
     pub count_of_first_places: u32,
@@ -69,7 +69,7 @@ pub struct SummaryOfSimulation {
     /// Primary role statistics, using Ludii's Player-indexed rankings.
     pub players: Vec<StatisticsOfPlayerInSimulation>,
     /// Supplementary participant statistics derived through each Trial's effective mapping.
-    pub agents: Vec<StatisticsOfAgentInSimulation>,
+    pub participants: Vec<StatisticsOfParticipantInSimulation>,
 }
 
 /// Facts returned by the trusted Ludii runtime, not supplied by the frontend.
@@ -83,8 +83,8 @@ pub struct MetadataOfExecutionEnvironment {
 pub enum ErrorOfSimulationOperation {
     #[error(transparent)]
     Persistence(#[from] ErrorOfSimulationPersistence),
-    #[error("The selected agent '{0}' is not registered or is not compatible with this variant.")]
-    AgentNotCompatible(String),
+    #[error("The selected registered Agent strategy '{0}' is not compatible with this variant.")]
+    RegisteredAgentStrategyNotCompatible(String),
     #[error("The simulation settings are invalid: {0}")]
     InvalidConfiguration(#[from] super::model::ErrorOfSimulation),
     #[error("The simulation annotations are invalid: {0}")]

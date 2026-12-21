@@ -222,13 +222,13 @@ CREATE TABLE trial_player_outcomes (
     FOREIGN KEY (id_of_trial) REFERENCES trials_of_simulation(id) ON DELETE CASCADE
 );
 
-CREATE TABLE trial_agent_outcomes (
+CREATE TABLE trial_participant_outcomes (
     id_of_trial TEXT NOT NULL,
-    number_of_agent INTEGER NOT NULL CHECK (number_of_agent > 0),
+    number_of_participant INTEGER NOT NULL CHECK (number_of_participant > 0),
     rank REAL NOT NULL CHECK (rank > 0),
     is_winner INTEGER NOT NULL CHECK (is_winner IN (0,1)),
     is_first_place INTEGER NOT NULL CHECK (is_first_place IN (0,1)),
-    PRIMARY KEY (id_of_trial, number_of_agent),
+    PRIMARY KEY (id_of_trial, number_of_participant),
     FOREIGN KEY (id_of_trial) REFERENCES trials_of_simulation(id) ON DELETE CASCADE
 );
 
@@ -237,11 +237,11 @@ CREATE TABLE trial_decisions (
     decision_index INTEGER NOT NULL CHECK (decision_index >= 0),
     move_index INTEGER NOT NULL CHECK (move_index >= 0),
     number_of_player INTEGER NOT NULL CHECK (number_of_player > 0),
-    number_of_agent INTEGER NOT NULL CHECK (number_of_agent > 0),
+    number_of_participant INTEGER NOT NULL CHECK (number_of_participant > 0),
     PRIMARY KEY (id_of_trial, decision_index),
     FOREIGN KEY (id_of_trial) REFERENCES trials_of_simulation(id) ON DELETE CASCADE
 );
-CREATE INDEX ix_trial_decisions_by_agent ON trial_decisions (id_of_trial, number_of_agent, decision_index);
+CREATE INDEX ix_trial_decisions_by_participant ON trial_decisions (id_of_trial, number_of_participant, decision_index);
 CREATE INDEX ix_trial_decisions_by_player ON trial_decisions (id_of_trial, number_of_player, decision_index);
 
 -- A compact attempt row identifies in-flight work across worker generations and

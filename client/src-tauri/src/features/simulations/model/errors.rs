@@ -15,12 +15,12 @@ pub enum ErrorOfSimulation {
     InvalidMaximumTurnLimit,
     #[error("The variant snapshot is invalid.")]
     InvalidVariantSnapshot,
-    #[error("At least one Agent participant is required.")]
-    InvalidAgentCount,
-    #[error("Agent participants must cover agent numbers 1 through N exactly once.")]
-    InvalidAgentParticipants,
-    #[error("An agent registry name cannot be blank.")]
-    InvalidAgentName,
+    #[error("At least one Participant is required.")]
+    InvalidParticipantCount,
+    #[error("Participant numbers must cover 1 through N exactly once.")]
+    InvalidParticipantNumbers,
+    #[error("A registered Agent strategy name cannot be blank.")]
+    MissingRegisteredAgentStrategyName,
     #[error("Ludii and Java runtime versions are required.")]
     MissingRuntimeVersion,
     #[error("The persisted simulation configuration fingerprint does not match its snapshot.")]
@@ -45,7 +45,7 @@ pub enum ErrorOfSimulation {
     )]
     InvalidTrialTurnCounts,
     #[error(
-        "The trial result contains an invalid or incomplete player-to-agent mapping or agent timing entry."
+        "The Trial result contains an invalid or incomplete Player-to-Participant mapping or participant timing entry."
     )]
     InvalidTrialResultMapping,
     #[error("The stored trial state and result are inconsistent.")]

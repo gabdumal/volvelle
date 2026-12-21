@@ -13,87 +13,108 @@ import utils.AIRegistry
 
 /** Loads and executes one Ludii Trial. Scheduling, persistence, and concurrency belong to Rust. */
 class ExecutorOfLudiiTrial(
-    private val loader: LoaderOfLudiiGame,
-    resolveAgent: (String) -> AI? = { registeredName -> AIRegistry.fromRegistry(registeredName) },
+    private val loaderOfLudiiGame: LoaderOfLudiiGame,
+    createAIInstanceOfRegisteredAgentStrategy: (String) -> AI? = { registeredAgentStrategyName ->
+        AIRegistry.fromRegistry(registeredAgentStrategyName)
+    },
 ) {
-    private val validator =
+    private val validatorOfLudiiTrialRequest =
         ValidatorOfLudiiTrialRequest(
             actualLudiiVersion = { main.Constants.LUDEME_VERSION },
             actualJavaVersion = { System.getProperty("java.version") },
         )
-    private val factoryOfAgents = FactoryOfLudiiTrialAgents(resolveAgent)
-    private val executorOfPlayback = ExecutorOfLudiiTrialPlayback()
-    private val mapperOfResult = MapperOfLudiiTrialResult()
+    private val factoryOfLudiiAIInstancesForParticipants =
+        FactoryOfLudiiAIInstancesForParticipants(createAIInstanceOfRegisteredAgentStrategy)
+    private val executorOfLudiiTrialPlayback = ExecutorOfLudiiTrialPlayback()
+    private val mapperOfLudiiTrialResult = MapperOfLudiiTrialResult()
 
     fun execute(
-        request: RequestToExecuteLudiiTrial,
+        requestOfLudiiTrial: RequestToExecuteLudiiTrial,
         checkpoint: () -> Unit = {},
     ): ResponseOfLudiiTrialExecution =
         try {
             executeLudiiOperation("execute a Trial") {
-                executeTrial(request, checkpoint)
+                executeTrial(requestOfLudiiTrial, checkpoint)
             }
         } catch (failure: ExceptionOfLudiiOperation) {
-            failedResponse(failure)
+            responseOfFailedLudiiTrialExecution(failure)
         }
 
     private fun executeTrial(
-        request: RequestToExecuteLudiiTrial,
+        requestOfLudiiTrial: RequestToExecuteLudiiTrial,
         checkpoint: () -> Unit,
     ): ResponseOfLudiiTrialExecution {
         checkpoint()
-        validator.validateRuntimeVersions(request)
-        return loader.withMaterializedSource(request.contentOfSource) { file ->
+        validatorOfLudiiTrialRequest.validateRuntimeVersions(requestOfLudiiTrial)
+        return loaderOfLudiiGame.withMaterializedSource(requestOfLudiiTrial.contentOfSource) { file ->
             checkpoint()
-            val game = loader.loadConfigured(file, request.selections)
-            val countOfPlayers = game.players().count()
-            validator.validateRequest(request, countOfPlayers)
-            val initializedTrial = initializeTrial(game, checkpoint)
+            val gameOfLudiiTrial = loaderOfLudiiGame.loadConfigured(file, requestOfLudiiTrial.selections)
+            val countOfPlayers = gameOfLudiiTrial.players().count()
+            validatorOfLudiiTrialRequest.validateRequest(requestOfLudiiTrial, countOfPlayers)
+            val trialAfterInitialization = initializeTrial(gameOfLudiiTrial, checkpoint)
             checkpoint()
 
-            val agents = factoryOfAgents.initialize(request, game, countOfPlayers, checkpoint)
-            val outcome =
+            val runtimeOfAIInstancesForLudiiTrial =
+                factoryOfLudiiAIInstancesForParticipants.createRuntimeOfAIInstancesForLudiiTrial(
+                    requestOfLudiiTrial,
+                    gameOfLudiiTrial,
+                    checkpoint,
+                )
+            val outcomeOfLudiiTrialExecution =
                 runCatching {
-                    val playback =
-                        executorOfPlayback.execute(
-                            context = initializedTrial.context,
+                    val playbackOfLudiiTrial =
+                        executorOfLudiiTrialPlayback.execute(
+                            contextOfLudiiTrial = trialAfterInitialization.contextOfLudiiTrial,
                             countOfPlayers = countOfPlayers,
-                            countOfSetupMoves = initializedTrial.countOfSetupMoves,
-                            agents = agents,
-                            maxTurnsPerPlayer = request.maxTurnsPerPlayer,
+                            countOfSetupMoves = trialAfterInitialization.countOfSetupMoves,
+                            runtimeOfAIInstancesForLudiiTrial = runtimeOfAIInstancesForLudiiTrial,
+                            maxTurnsPerPlayer = requestOfLudiiTrial.maxTurnsPerPlayer,
                             checkpoint = checkpoint,
                         )
                     checkpoint()
-                    mapperOfResult.createOutcome(initializedTrial, agents, playback, countOfPlayers)
+                    mapperOfLudiiTrialResult.createOutcomeOfLudiiTrial(
+                        trialAfterInitialization,
+                        runtimeOfAIInstancesForLudiiTrial,
+                        playbackOfLudiiTrial,
+                        countOfPlayers,
+                    )
                 }
 
             try {
-                ResponseOfLudiiTrialExecution(outcome.getOrThrow())
+                ResponseOfLudiiTrialExecution(outcomeOfLudiiTrialExecution.getOrThrow())
             } finally {
-                factoryOfAgents.close(agents, outcome.exceptionOrNull())
+                factoryOfLudiiAIInstancesForParticipants.closeRuntimeOfAIInstancesForLudiiTrial(
+                    runtimeOfAIInstancesForLudiiTrial,
+                    outcomeOfLudiiTrialExecution.exceptionOrNull(),
+                )
             }
         }
     }
 
     private fun initializeTrial(
-        game: game.Game,
+        gameOfLudiiTrial: game.Game,
         checkpoint: () -> Unit,
-    ): InitializedTrial {
+    ): TrialAfterInitialization {
         checkpoint()
-        val context = Context(game, Trial(game))
-        game.start(context)
+        val contextOfLudiiTrial = Context(gameOfLudiiTrial, Trial(gameOfLudiiTrial))
+        gameOfLudiiTrial.start(contextOfLudiiTrial)
         checkpoint()
 
-        val mappingsAtInitialization = mapperOfResult.mappingsOfPlayersToAgents(context)
-        return InitializedTrial(
-            context = context,
-            countOfSetupMoves = context.trial().numMoves(),
-            mappingsAtInitialization = mappingsAtInitialization,
+        val mappingsOfPlayersToParticipantsAtInitialization =
+            mapperOfLudiiTrialResult.mappingsOfPlayersToParticipants(contextOfLudiiTrial)
+        return TrialAfterInitialization(
+            contextOfLudiiTrial = contextOfLudiiTrial,
+            countOfSetupMoves = contextOfLudiiTrial.trial().numMoves(),
+            mappingsOfPlayersToParticipants = mappingsOfPlayersToParticipantsAtInitialization,
         )
     }
 
-    private fun failedResponse(failure: ExceptionOfLudiiOperation): ResponseOfLudiiTrialExecution =
+    private fun responseOfFailedLudiiTrialExecution(
+        failureOfLudiiOperation: ExceptionOfLudiiOperation,
+    ): ResponseOfLudiiTrialExecution =
         ResponseOfLudiiTrialExecution(
-            OutcomeOfLudiiTrialExecution.Failed(failure.message ?: failure.javaClass.name),
+            OutcomeOfLudiiTrialExecution.Failed(
+                failureOfLudiiOperation.message ?: failureOfLudiiOperation.javaClass.name,
+            ),
         )
 }

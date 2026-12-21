@@ -3,7 +3,9 @@ use std::{collections::BTreeSet, time::Instant};
 use tauri::State;
 
 use crate::{
-    integrations::ludii::{DiscoveryOfLudiiAgentsForGame, RuntimeOfLudii},
+    integrations::ludii::{
+        DiscoveryOfCompatibleRegisteredAgentStrategiesForLudiiGame, RuntimeOfLudii,
+    },
     shared::domain::ids::{IdOfSimulation, IdOfVariant, parse_typed_id},
 };
 
@@ -84,27 +86,37 @@ pub async fn list_ludii_agents_for_variant(
     let content_of_source = variant.content_of_source.clone();
     let selections = variant.selections.clone();
 
-    run_ludii_operation_on_blocking_pool("simulation_creation_requirements", move || {
-        let discovery = runtime
-            .list_agents_for_game(&content_of_source, &selections)
-            .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)?;
-        let count_of_players = u32::try_from(discovery.count_of_players).map_err(|_| {
-            ErrorOfSimulationCommand::RuntimeUnavailable(format!(
-                "Ludii reported an invalid player count: {}.",
-                discovery.count_of_players
-            ))
-        })?;
-        if count_of_players == 0 {
-            return Err(ErrorOfSimulationCommand::RuntimeUnavailable(
-                "Ludii reported a game with no players.".to_owned(),
-            ));
-        }
+    run_ludii_operation_on_blocking_pool(
+        "compatible_registered_agent_strategy_discovery",
+        move || {
+            let discovery_of_compatible_registered_agent_strategies = runtime
+                .discover_compatible_registered_agent_strategies_for_ludii_game(
+                    &content_of_source,
+                    &selections,
+                )
+                .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)?;
+            let count_of_players =
+                u32::try_from(discovery_of_compatible_registered_agent_strategies.count_of_players)
+                    .map_err(|_| {
+                        ErrorOfSimulationCommand::RuntimeUnavailable(format!(
+                            "Ludii reported an invalid player count: {}.",
+                            discovery_of_compatible_registered_agent_strategies.count_of_players
+                        ))
+                    })?;
+            if count_of_players == 0 {
+                return Err(ErrorOfSimulationCommand::RuntimeUnavailable(
+                    "Ludii reported a game with no players.".to_owned(),
+                ));
+            }
 
-        Ok(LudiiAgentsForGame {
-            count_of_players,
-            registered_agent_names: discovery.registered_agent_names,
-        })
-    })
+            Ok(LudiiAgentsForGame {
+                count_of_players,
+                registered_agent_strategy_names:
+                    discovery_of_compatible_registered_agent_strategies
+                        .registered_agent_strategy_names,
+            })
+        },
+    )
     .await
     .map_err(Into::into)
 }
@@ -122,42 +134,51 @@ pub async fn create_simulation(
     let variant = persistence::get_variant_snapshot(state.inner(), id_of_variant)
         .await
         .map_err(|error| ErrorOfSimulationCommand::Operation(error.into()))?;
-    let requested_names = unique_registered_agent_names(
-        &request
-            .agents
-            .iter()
-            .map(|agent| agent.registered_agent_name.clone())
-            .collect::<Vec<_>>(),
-    );
+    let requested_registered_agent_strategy_names =
+        registered_agent_strategy_names_without_duplicates(
+            &request
+                .participants
+                .iter()
+                .map(|participant| participant.registered_agent_strategy_name.clone())
+                .collect::<Vec<_>>(),
+        );
     let runtime = (*ludii_runtime).clone();
     let content_of_source = variant.content_of_source.clone();
     let selections = variant.selections.clone();
-    let runtime_agents =
+    let discovery_of_compatible_registered_agent_strategies =
         run_ludii_operation_on_blocking_pool("simulation_creation_preparation", move || {
-            let runtime_agents = runtime
-                .list_agents_for_game(&content_of_source, &selections)
+            let discovery_of_compatible_registered_agent_strategies = runtime
+                .discover_compatible_registered_agent_strategies_for_ludii_game(
+                    &content_of_source,
+                    &selections,
+                )
                 .map_err(ErrorOfSimulationCommand::RuntimeUnavailable)?;
-            ensure_agents_are_compatible(&runtime_agents, &requested_names)?;
-            Ok(runtime_agents)
+            validate_requested_registered_agent_strategies_are_compatible(
+                &discovery_of_compatible_registered_agent_strategies,
+                &requested_registered_agent_strategy_names,
+            )?;
+            Ok(discovery_of_compatible_registered_agent_strategies)
         })
         .await?;
 
-    let count_of_agents = usize::try_from(runtime_agents.count_of_players).map_err(|_| {
-        ErrorOfSimulationCommand::RuntimeUnavailable(format!(
-            "Ludii reported an invalid player count: {}.",
-            runtime_agents.count_of_players
-        ))
-    })?;
-    if request.agents.len() != count_of_agents {
+    let count_of_players =
+        usize::try_from(discovery_of_compatible_registered_agent_strategies.count_of_players)
+            .map_err(|_| {
+                ErrorOfSimulationCommand::RuntimeUnavailable(format!(
+                    "Ludii reported an invalid player count: {}.",
+                    discovery_of_compatible_registered_agent_strategies.count_of_players
+                ))
+            })?;
+    if request.participants.len() != count_of_players {
         return Err(ErrorOfSimulationCommand::InvalidRequest(format!(
-            "The game requires exactly {count_of_agents} Agent participants."
+            "The game requires exactly {count_of_players} Participants."
         ))
         .into());
     }
 
     let metadata = MetadataOfExecutionEnvironment {
-        version_of_ludii: runtime_agents.version,
-        version_of_java: runtime_agents.java_version,
+        version_of_ludii: discovery_of_compatible_registered_agent_strategies.version_of_ludii,
+        version_of_java: discovery_of_compatible_registered_agent_strategies.version_of_java,
     };
 
     let _activation_guard = coordinator.lock_activation().await;
@@ -175,8 +196,10 @@ pub async fn create_simulation(
     })
 }
 
-fn unique_registered_agent_names(registered_names: &[String]) -> Vec<String> {
-    registered_names
+fn registered_agent_strategy_names_without_duplicates(
+    registered_agent_strategy_names: &[String],
+) -> Vec<String> {
+    registered_agent_strategy_names
         .iter()
         .filter(|name| !name.trim().is_empty())
         .cloned()
@@ -185,21 +208,27 @@ fn unique_registered_agent_names(registered_names: &[String]) -> Vec<String> {
         .collect()
 }
 
-fn ensure_agents_are_compatible(
-    discovery: &DiscoveryOfLudiiAgentsForGame,
-    requested_names: &[String],
+fn validate_requested_registered_agent_strategies_are_compatible(
+    discovery_of_compatible_registered_agent_strategies:
+        &DiscoveryOfCompatibleRegisteredAgentStrategiesForLudiiGame,
+    requested_registered_agent_strategy_names: &[String],
 ) -> Result<(), ErrorOfSimulationOperation> {
-    let available_names = discovery
-        .registered_agent_names
-        .iter()
-        .map(String::as_str)
-        .collect::<BTreeSet<_>>();
+    let available_registered_agent_strategy_names =
+        discovery_of_compatible_registered_agent_strategies
+            .registered_agent_strategy_names
+            .iter()
+            .map(String::as_str)
+            .collect::<BTreeSet<_>>();
 
-    if let Some(name) = requested_names
+    if let Some(registered_agent_strategy_name) = requested_registered_agent_strategy_names
         .iter()
-        .find(|name| !available_names.contains(name.as_str()))
+        .find(|name| !available_registered_agent_strategy_names.contains(name.as_str()))
     {
-        return Err(ErrorOfSimulationOperation::AgentNotCompatible(name.clone()));
+        return Err(
+            ErrorOfSimulationOperation::RegisteredAgentStrategyNotCompatible(
+                registered_agent_strategy_name.clone(),
+            ),
+        );
     }
 
     Ok(())
@@ -447,38 +476,55 @@ fn parse_id_of_simulation(value: &str) -> Result<IdOfSimulation, ErrorOfSimulati
 
 #[cfg(test)]
 mod tests {
-    use super::{ensure_agents_are_compatible, unique_registered_agent_names};
+    use super::{
+        registered_agent_strategy_names_without_duplicates,
+        validate_requested_registered_agent_strategies_are_compatible,
+    };
     use crate::{
         features::simulations::operations::ErrorOfSimulationOperation,
-        integrations::ludii::DiscoveryOfLudiiAgentsForGame,
+        integrations::ludii::DiscoveryOfCompatibleRegisteredAgentStrategiesForLudiiGame,
     };
 
     #[test]
-    fn unique_agent_names_are_sorted_and_deduplicated() {
-        let names = unique_registered_agent_names(&[
-            "Random".to_owned(),
-            "UCT".to_owned(),
-            "Random".to_owned(),
-            "".to_owned(),
-        ]);
+    fn registered_agent_strategy_names_without_duplicates_are_sorted_and_deduplicated() {
+        let registered_agent_strategy_names =
+            registered_agent_strategy_names_without_duplicates(&[
+                "Random".to_owned(),
+                "UCT".to_owned(),
+                "Random".to_owned(),
+                "".to_owned(),
+            ]);
 
-        assert_eq!(names, vec!["Random".to_owned(), "UCT".to_owned()]);
+        assert_eq!(
+            registered_agent_strategy_names,
+            vec!["Random".to_owned(), "UCT".to_owned()]
+        );
     }
 
     #[test]
     fn compatibility_validation_rejects_names_not_reported_by_ludii() {
-        let discovery = DiscoveryOfLudiiAgentsForGame {
-            version: "1.3.14".to_owned(),
-            java_version: "25".to_owned(),
-            name_of_game: "Tic-Tac-Toe".to_owned(),
+        let discovery = DiscoveryOfCompatibleRegisteredAgentStrategiesForLudiiGame {
+            version_of_ludii: "1.3.14".to_owned(),
+            version_of_java: "25".to_owned(),
+            name_of_ludii_game: "Tic-Tac-Toe".to_owned(),
             count_of_players: 2,
-            registered_agent_names: vec!["Random".to_owned()],
+            registered_agent_strategy_names: vec!["Random".to_owned()],
         };
 
-        assert!(ensure_agents_are_compatible(&discovery, &["Random".to_owned()]).is_ok());
+        assert!(
+            validate_requested_registered_agent_strategies_are_compatible(
+                &discovery,
+                &["Random".to_owned()],
+            )
+            .is_ok()
+        );
         assert!(matches!(
-            ensure_agents_are_compatible(&discovery, &["UCT".to_owned()]),
-            Err(ErrorOfSimulationOperation::AgentNotCompatible(name)) if name == "UCT"
+            validate_requested_registered_agent_strategies_are_compatible(
+                &discovery,
+                &["UCT".to_owned()],
+            ),
+            Err(ErrorOfSimulationOperation::RegisteredAgentStrategyNotCompatible(name))
+                if name == "UCT"
         ));
     }
 }

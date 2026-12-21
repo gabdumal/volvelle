@@ -12,18 +12,18 @@ import com.google.gson.annotations.JsonAdapter
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonWriter
 
-/** One independently instantiated agent participant configured for a Trial. */
-@RequiredJsonFields("numberOfAgent", "registeredAgentName")
-data class AgentForTrial(
-    val numberOfAgent: Long,
-    val registeredAgentName: String,
+/** One independently instantiated participant configured for a Trial. */
+@RequiredJsonFields("numberOfParticipant", "registeredAgentStrategyName")
+data class ParticipantForTrial(
+    val numberOfParticipant: Long,
+    val registeredAgentStrategyName: String,
 )
 
 /** The live role-to-participant mapping reported by Ludii for one game state. */
-@RequiredJsonFields("numberOfPlayer", "numberOfAgent")
-data class MappingOfPlayerToAgent(
+@RequiredJsonFields("numberOfPlayer", "numberOfParticipant")
+data class MappingOfPlayerToParticipant(
     val numberOfPlayer: Long,
-    val numberOfAgent: Long,
+    val numberOfParticipant: Long,
 )
 
 @RequiredJsonFields(
@@ -34,7 +34,7 @@ data class MappingOfPlayerToAgent(
     "expectedJavaVersion",
     "contentOfSource",
     "selections",
-    "agents",
+    "participants",
 )
 data class RequestToExecuteLudiiTrial(
     val idOfSimulation: String,
@@ -45,7 +45,7 @@ data class RequestToExecuteLudiiTrial(
     val contentOfSource: String,
     val selections: List<SelectionOfOption>,
     val maxTurnsPerPlayer: Int?,
-    val agents: List<AgentForTrial>,
+    val participants: List<ParticipantForTrial>,
 )
 
 enum class TerminationReasonOfTrial {
@@ -77,15 +77,15 @@ data class RankOfPlayer(
     val rank: Double,
 )
 
-@RequiredJsonFields("numberOfAgent", "rank")
-data class RankOfAgent(
-    val numberOfAgent: Long,
+@RequiredJsonFields("numberOfParticipant", "rank")
+data class RankOfParticipant(
+    val numberOfParticipant: Long,
     val rank: Double,
 )
 
-@RequiredJsonFields("numberOfAgent", "countOfDecisions", "totalThinkingTimeInMilliseconds")
-data class TimingOfAgent(
-    val numberOfAgent: Long,
+@RequiredJsonFields("numberOfParticipant", "countOfDecisions", "totalThinkingTimeInMilliseconds")
+data class TimingOfParticipant(
+    val numberOfParticipant: Long,
     val countOfDecisions: Long,
     val totalThinkingTimeInMilliseconds: Long,
 )
@@ -96,42 +96,42 @@ data class TurnsOfPlayer(
     val countOfTurns: Long,
 )
 
-@RequiredJsonFields("decisionIndex", "moveIndex", "numberOfPlayer", "numberOfAgent")
-data class DecisionOfAgent(
+@RequiredJsonFields("decisionIndex", "moveIndex", "numberOfPlayer", "numberOfParticipant")
+data class DecisionOfParticipant(
     val decisionIndex: Long,
     val moveIndex: Long,
     val numberOfPlayer: Long,
-    val numberOfAgent: Long,
+    val numberOfParticipant: Long,
 )
 
 @RequiredJsonFields(
     "terminationReason",
     "ranking",
-    "rankingOfAgents",
+    "rankingOfParticipants",
     "countOfSetupMoves",
     "countOfPlayoutMoves",
-    "mappingsOfPlayersToAgentsAtInitialization",
-    "mappingsOfPlayersToAgentsAtCompletion",
-    "timingsOfAgents",
+    "mappingsOfPlayersToParticipantsAtInitialization",
+    "mappingsOfPlayersToParticipantsAtCompletion",
+    "timingsOfParticipants",
     "turnsOfPlayers",
-    "decisions",
+    "decisionsOfParticipants",
     "durationInMilliseconds",
     "serializedMoves",
 )
 data class ResultOfLudiiTrial(
     val terminationReason: TerminationReasonOfTrial,
     val numberOfWinningPlayer: Long?,
-    val numberOfWinningAgent: Long?,
+    val numberOfWinningParticipant: Long?,
     val ranking: List<RankOfPlayer>,
-    val rankingOfAgents: List<RankOfAgent>,
+    val rankingOfParticipants: List<RankOfParticipant>,
     val endType: String?,
     val countOfSetupMoves: Long,
     val countOfPlayoutMoves: Long,
-    val mappingsOfPlayersToAgentsAtInitialization: List<MappingOfPlayerToAgent>,
-    val mappingsOfPlayersToAgentsAtCompletion: List<MappingOfPlayerToAgent>,
-    val timingsOfAgents: List<TimingOfAgent>,
+    val mappingsOfPlayersToParticipantsAtInitialization: List<MappingOfPlayerToParticipant>,
+    val mappingsOfPlayersToParticipantsAtCompletion: List<MappingOfPlayerToParticipant>,
+    val timingsOfParticipants: List<TimingOfParticipant>,
     val turnsOfPlayers: List<TurnsOfPlayer>,
-    val decisions: List<DecisionOfAgent>,
+    val decisionsOfParticipants: List<DecisionOfParticipant>,
     val durationInMilliseconds: Long,
     val serializedMoves: List<String>,
 )

@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from "react";
 
-import type { ResultOfTrial } from "@/features/simulations/data-access/schemas-of-simulation";
+import type { ResultOfTrialForDisplay } from "@/features/simulations/data-access/schemas-of-simulation";
 
 import { NumberedList } from "@/shared/components/collections/numbered-list";
 import { Section } from "@/shared/components/layout/section";
@@ -29,18 +29,30 @@ import { AT_LEAST_ONE, EMPTY } from "@/shared/lib/utils";
 const COUNT_OF_MOVES_TO_SHOW_INITIALLY = 12;
 const INDENT_OF_RESULT_JSON = 2;
 
-const SectionOfTrialResult = ({ result }: { result: ResultOfTrial }) => {
+interface PropsOfSectionOfTrialResult {
+  result: ResultOfTrialForDisplay;
+}
+
+const SectionOfTrialResult = ({ result }: PropsOfSectionOfTrialResult) => {
   const [isPayloadExpanded, setIsPayloadExpanded] = useState(false);
   const idOfResultPayload = useId();
-  const serializedResult = JSON.stringify(result, null, INDENT_OF_RESULT_JSON);
+  const serializedResult = JSON.stringify(
+    JSON.parse(result.jsonOfStoredResult) as unknown,
+    null,
+    INDENT_OF_RESULT_JSON,
+  );
   const decisionsByMove = useMemo(() => {
-    const decisions = new Map<number, typeof result.decisions>();
-    result.decisions.forEach((decision) => {
-      const existing = decisions.get(decision.moveIndex) ?? [];
-      decisions.set(decision.moveIndex, [...existing, decision]);
+    const decisions = new Map<number, typeof result.decisionsOfParticipants>();
+    result.decisionsOfParticipants.forEach((decision) => {
+      const decisionsForMove = decisions.get(decision.moveIndex);
+      if (decisionsForMove) {
+        decisionsForMove.push(decision);
+      } else {
+        decisions.set(decision.moveIndex, [decision]);
+      }
     });
     return decisions;
-  }, [result.decisions]);
+  }, [result.decisionsOfParticipants]);
 
   return (
     <>
@@ -50,8 +62,10 @@ const SectionOfTrialResult = ({ result }: { result: ResultOfTrial }) => {
             ? "None"
             : `Player ${result.numberOfWinningPlayer}`}
         </EntryOfDescriptionList>
-        <EntryOfDescriptionList term="Winning Agent participant">
-          {result.numberOfWinningAgent === null ? "None" : `Agent ${result.numberOfWinningAgent}`}
+        <EntryOfDescriptionList term="Winning Participant">
+          {result.numberOfWinningParticipant === null
+            ? "None"
+            : `Participant ${result.numberOfWinningParticipant}`}
         </EntryOfDescriptionList>
         <EntryOfDescriptionList term="Duration">
           {formatDurationValueInSeconds(result.durationInMilliseconds)} s
@@ -73,16 +87,16 @@ const SectionOfTrialResult = ({ result }: { result: ResultOfTrial }) => {
         )}
       </SectionOfDetailsOfResource>
 
-      <Section title="Player-to-Agent mapping">
+      <Section title="Player-to-Participant mapping">
         <div className="grid gap-3 md:grid-cols-2">
           <div>
             <h3 className="mb-2 text-sm font-medium">At initialization</h3>
             <ItemGroup className="grid gap-2">
-              {result.mappingsOfPlayersToAgentsAtInitialization.map((mapping) => (
+              {result.mappingsOfPlayersToParticipantsAtInitialization.map((mapping) => (
                 <Item key={mapping.numberOfPlayer} role="listitem" size="sm" variant="outline">
                   <ItemContent>
                     <ItemTitle>Player {mapping.numberOfPlayer}</ItemTitle>
-                    <ItemDescription>Agent participant {mapping.numberOfAgent}</ItemDescription>
+                    <ItemDescription>Participant {mapping.numberOfParticipant}</ItemDescription>
                   </ItemContent>
                 </Item>
               ))}
@@ -91,11 +105,11 @@ const SectionOfTrialResult = ({ result }: { result: ResultOfTrial }) => {
           <div>
             <h3 className="mb-2 text-sm font-medium">At completion</h3>
             <ItemGroup className="grid gap-2">
-              {result.mappingsOfPlayersToAgentsAtCompletion.map((mapping) => (
+              {result.mappingsOfPlayersToParticipantsAtCompletion.map((mapping) => (
                 <Item key={mapping.numberOfPlayer} role="listitem" size="sm" variant="outline">
                   <ItemContent>
                     <ItemTitle>Player {mapping.numberOfPlayer}</ItemTitle>
-                    <ItemDescription>Agent participant {mapping.numberOfAgent}</ItemDescription>
+                    <ItemDescription>Participant {mapping.numberOfParticipant}</ItemDescription>
                   </ItemContent>
                 </Item>
               ))}
@@ -119,13 +133,18 @@ const SectionOfTrialResult = ({ result }: { result: ResultOfTrial }) => {
         </Section>
       ) : null}
 
-      {result.rankingOfAgents.length > EMPTY ? (
-        <Section title="Ranking by Agent participant">
+      {result.rankingOfParticipants.length > EMPTY ? (
+        <Section title="Ranking by Participant">
           <ItemGroup className="grid gap-2 sm:grid-cols-2">
-            {result.rankingOfAgents.map(({ numberOfAgent, rank }) => (
-              <Item key={`${numberOfAgent}-${rank}`} role="listitem" size="sm" variant="outline">
+            {result.rankingOfParticipants.map(({ numberOfParticipant, rank }) => (
+              <Item
+                key={`${numberOfParticipant}-${rank}`}
+                role="listitem"
+                size="sm"
+                variant="outline"
+              >
                 <ItemContent>
-                  <ItemTitle>Agent participant {numberOfAgent}</ItemTitle>
+                  <ItemTitle>Participant {numberOfParticipant}</ItemTitle>
                   <ItemDescription>Rank {rank}</ItemDescription>
                 </ItemContent>
               </Item>
@@ -149,13 +168,13 @@ const SectionOfTrialResult = ({ result }: { result: ResultOfTrial }) => {
         </Section>
       ) : null}
 
-      {result.timingsOfAgents.length > EMPTY ? (
-        <Section title="Thinking time by Agent participant">
+      {result.timingsOfParticipants.length > EMPTY ? (
+        <Section title="Thinking time by Participant">
           <ItemGroup className="grid gap-2 sm:grid-cols-2">
-            {result.timingsOfAgents.map((timing) => (
-              <Item key={timing.numberOfAgent} role="listitem" size="sm" variant="outline">
+            {result.timingsOfParticipants.map((timing) => (
+              <Item key={timing.numberOfParticipant} role="listitem" size="sm" variant="outline">
                 <ItemContent>
-                  <ItemTitle>Agent participant {timing.numberOfAgent}</ItemTitle>
+                  <ItemTitle>Participant {timing.numberOfParticipant}</ItemTitle>
                   <ItemDescription>
                     {timing.countOfDecisions.toLocaleString()} decisions ·{" "}
                     {formatDurationValueInSeconds(timing.totalThinkingTimeInMilliseconds)} s
@@ -173,17 +192,17 @@ const SectionOfTrialResult = ({ result }: { result: ResultOfTrial }) => {
         ) : (
           <NumberedList
             ariaLabel="Move history"
-            getKey={(_move, index) => index}
-            getNumber={(_move, index) => index + AT_LEAST_ONE}
+            getKey={(_move, moveIndex) => moveIndex}
+            getNumber={(_move, moveIndex) => moveIndex + AT_LEAST_ONE}
             items={result.serializedMoves}
-            renderItem={(move, index) => {
-              const decisions = decisionsByMove.get(index) ?? [];
+            renderItem={(move, moveIndex) => {
+              const decisions = decisionsByMove.get(moveIndex) ?? [];
               return (
                 <div className="flex min-w-0 flex-1 flex-col gap-1 self-center">
-                  <p className="font-mono text-sm leading-relaxed wrap-break-word">{move}</p>
+                  <p className="font-mono text-xs leading-relaxed wrap-break-word">{move}</p>
                   {decisions.map((decision) => (
                     <p className="text-xs text-muted-foreground" key={decision.decisionIndex}>
-                      Player {decision.numberOfPlayer} · Agent participant {decision.numberOfAgent}
+                      Player {decision.numberOfPlayer} · Participant {decision.numberOfParticipant}
                     </p>
                   ))}
                 </div>
@@ -200,7 +219,7 @@ const SectionOfTrialResult = ({ result }: { result: ResultOfTrial }) => {
       <Section title="Payload">
         <CodeBlock size="sm">
           <CodeBlockHeader>
-            <CodeBlockTitle>Trial result JSON</CodeBlockTitle>
+            <CodeBlockTitle>Stored Trial result JSON</CodeBlockTitle>
             <CodeBlockActions>
               <CodeBlockCopyButton value={serializedResult} />
             </CodeBlockActions>

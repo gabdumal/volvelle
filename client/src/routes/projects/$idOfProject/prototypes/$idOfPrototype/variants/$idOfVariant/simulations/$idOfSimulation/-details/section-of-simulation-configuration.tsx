@@ -18,9 +18,8 @@ import { EMPTY, INDEX_OF_FIRST } from "@/shared/lib/utils";
 
 const MAXIMUM_VISIBLE_SELECTIONS = 6;
 
-type SelectionOfOptionForDisplay = NonNullable<
-  ConfigurationOfSimulationForDisplay["variant"]
->["selections"][number];
+type SelectionOfOptionForDisplay =
+  ConfigurationOfSimulationForDisplay["variant"]["selections"][number];
 
 const BadgesOfOptionSelections = ({
   selections,
@@ -41,15 +40,10 @@ const BadgesOfOptionSelections = ({
 );
 
 interface PropsOfOptionSelectionSnapshot {
-  isAvailable: boolean;
   selections: readonly SelectionOfOptionForDisplay[];
 }
 
-const OptionSelectionSnapshot = ({ isAvailable, selections }: PropsOfOptionSelectionSnapshot) => {
-  if (!isAvailable) {
-    return <span className="text-muted-foreground">Unavailable</span>;
-  }
-
+const OptionSelectionSnapshot = ({ selections }: PropsOfOptionSelectionSnapshot) => {
   if (selections.length === EMPTY) {
     return <span>No options were selected.</span>;
   }
@@ -118,10 +112,11 @@ const SectionOfSimulationConfiguration = ({
       </EntryOfDescriptionList>
 
       <EntryOfDescriptionList term="Options">
-        <OptionSelectionSnapshot
-          isAvailable={typeof configuration?.variant !== "undefined"}
-          selections={configuration?.variant?.selections ?? []}
-        />
+        {configuration === null ? (
+          "Unavailable"
+        ) : (
+          <OptionSelectionSnapshot selections={configuration.variant.selections} />
+        )}
       </EntryOfDescriptionList>
 
       <EntryOfDescriptionList term="Ludii version">

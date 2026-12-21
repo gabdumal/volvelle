@@ -30,16 +30,16 @@ pub fn fingerprint_of_ludii_source(content: &str) -> String {
 /// A stable participant in a Simulation. This identity is independent of Ludii Player roles.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentParticipant {
-    pub number_of_agent: u32,
-    pub registered_agent_name: String,
+pub struct Participant {
+    pub number_of_participant: u32,
+    pub registered_agent_strategy_name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SnapshotOfVariant {
     pub id: IdOfVariant,
-    /// Immutable source text captured at simulation creation; later prototype changes cannot affect execution.
+    /// Immutable source text captured at creation; later prototype changes cannot affect execution.
     pub content_of_source: String,
     pub fingerprint_of_source_content: String,
     pub fingerprint: String,
@@ -52,7 +52,7 @@ pub struct ConfigurationOfSimulation {
     pub variant: SnapshotOfVariant,
     pub count_of_trials_requested: u32,
     pub max_turns_per_player: Option<i32>,
-    pub agents: Vec<AgentParticipant>,
+    pub participants: Vec<Participant>,
     pub version_of_ludii: String,
     pub version_of_java: String,
 }
@@ -68,7 +68,7 @@ pub struct AttributesOfSimulation {
     pub variant: SnapshotOfVariant,
     pub count_of_trials_requested: u32,
     pub max_turns_per_player: Option<i32>,
-    pub agents: Vec<AgentParticipant>,
+    pub participants: Vec<Participant>,
     pub version_of_ludii: String,
     pub version_of_java: String,
 }
@@ -90,7 +90,7 @@ pub(super) fn validate_attributes(
         return Err(ErrorOfSimulation::MissingRuntimeVersion);
     }
     validate_variant_snapshot(&attributes.variant)?;
-    validate_agents(&attributes.agents)?;
+    validate_participants(&attributes.participants)?;
     Ok(())
 }
 
@@ -101,7 +101,7 @@ pub(super) fn validate_configuration(
         variant: configuration.variant.clone(),
         count_of_trials_requested: configuration.count_of_trials_requested,
         max_turns_per_player: configuration.max_turns_per_player,
-        agents: configuration.agents.clone(),
+        participants: configuration.participants.clone(),
         version_of_ludii: configuration.version_of_ludii.clone(),
         version_of_java: configuration.version_of_java.clone(),
         name: "Simulation".to_owned(),
@@ -130,23 +130,23 @@ fn validate_variant_snapshot(variant: &SnapshotOfVariant) -> Result<(), ErrorOfS
     Ok(())
 }
 
-fn validate_agents(agents: &[AgentParticipant]) -> Result<(), ErrorOfSimulation> {
-    let count_of_agents =
-        u32::try_from(agents.len()).map_err(|_| ErrorOfSimulation::InvalidAgentCount)?;
-    if count_of_agents == 0 {
-        return Err(ErrorOfSimulation::InvalidAgentCount);
+fn validate_participants(participants: &[Participant]) -> Result<(), ErrorOfSimulation> {
+    let count_of_participants = u32::try_from(participants.len())
+        .map_err(|_| ErrorOfSimulation::InvalidParticipantCount)?;
+    if count_of_participants == 0 {
+        return Err(ErrorOfSimulation::InvalidParticipantCount);
     }
-    let mut numbers = agents
+    let mut numbers_of_participants = participants
         .iter()
-        .map(|agent| agent.number_of_agent)
+        .map(|participant| participant.number_of_participant)
         .collect::<Vec<_>>();
-    numbers.sort_unstable();
-    if numbers != (1..=count_of_agents).collect::<Vec<_>>() {
-        return Err(ErrorOfSimulation::InvalidAgentParticipants);
+    numbers_of_participants.sort_unstable();
+    if numbers_of_participants != (1..=count_of_participants).collect::<Vec<_>>() {
+        return Err(ErrorOfSimulation::InvalidParticipantNumbers);
     }
-    for agent in agents {
-        if agent.registered_agent_name.trim().is_empty() {
-            return Err(ErrorOfSimulation::InvalidAgentName);
+    for participant in participants {
+        if participant.registered_agent_strategy_name.trim().is_empty() {
+            return Err(ErrorOfSimulation::MissingRegisteredAgentStrategyName);
         }
     }
     Ok(())

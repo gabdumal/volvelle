@@ -210,7 +210,7 @@ pub async fn get_trial_aggregates(
     (
         AggregateOfTrials,
         Vec<AggregateOfPlayerOutcomes>,
-        Vec<AggregateOfAgentOutcomes>,
+        Vec<AggregateOfParticipantOutcomes>,
     ),
     ErrorOfSimulationPersistence,
 > {
@@ -274,29 +274,31 @@ pub async fn get_trial_aggregates(
         .collect::<Result<Vec<_>, ErrorOfSimulationPersistence>>()?;
 
     let rows = sqlx::query_as::<_, (i64, i64, i64, i64, Option<f64>)>(
-        "SELECT outcome.number_of_agent, COUNT(*), SUM(outcome.is_winner), \
+        "SELECT outcome.number_of_participant, COUNT(*), SUM(outcome.is_winner), \
          SUM(outcome.is_first_place), AVG(outcome.rank) \
-         FROM trial_agent_outcomes AS outcome \
+         FROM trial_participant_outcomes AS outcome \
          INNER JOIN trials_of_simulation AS trial ON trial.id = outcome.id_of_trial \
          WHERE trial.id_of_simulation = ? AND trial.status = 'completed' \
-         GROUP BY outcome.number_of_agent ORDER BY outcome.number_of_agent",
+         GROUP BY outcome.number_of_participant ORDER BY outcome.number_of_participant",
     )
     .bind(id_of_simulation.to_string())
     .fetch_all(database)
     .await?;
-    let agents = rows
+    let participant_outcomes = rows
         .into_iter()
-        .map(|(agent, count, wins, first_places, average_rank)| {
-            Ok(AggregateOfAgentOutcomes {
-                number_of_agent: to_u32(agent)?,
-                count_of_completed_trials: to_u32(count)?,
-                count_of_wins: to_u32(wins)?,
-                count_of_first_places: to_u32(first_places)?,
-                average_rank,
-            })
-        })
+        .map(
+            |(number_of_participant, count, wins, first_places, average_rank)| {
+                Ok(AggregateOfParticipantOutcomes {
+                    number_of_participant: to_u32(number_of_participant)?,
+                    count_of_completed_trials: to_u32(count)?,
+                    count_of_wins: to_u32(wins)?,
+                    count_of_first_places: to_u32(first_places)?,
+                    average_rank,
+                })
+            },
+        )
         .collect::<Result<Vec<_>, ErrorOfSimulationPersistence>>()?;
-    Ok((aggregate, players, agents))
+    Ok((aggregate, players, participant_outcomes))
 }
 
 pub async fn has_pending_trial(
@@ -578,27 +580,27 @@ async fn finish_trial_with_attempt_status(
                     .bind(i64::from((rank.rank - 1.0).abs() < f64::EPSILON))
                     .execute(&mut *transaction).await?;
             }
-            for rank in &result.ranking_of_agents {
+            for rank in &result.ranking_of_participants {
                 sqlx::query(
-                    "INSERT INTO trial_agent_outcomes (id_of_trial, number_of_agent, rank, is_winner, is_first_place) VALUES (?, ?, ?, ?, ?)",
+                    "INSERT INTO trial_participant_outcomes (id_of_trial, number_of_participant, rank, is_winner, is_first_place) VALUES (?, ?, ?, ?, ?)",
                 )
                 .bind(&id_of_trial)
-                .bind(i64::from(rank.number_of_agent))
+                .bind(i64::from(rank.number_of_participant))
                 .bind(rank.rank)
-                .bind(i64::from(result.number_of_winning_agent == Some(rank.number_of_agent)))
+                .bind(i64::from(result.number_of_winning_participant == Some(rank.number_of_participant)))
                 .bind(i64::from((rank.rank - 1.0).abs() < f64::EPSILON))
                 .execute(&mut *transaction)
                 .await?;
             }
-            for decision in &result.decisions {
+            for decision in &result.decisions_of_participants {
                 sqlx::query(
-                    "INSERT INTO trial_decisions (id_of_trial, decision_index, move_index, number_of_player, number_of_agent) VALUES (?, ?, ?, ?, ?)",
+                    "INSERT INTO trial_decisions (id_of_trial, decision_index, move_index, number_of_player, number_of_participant) VALUES (?, ?, ?, ?, ?)",
                 )
                 .bind(&id_of_trial)
                 .bind(i64::from(decision.decision_index))
                 .bind(i64::from(decision.move_index))
                 .bind(i64::from(decision.number_of_player))
-                .bind(i64::from(decision.number_of_agent))
+                .bind(i64::from(decision.number_of_participant))
                 .execute(&mut *transaction)
                 .await?;
             }

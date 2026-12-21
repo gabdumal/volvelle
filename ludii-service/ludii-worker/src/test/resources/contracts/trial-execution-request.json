@@ -12,14 +12,14 @@
     }
   ],
   "maxTurnsPerPlayer": 200,
-  "agents": [
+  "participants": [
     {
-      "numberOfAgent": 1,
-      "registeredAgentName": "Random"
+      "numberOfParticipant": 1,
+      "registeredAgentStrategyName": "Random"
     },
     {
-      "numberOfAgent": 2,
-      "registeredAgentName": "Random"
+      "numberOfParticipant": 2,
+      "registeredAgentStrategyName": "Random"
     }
   ]
 }

@@ -71,31 +71,52 @@ Use normal TanStack Router and Query APIs. Route loaders should await required d
 
 Volvelle studies how gameplay strategies interact with game rules and content, including advantages associated with Player roles. It is a playtesting tool, not a general benchmark of AI algorithms.
 
-The domain model distinguishes four concepts:
+The domain model distinguishes six concepts:
 
-- A **Player** is a role defined by Ludii (for example, Blue, Red, White, or Black). Player numbers identify roles and remain the keys for role-based rankings and primary statistics.
-- A **registered agent** is a strategy implementation exposed by Ludii's registry. It is a selectable strategy definition, not a participant identity.
-- An **Agent participant** is a stable controller in one Simulation, identified by its Ludii agent number. It selects one registered strategy; it does not expose generic overrides for Ludii's AI settings. Its identity does not change when Ludii swaps the Player role it controls.
-- An **agent instance** is the fresh mutable Ludii `AI` object owned by one Agent participant in one Trial. Selecting the same registered strategy for two participants creates two independent instances.
+- A **Player** is a role defined by Ludii (for example, Blue, Red, White, or Black). Player numbers identify game roles and remain the keys for role-based rankings and primary statistics.
+- A **Participant** represents one contestant in the playtest. It has a stable Participant number and controls a Player role, but is not itself a game role or a software Agent. Ludii may change which Player role a Participant controls without changing the Participant's identity.
+- An **Agent** is the technical automatic decision-maker. Each Participant is assigned a registered Agent strategy, which performs that Participant's play on its behalf during each Trial.
+- A **registered Agent strategy** is a strategy implementation exposed by Ludii's registry. It is a selectable Agent definition, not a Participant identity.
+- An **AI instance** is the fresh mutable Ludii `AI` object created from a registered strategy for one Participant in one Trial. Selecting the same registered strategy for two Participants creates two independent instances.
+- A **Player-to-Participant mapping** identifies which Participant currently controls each Player role. Its effective value follows the active Ludii model's dispatch rule; it is not a universal inverse of `State.playerToAgent()` in every model.
 
-Ludii owns role changes and participant dispatch. In an alternating phase, Ludii selects an AI through `State.playerToAgent(mover)`; in a simultaneous phase, its native model dispatches the AI indexed by Player. The Kotlin adapter observes the active model and attributes the invocation using the same rule Ludii used. It does not implement swaps, pie rules, or turn selection. ConHex is a useful GUI example of a colour swap.
+Ludii owns role changes and participant dispatch. In an alternating phase, Ludii selects an AI through `State.playerToAgent(mover)`; in a simultaneous phase, its native model dispatches the AI indexed by Player. The Kotlin adapter reads the active subgame through `Context.currentInstanceContext()` and attributes the invocation using the same rule Ludii used. It uses the root context's active-player mask and Trial history, while reading the current instance's state and model. During execution it calls `startNewStep` on the root context model, allowing Ludii's `MatchModel` to delegate to the active subgame. It does not implement swaps, pie rules, or turn selection. ConHex is a useful GUI example of a colour swap.
 
-Player-role outcomes are the primary measure of game dynamics. Agent-participant outcomes and behavior are supplementary and are derived from the mapping in force at the relevant point. Decision history records both the acting Player and Agent participant. Each Trial captures the actual initialization and completion mappings after Ludii initializes and executes the game; there is no user-selectable or persisted `initialMover` setting. The first recorded decision identifies the first participant decision when that distinction is useful.
+Player-role outcomes are the primary measure of game dynamics. Participant outcomes and behavior are supplementary and are derived from the mapping in force at the relevant point. Decision history records both the acting Player and Participant. Each Trial captures the actual initialization and completion mappings after Ludii initializes and executes the game; there is no user-selectable or persisted `initialMover` setting. In alternating play, the first recorded decision identifies the first participant to act. Simultaneous play has no game-defined first participant; decision indices only record the order in which the worker observes AI invocations; simultaneous decision order is not defined by the game.
+
+### Discovery and Simulation creation
+
+Ludii discovery loads the selected game configuration and asks `AIRegistry` for compatible registered strategy names. It does not construct a `Context`, call `game.start()`, or sample an initial Player-to-Participant mapping. The creation form creates one Participant for each Player and asks the user to select an Agent strategy to perform that Participant's play. The same Agent strategy may be selected more than once; every Participant still receives an independent AI instance in each Trial.
+
+The worker validates its request and checks the active Ludii model as each Trial runs. It supports alternating and simultaneous phases and rejects any other active model rather than emulating its dispatch rules. This check belongs in Kotlin, where the actual active model is available, not in a duplicated frontend or Rust interpretation of Ludii model metadata.
+
+### Decision and turn observations
+
+The adapter records a decision when Ludii invokes an AI instance, before its selected move is applied, together with the current Trial move count, acting Player, and Participant. Concurrent simultaneous invocations therefore share a `moveIndex`; `decisionIndex` is a contiguous per-Trial sequence assigned when the worker observes each invocation; it records callback-observation order, not an ordering defined by the game.
+
+Volvelle's optional `maxTurnsPerPlayer` is a Player-role limit accumulated across one Trial. In alternating phases, a Player gains a turn when the mover changes to that Player in the Trial's move history; consecutive moves by the same Player remain one turn, and a Match context or phase change alone does not create a turn. Ludii uses mover `0` for native random/chance steps in an alternating model; these are executed by Ludii without an Agent decision or Player turn and reset the alternating mover comparison. In simultaneous phases, the active model's `lastStepMoves` slots identify the Players who participated in the completed step, including pass moves represented in those slots, and each such Player gains one turn. Returning from a simultaneous phase resets the alternating mover comparison. The count follows Ludii's completed moves rather than Agent callback counts or a Volvelle-predicted active-player sequence. A Player already at the limit may finish its current consecutive-move turn; the next turn is not started. A simultaneous model step is never partially executed: when any active Player has reached the limit, Volvelle stops before starting the next combined step.
+
+### Match contexts
+
+A Match has a root `Context` and an active subcontext. The root context owns the Match-wide `Trial` history and active-player mask; `Context.state()` delegates to the active subcontext. The adapter therefore reads the active model and state through `currentInstanceContext()`, checks active Players and Trial moves on the root context, and calls `startNewStep` on the root model. Ludii's `MatchModel` delegates that call to the active subgame model and exposes that model's last-step moves. Do not call the subgame model directly or reproduce Match transitions in Volvelle.
+
+Player rankings are authoritative. Participant rankings and winner attribution are derived from the completion mapping, and are ordered by participant number for stable presentation. Player turns remain keyed by Player number; they are not transferred when a Player role changes hands.
 
 ## Simulation execution
 
-Rust owns Simulation lifecycle, FIFO scheduling, Trial admission, persistence, and worker supervision. One Simulation is active at a time. Its Trials share one Tokio semaphore and one supervised, lazy Ludii JVM. Rust controls concurrency between independent Trials; within a Trial, Volvelle calls Ludii's standard `Model.startNewStep(context, agents, timeLimits)` overload and lets the active model choose how to execute decisions. This retains Ludii's native behavior: alternating agents are executed inline and simultaneous agents can execute on separate threads. Worker calls never run inside SQLite transactions. Pause stops new admissions and drains admitted Trials before the Simulation becomes paused. Resume returns it to the queue tail. Startup recovery marks interrupted work failed and skips pending Trials.
+Rust owns Simulation lifecycle, FIFO scheduling, Trial admission, persistence, and worker supervision. One Simulation is active at a time. Its Trials share one Tokio semaphore and one supervised, lazy Ludii JVM. Rust controls concurrency between independent Trials; within a Trial, Kotlin starts Ludii's native model step with the GUI's non-blocking threading policy: `block = false`, `forceThreaded = true`, and `forceNotThreaded = false`. It uses unlimited iteration and depth, zero minimum think time, and enables legal-move validation. The explicit overload is intentional: Ludii's convenience overload disables move validation, while the GUI enables it. Alternating and simultaneous models therefore execute their AI decisions in Ludii-managed thinking threads; simultaneous decisions are launched independently and combined by Ludii. The worker polls the root model's `isReady()` state with interruption checkpoints and checks for failures captured by the AI wrappers. If the Trial worker is interrupted or an AI decision fails while the model is not ready, it calls the root model's `interruptAIs()` so Ludii can interrupt and join its active thinking threads. The move-message callback reports when validation replaces an invalid Agent move with a legal one. A native random step (`mover = 0`) is completed through Ludii's `randomStep` method, without an Agent decision. For Match games, the root `MatchModel` delegates step execution, readiness, interruption, and last-step move access to the active subgame model; Volvelle continues to pass the root context. Worker calls never run inside SQLite transactions. Pause stops new admissions and drains admitted Trials before the Simulation becomes paused. Resume returns it to the queue tail. Startup recovery marks interrupted work failed and skips pending Trials.
 
 The Trial-slot ceiling is the process-available CPU parallelism, optionally lowered by the user's saved machine setting. The JVM heap is configured separately with `VOLVELLE_JVM_MAX_HEAP_MIB` (default `1536`, accepted range `512`–`65536`). Available memory is telemetry; it does not currently control Trial admission.
 
 ### Trial execution independence
 
-Execution independence is mandatory. Each Trial is a separate playtest match with a fresh configured Ludii `Game`, `Trial`, root `Context`, and a new AI instance for every Agent participant. Mutable game and agent state must never be reused across Trials. Assigning the same registered strategy to two Agent participants creates two instances.
-Each AI instance retains its Ludii-native settings. Volvelle uses the AI's own maximum-seconds-per-move value as the model's time limit and does not override iteration count, search depth, or leniency. There is no generic Agent-limits form or agent-inspection RPC.
+Execution independence is mandatory. Each Trial is a separate playtest match with a fresh configured Ludii `Game`, `Trial`, root `Context`, and a new AI instance for every Participant. Mutable game and AI-instance state must never be reused across Trials. Assigning the same registered Agent strategy to two Participants creates two instances. The Kotlin adapter wraps each Agent instance only to record Player/Participant attribution, AI-invocation observation order, and thinking time; it forwards Ludii's supplied move-selection limits unchanged.
+
+Each AI instance retains its Ludii-native settings. Volvelle uses the AI's own maximum-seconds-per-move value as the model's time limit and does not override iteration count, search depth, or leniency. There is no generic Agent-limits form, agent-inspection RPC, or forced `wantsCheatRNG` setting.
 
 The loader may cache immutable source and option metadata, but not configured Games or other mutable execution objects. Custom agents and future procedural personas must keep mutable session and search state in their per-Trial instances, never in process-wide mutable state.
 
-One supervised JVM serves concurrent Trial requests. One JVM per Trial is rejected because its memory cost can exhaust the host. Trial independence is defined by ownership of mutable game and agent state, not by process isolation.
+One supervised JVM serves concurrent Trial requests. One JVM per Trial is rejected because its memory cost can exhaust the host. Trial independence is defined by ownership of mutable game and AI-instance state, not by process isolation.
 
 ### Randomness
 
@@ -103,13 +124,13 @@ Volvelle does not promise reproducible Trials and does not manage random-number 
 
 Random-stream independence between concurrent Trials is desirable but not required. Ludii's standard search-context copy path may use a process-wide RNG, so search draws in one Trial can affect the sequence observed by another. This accepted coupling does not permit sharing Game, Trial, root Context, or agent state.
 
-Volvelle must not force `AI.wantsCheatRNG`; the wrapper preserves the underlying agent's setting and Ludii's default. Do not add per-Trial JVMs or Volvelle seed management to isolate random streams. If shared RNG access presents a concrete correctness or thread-safety problem, prefer an upstream fix. Any distributed Ludii adaptation requires prior permission; see [Licensing](licensing.md).
+Volvelle must not force `AI.wantsCheatRNG`; the wrapper preserves the selected strategy's setting and Ludii's default. Do not add per-Trial JVMs or Volvelle seed management to isolate random streams. If shared RNG access presents a concrete correctness or thread-safety problem, prefer an upstream fix. Any distributed Ludii adaptation requires prior permission; see [Licensing](licensing.md).
 
 ### Persistence and transaction boundaries
 
 SQLite write transactions are kept short. In particular, Trial-result validation against the immutable Simulation snapshot, JSON serialization, and derived summary-value calculation happen before acquiring the writer reservation. The transaction then rechecks the current lifecycle and Trial/attempt state and atomically persists the compact summary, detailed payload, player outcomes, and attempt completion. The database does not coordinate runtime slots or worker calls. A Simulation's stored configuration is the execution snapshot; later workspace edits do not change it.
 
-The Kotlin worker uses the JDK `CompletableFuture` and `ExecutorService` boundary required by LSP4J and synchronous Ludii execution. It does not schedule Trials, own concurrency policy, or introduce Kotlin coroutines.
+The Kotlin worker uses the JDK `CompletableFuture` and `ExecutorService` boundary required by LSP4J and supervises Ludii's non-blocking model steps on Trial worker threads. It does not schedule Trials, own concurrency policy, or introduce Kotlin coroutines.
 
 ## Startup and shutdown
 

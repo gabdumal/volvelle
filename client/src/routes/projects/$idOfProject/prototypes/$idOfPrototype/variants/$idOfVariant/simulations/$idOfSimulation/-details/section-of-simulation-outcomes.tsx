@@ -2,10 +2,8 @@ import type { UseQueryResult } from "@tanstack/react-query";
 
 import { IconHistoryOff } from "@tabler/icons-react";
 
-import type {
-  ResponseOfSimulationSummary,
-  TrialInSimulationList_Serialize,
-} from "@/shared/api/generated/simulations/commands";
+import type { SummaryOfSimulationForDisplay } from "@/features/simulations/data-access/api-of-simulation";
+import type { TrialInSimulationList_Serialize } from "@/shared/api/generated/simulations/commands";
 
 import {
   type StatusOfSimulation,
@@ -37,7 +35,7 @@ interface PropsOfSectionOfSimulationOutcomes {
   idOfSimulation: string;
   onRetryResults: () => Promise<void>;
   onRetryTrials: () => Promise<void>;
-  queryOfResults: UseQueryResult<ResponseOfSimulationSummary>;
+  queryOfResults: UseQueryResult<SummaryOfSimulationForDisplay>;
   queryOfTrials: UseQueryResult<TrialInSimulationList_Serialize[]>;
   status: StatusOfSimulation;
 }

@@ -2,7 +2,7 @@ use sqlx::SqlitePool;
 
 use crate::{
     features::simulations::{
-        model::{AgentParticipant, AttributesOfSimulation, Simulation, SnapshotOfVariant},
+        model::{AttributesOfSimulation, Participant, Simulation, SnapshotOfVariant},
         persistence,
     },
     shared::domain::ids::IdOfSimulation,
@@ -44,12 +44,12 @@ pub async fn create_simulation_from_snapshot(
     metadata: MetadataOfExecutionEnvironment,
     stored_variant: persistence::SnapshotOfVariantFromDatabase,
 ) -> Result<Simulation, ErrorOfSimulationOperation> {
-    let agents = request
-        .agents
+    let participants = request
+        .participants
         .into_iter()
-        .map(|participant| AgentParticipant {
-            number_of_agent: participant.number_of_agent,
-            registered_agent_name: participant.registered_agent_name,
+        .map(|participant| Participant {
+            number_of_participant: participant.number_of_participant,
+            registered_agent_strategy_name: participant.registered_agent_strategy_name,
         })
         .collect();
 
@@ -65,7 +65,7 @@ pub async fn create_simulation_from_snapshot(
         },
         count_of_trials_requested: request.count_of_trials_requested,
         max_turns_per_player: request.max_turns_per_player,
-        agents,
+        participants,
         version_of_ludii: metadata.version_of_ludii,
         version_of_java: metadata.version_of_java,
     })?;

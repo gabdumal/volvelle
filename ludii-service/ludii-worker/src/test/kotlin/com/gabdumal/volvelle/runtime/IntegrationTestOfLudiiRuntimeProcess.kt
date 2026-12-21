@@ -83,7 +83,7 @@ class IntegrationTestOfLudiiRuntimeProcess :
                         method = "ludii.listAgentsForGame",
                         parameters = """{"contentOfSource":${fixture.asJsonString()},"selections":[]}""",
                     )
-                agentsForGame shouldContain "\"registeredAgentNames\""
+                agentsForGame shouldContain "\"registeredAgentStrategyNames\""
                 agentsForGame shouldContain "Random"
 
                 val trial =
@@ -197,14 +197,14 @@ private fun trialRequest(
       "contentOfSource": ${fixture.asJsonString()},
       "selections": [],
       "maxTurnsPerPlayer": null,
-      "agents": [
+      "participants": [
         {
-          "numberOfAgent": 1,
-          "registeredAgentName": "Random"
+          "numberOfParticipant": 1,
+          "registeredAgentStrategyName": "Random"
         },
         {
-          "numberOfAgent": 2,
-          "registeredAgentName": "Random"
+          "numberOfParticipant": 2,
+          "registeredAgentStrategyName": "Random"
         }
       ]
     }

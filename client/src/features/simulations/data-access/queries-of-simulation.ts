@@ -6,8 +6,6 @@ import { parseResultOfTrial } from "@/features/simulations/data-access/schemas-o
 const MILLISECONDS_BETWEEN_QUEUE_STATUS_REFRESHES = 2_000;
 const keysOfSimulation = {
   all: ["simulations"] as const,
-  creationRequirements: (idOfVariant: string) =>
-    ["simulations", "creation-requirements", idOfVariant] as const,
   detail: (idOfSimulation: string) => ["simulations", "detail", idOfSimulation] as const,
   details: () => ["simulations", "detail"] as const,
   list: (idOfVariant: string) => ["simulations", "list", idOfVariant] as const,
@@ -16,6 +14,8 @@ const keysOfSimulation = {
   progresses: () => ["simulations", "progress"] as const,
   queue: () => ["simulations", "queue"] as const,
   queueStatus: () => ["simulations", "queue-status"] as const,
+  requirementsForSimulationCreation: (idOfVariant: string) =>
+    ["simulations", "simulation-creation-requirements", idOfVariant] as const,
   summaries: () => ["simulations", "summary"] as const,
   summary: (idOfSimulation: string) => ["simulations", "summary", idOfSimulation] as const,
   trialResult: (idOfSimulation: string, idOfTrial: string) =>
@@ -27,11 +27,6 @@ const keysOfSimulation = {
 };
 
 const queriesOfSimulation = {
-  creationRequirements: (idOfVariant: string) =>
-    queryOptions({
-      queryFn: async () => await apiOfSimulation.getCreationRequirements(idOfVariant),
-      queryKey: keysOfSimulation.creationRequirements(idOfVariant),
-    }),
   detail: (idOfSimulation: string) =>
     queryOptions({
       queryFn: async () => await apiOfSimulation.get(idOfSimulation),
@@ -56,6 +51,11 @@ const queriesOfSimulation = {
     queryOptions({
       queryFn: async () => await apiOfSimulation.getQueueStatus(),
       queryKey: keysOfSimulation.queueStatus(),
+    }),
+  requirementsForSimulationCreation: (idOfVariant: string) =>
+    queryOptions({
+      queryFn: async () => await apiOfSimulation.getRequirementsForSimulationCreation(idOfVariant),
+      queryKey: keysOfSimulation.requirementsForSimulationCreation(idOfVariant),
     }),
   summary: (idOfSimulation: string) =>
     queryOptions({

@@ -5,14 +5,18 @@ import {
 } from "@/shared/api/api-for-commands";
 import {
   type CommandErrorOfSimulation,
+  type LudiiAgentsForGame,
   type RequestToCreateSimulation_Deserialize as RequestToCreateSimulationDeserialize,
   type RequestToUpdateSimulationAnnotations,
   type ResponseOfSimulationCreation_Serialize,
+  type ResponseOfSimulationSummary_Serialize,
   type ResponseOfSimulationUpdate_Serialize,
   type TrialInSimulationList_Serialize,
   commands,
 } from "@/shared/api/generated/simulations/commands";
 import { ERROR_CODES_OF_SIMULATION } from "@/shared/api/generated/simulations/errors";
+
+type SummaryOfSimulationForDisplay = ResponseOfSimulationSummary_Serialize;
 
 class ErrorFromSimulationApi extends ErrorFromCommandApi<CommandErrorOfSimulation> {
   public constructor(error: CommandErrorOfSimulation) {
@@ -56,13 +60,6 @@ const apiOfSimulation = {
       commandName: "load simulation",
       nameOfResource: "simulation details",
     }),
-  getCreationRequirements: async (idOfVariant: string) =>
-    await executeSimulationCommand({
-      command: async () => await commands.listLudiiAgentsForVariant(idOfVariant),
-      commandIdentifier: "list_ludii_agents_for_variant",
-      commandName: "load simulation creation requirements",
-      nameOfResource: "simulation creation requirements",
-    }),
   getProgress: async (idOfSimulation: string) =>
     await executeSimulationCommand({
       command: async () => await commands.getSimulationProgress(idOfSimulation),
@@ -77,7 +74,14 @@ const apiOfSimulation = {
       commandName: "load simulation queue status",
       nameOfResource: "simulation queue status",
     }),
-  getSummary: async (idOfSimulation: string) =>
+  getRequirementsForSimulationCreation: async (idOfVariant: string): Promise<LudiiAgentsForGame> =>
+    await executeSimulationCommand({
+      command: async () => await commands.listLudiiAgentsForVariant(idOfVariant),
+      commandIdentifier: "list_ludii_agents_for_variant",
+      commandName: "load compatible registered strategies for simulation creation",
+      nameOfResource: "simulation creation requirements",
+    }),
+  getSummary: async (idOfSimulation: string): Promise<SummaryOfSimulationForDisplay> =>
     await executeSimulationCommand({
       command: async () => await commands.getSimulationSummary(idOfSimulation),
       commandIdentifier: "get_simulation_summary",
@@ -137,7 +141,7 @@ const apiOfSimulation = {
     }),
 };
 
-const isAgentDiscoveryErrorOfSimulation = (error: unknown): boolean =>
+const isRegisteredAgentStrategyDiscoveryErrorOfSimulation = (error: unknown): boolean =>
   error instanceof ErrorFromSimulationApi &&
   (error.code === ERROR_CODES_OF_SIMULATION.ludiiRuntimeUnavailable ||
     error.code === ERROR_CODES_OF_SIMULATION.invalidIdOfVariant);
@@ -152,7 +156,8 @@ const isLoadErrorOfSimulation = isCommandLoadError;
 export {
   ErrorFromSimulationApi,
   apiOfSimulation,
-  isAgentDiscoveryErrorOfSimulation,
+  isRegisteredAgentStrategyDiscoveryErrorOfSimulation,
   isLoadErrorOfSimulation,
   isNotFoundErrorOfSimulation,
 };
+export type { SummaryOfSimulationForDisplay };

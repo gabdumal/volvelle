@@ -2,17 +2,17 @@ package com.gabdumal.volvelle.runtime
 
 import com.gabdumal.volvelle.service.games.HandlerOfGameCompilation
 import com.gabdumal.volvelle.service.games.HandlerOfGameInspection
-import com.gabdumal.volvelle.service.ludii.agents.ListerOfLudiiAgents
 import com.gabdumal.volvelle.service.ludii.compilation.CompilerOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.inspection.InspectorOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
+import com.gabdumal.volvelle.service.ludii.strategies.DiscovererOfCompatibleRegisteredAgentStrategiesForLudiiGame
 import com.gabdumal.volvelle.service.simulations.ExecutorOfLudiiTrial
 import com.gabdumal.volvelle.service.simulations.ImplementationOfLudiiSimulationService
 import com.gabdumal.volvelle.transport.ServerOfRpc
 import com.gabdumal.volvelle.transport.ServiceOfVolvelle
 import com.gabdumal.volvelle.transport.games.dto.RequestToCompileGame
 import com.gabdumal.volvelle.transport.games.dto.RequestToInspectGame
-import com.gabdumal.volvelle.transport.ludii.dto.RequestToListLudiiAgentsForGame
+import com.gabdumal.volvelle.transport.ludii.dto.RequestToDiscoverCompatibleRegisteredAgentStrategiesForLudiiGame
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 import java.io.PrintStream
 import java.util.concurrent.CompletableFuture
@@ -28,31 +28,40 @@ class ApplicationOfLudiiRuntime {
             Executors.newFixedThreadPool(2) { task ->
                 Thread(task, "ludii-request").apply { isDaemon = true }
             }
-        val loader = LoaderOfLudiiGame()
-        val inspectGame = HandlerOfGameInspection(loader, InspectorOfLudiiGame())
-        val compileGame = HandlerOfGameCompilation(loader, CompilerOfLudiiGame(loader))
-        val listAgents = ListerOfLudiiAgents(loader)
-        val simulationService = ImplementationOfLudiiSimulationService(ExecutorOfLudiiTrial(loader))
+        val loaderOfLudiiGame = LoaderOfLudiiGame()
+        val handlerOfGameInspection = HandlerOfGameInspection(loaderOfLudiiGame, InspectorOfLudiiGame())
+        val handlerOfGameCompilation =
+            HandlerOfGameCompilation(loaderOfLudiiGame, CompilerOfLudiiGame(loaderOfLudiiGame))
+        val discovererOfCompatibleRegisteredAgentStrategies =
+            DiscovererOfCompatibleRegisteredAgentStrategiesForLudiiGame(loaderOfLudiiGame)
+        val serviceOfLudiiSimulation = ImplementationOfLudiiSimulationService(ExecutorOfLudiiTrial(loaderOfLudiiGame))
 
-        val service =
+        val serviceOfVolvelle =
             object : ServiceOfVolvelle {
                 override fun inspectGame(request: RequestToInspectGame) =
-                    CompletableFuture.supplyAsync({ inspectGame.inspect(request) }, requestExecutor)
+                    CompletableFuture.supplyAsync({ handlerOfGameInspection.inspect(request) }, requestExecutor)
 
                 override fun compileGame(request: RequestToCompileGame) =
-                    CompletableFuture.supplyAsync({ compileGame.compile(request) }, requestExecutor)
+                    CompletableFuture.supplyAsync({ handlerOfGameCompilation.compile(request) }, requestExecutor)
 
-                override fun listLudiiAgentsForGame(request: RequestToListLudiiAgentsForGame) =
-                    CompletableFuture.supplyAsync({ listAgents.list(request) }, requestExecutor)
+                override fun discoverCompatibleRegisteredAgentStrategiesForLudiiGame(
+                    request: RequestToDiscoverCompatibleRegisteredAgentStrategiesForLudiiGame,
+                ) = CompletableFuture.supplyAsync(
+                    {
+                        discovererOfCompatibleRegisteredAgentStrategies
+                            .discoverCompatibleRegisteredAgentStrategiesForLudiiGame(request)
+                    },
+                    requestExecutor,
+                )
 
                 override fun executeLudiiTrial(request: RequestToExecuteLudiiTrial) =
-                    simulationService.executeLudiiTrial(request)
+                    serviceOfLudiiSimulation.executeLudiiTrial(request)
             }
 
         try {
-            ServerOfRpc.start(service, protocolOutput)
+            ServerOfRpc.start(serviceOfVolvelle, protocolOutput)
         } finally {
-            if (!simulationService.shutdown()) {
+            if (!serviceOfLudiiSimulation.shutdown()) {
                 System.err.println("A Ludii Trial did not stop before worker shutdown.")
             }
             requestExecutor.shutdown()

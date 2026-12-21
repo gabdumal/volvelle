@@ -19,10 +19,10 @@ fn attributes() -> AttributesOfSimulation {
         },
         count_of_trials_requested: 10,
         max_turns_per_player: Some(100),
-        agents: (1..=2)
-            .map(|number_of_agent| AgentParticipant {
-                number_of_agent,
-                registered_agent_name: format!("Agent {number_of_agent}"),
+        participants: (1..=2)
+            .map(|number_of_participant| Participant {
+                number_of_participant,
+                registered_agent_strategy_name: format!("Strategy {number_of_participant}"),
             })
             .collect(),
         version_of_ludii: "1.3.14".to_owned(),
@@ -247,23 +247,23 @@ fn a_trial_cannot_be_counted_as_completed_when_it_reaches_the_turn_cap() {
     let result = ResultOfTrial {
         termination_reason: TerminationReasonOfTrial::MaxTurnLimitReached,
         number_of_winning_player: None,
-        number_of_winning_agent: None,
+        number_of_winning_participant: None,
         ranking: vec![],
-        ranking_of_agents: vec![],
+        ranking_of_participants: vec![],
         end_type: None,
         count_of_setup_moves: 0,
         count_of_playout_moves: 99,
-        mappings_of_players_to_agents_at_initialization: vec![MappingOfPlayerToAgent {
+        mappings_of_players_to_participants_at_initialization: vec![MappingOfPlayerToParticipant {
             number_of_player: 1,
-            number_of_agent: 1,
+            number_of_participant: 1,
         }],
-        mappings_of_players_to_agents_at_completion: vec![MappingOfPlayerToAgent {
+        mappings_of_players_to_participants_at_completion: vec![MappingOfPlayerToParticipant {
             number_of_player: 1,
-            number_of_agent: 1,
+            number_of_participant: 1,
         }],
-        timings_of_agents: vec![],
+        timings_of_participants: vec![],
         turns_of_players: vec![],
-        decisions: vec![],
+        decisions_of_participants: vec![],
         duration_in_milliseconds: 1200,
         serialized_moves: vec![],
     };

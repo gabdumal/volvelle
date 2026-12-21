@@ -6,35 +6,49 @@ import {
   createRequestOfSimulation,
 } from "@/features/simulations/forms/schemas/schema-of-form-of-simulation";
 import {
-  AGENT_NUMBER_OFFSET,
   DEFAULT_COUNT_OF_TRIALS,
   MAXIMUM_VALUE_OF_I32,
   MAXIMUM_VALUE_OF_U32,
+  NUMBER_OF_FIRST_PARTICIPANT,
 } from "@/features/simulations/model/constants-of-simulation";
 import { AT_LEAST_ONE, EMPTY } from "@/shared/lib/utils";
 
-const NUMBER_OF_SECOND_AGENT = AGENT_NUMBER_OFFSET + AT_LEAST_ONE;
-const COUNT_OF_AGENTS = NUMBER_OF_SECOND_AGENT;
+const NUMBER_OF_SECOND_PARTICIPANT = NUMBER_OF_FIRST_PARTICIPANT + AT_LEAST_ONE;
+const COUNT_OF_PARTICIPANTS = NUMBER_OF_SECOND_PARTICIPANT;
 const ID_OF_VARIANT = "variant-1";
 const NUMBER_OF_TRIALS = DEFAULT_COUNT_OF_TRIALS;
 const NUMBER_OF_MAX_TURNS = "200";
-const VALID_AGENT_PARTICIPANT = { registeredAgentName: "Random" };
+const VALID_PARTICIPANT = {
+  numberOfParticipant: NUMBER_OF_FIRST_PARTICIPANT,
+  registeredAgentStrategyName: "Random",
+};
 
 const VALID_VALUES = {
-  agents: [VALID_AGENT_PARTICIPANT, { ...VALID_AGENT_PARTICIPANT, registeredAgentName: "UCT" }],
   countOfTrialsRequested: NUMBER_OF_TRIALS,
   maxTurnsPerPlayer: "",
   name: "Baseline matchup",
   notes: "",
+  participants: [
+    VALID_PARTICIPANT,
+    {
+      ...VALID_PARTICIPANT,
+      numberOfParticipant: NUMBER_OF_SECOND_PARTICIPANT,
+      registeredAgentStrategyName: "UCT",
+    },
+  ],
 };
 
 describe("Simulation creation form schema", () => {
-  it("creates one empty Agent participant per game Player", () => {
-    const values = createDefaultValuesOfFormOfSimulation(COUNT_OF_AGENTS);
+  it("creates one empty Participant per game Player", () => {
+    const values = createDefaultValuesOfFormOfSimulation(COUNT_OF_PARTICIPANTS);
 
-    expect(values.agents).toHaveLength(COUNT_OF_AGENTS);
+    expect(values.participants).toHaveLength(COUNT_OF_PARTICIPANTS);
+    expect(values.participants.map((participant) => participant.numberOfParticipant)).toEqual([
+      NUMBER_OF_FIRST_PARTICIPANT,
+      NUMBER_OF_SECOND_PARTICIPANT,
+    ]);
     expect(
-      values.agents.every((agentParticipant) => agentParticipant.registeredAgentName === ""),
+      values.participants.every((participant) => participant.registeredAgentStrategyName === ""),
     ).toBe(true);
     expect(values.countOfTrialsRequested).toBe(NUMBER_OF_TRIALS);
   });
@@ -53,7 +67,7 @@ describe("Simulation creation form schema", () => {
     expect(
       SCHEMA_OF_FORM_OF_SIMULATION.safeParse({
         ...VALID_VALUES,
-        agents: [{ ...VALID_AGENT_PARTICIPANT, registeredAgentName: "" }],
+        participants: [{ ...VALID_PARTICIPANT, registeredAgentStrategyName: "" }],
       }).success,
     ).toBe(false);
   });
@@ -77,30 +91,34 @@ describe("Simulation creation form schema", () => {
   it("maps validated form values to the generated create-command contract", () => {
     const values = {
       ...VALID_VALUES,
-      agents: [
-        { ...VALID_AGENT_PARTICIPANT },
-        { ...VALID_AGENT_PARTICIPANT, registeredAgentName: "UCT" },
-      ],
       maxTurnsPerPlayer: NUMBER_OF_MAX_TURNS,
+      participants: [
+        { ...VALID_PARTICIPANT },
+        {
+          ...VALID_PARTICIPANT,
+          numberOfParticipant: NUMBER_OF_SECOND_PARTICIPANT,
+          registeredAgentStrategyName: "UCT",
+        },
+      ],
     };
     const request = createRequestOfSimulation(ID_OF_VARIANT, values);
 
     expect(request).toEqual({
-      agents: [
-        {
-          numberOfAgent: AGENT_NUMBER_OFFSET,
-          registeredAgentName: "Random",
-        },
-        {
-          numberOfAgent: NUMBER_OF_SECOND_AGENT,
-          registeredAgentName: "UCT",
-        },
-      ],
       countOfTrialsRequested: Number(NUMBER_OF_TRIALS),
       idOfVariant: ID_OF_VARIANT,
       maxTurnsPerPlayer: Number(NUMBER_OF_MAX_TURNS),
       name: "Baseline matchup",
       notes: "",
+      participants: [
+        {
+          numberOfParticipant: NUMBER_OF_FIRST_PARTICIPANT,
+          registeredAgentStrategyName: "Random",
+        },
+        {
+          numberOfParticipant: NUMBER_OF_SECOND_PARTICIPANT,
+          registeredAgentStrategyName: "UCT",
+        },
+      ],
     });
   });
 });

@@ -1,5 +1,6 @@
 import { DEFAULT_VALUES_OF_FORM_OF_SIMULATION } from "@/features/simulations/forms/schemas/schema-of-form-of-simulation";
 import {
+  MAXIMUM_VALUE_OF_I32,
   MAXIMUM_VALUE_OF_U32,
   MINIMUM_POSITIVE_VALUE,
 } from "@/features/simulations/model/constants-of-simulation";
@@ -7,7 +8,7 @@ import { RULES_OF_SIMULATION } from "@/shared/api/generated/simulations/rules";
 import { FieldSetOfForm } from "@/shared/forms/fields/field-set-of-form";
 import { withForm } from "@/shared/forms/hooks-of-app-form";
 
-export const FieldsOfSimulationDefinitions = withForm({
+const FieldsOfSimulationDefinitions = withForm({
   defaultValues: DEFAULT_VALUES_OF_FORM_OF_SIMULATION,
   render: function render({ form }) {
     return (
@@ -53,7 +54,7 @@ export const FieldsOfSimulationDefinitions = withForm({
               {(field) => (
                 <field.FieldForNumber
                   label="Maximum turns per player"
-                  max={MAXIMUM_VALUE_OF_U32}
+                  max={MAXIMUM_VALUE_OF_I32}
                   min={MINIMUM_POSITIVE_VALUE}
                   placeholder="No limit"
                   step={MINIMUM_POSITIVE_VALUE}
@@ -66,3 +67,5 @@ export const FieldsOfSimulationDefinitions = withForm({
     );
   },
 });
+
+export { FieldsOfSimulationDefinitions };

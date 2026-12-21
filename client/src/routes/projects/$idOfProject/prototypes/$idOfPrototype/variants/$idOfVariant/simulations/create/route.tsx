@@ -11,7 +11,7 @@ import { useState } from "react";
 
 import type { ResponseOfSimulationCreation } from "@/shared/api/generated/simulations/commands";
 
-import { isAgentDiscoveryErrorOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
+import { isRegisteredAgentStrategyDiscoveryErrorOfSimulation } from "@/features/simulations/data-access/api-of-simulation";
 import { useCreateMutationOfSimulation } from "@/features/simulations/data-access/mutations-of-simulation";
 import { queriesOfSimulation } from "@/features/simulations/data-access/queries-of-simulation";
 import {
@@ -36,15 +36,15 @@ import {
 import { Button } from "@/shared/components/ui/button";
 import { EMPTY } from "@/shared/lib/utils";
 
-const StateOfUnavailableAgents = () => (
+const StateOfUnavailableRegisteredAgentStrategies = () => (
   <div>
     <Feedback
       assertive={false}
       border="simple"
-      description="Ludii did not report any compatible agents for this variant."
+      description="Ludii did not report any compatible registered strategies for this variant."
       headingLevel="h2"
       icon={<IconRobotOff aria-hidden="true" />}
-      title="No compatible agents"
+      title="No compatible strategies"
       tone="destructive"
     />
   </div>
@@ -56,7 +56,7 @@ interface PropsOfPageToCreateSimulation {
   idOfProject: string;
   idOfPrototype: string;
   idOfVariant: string;
-  registeredAgentNames: readonly string[];
+  registeredAgentStrategyNames: readonly string[];
 }
 
 const PageToCreateSimulation = ({
@@ -65,14 +65,14 @@ const PageToCreateSimulation = ({
   idOfProject,
   idOfPrototype,
   idOfVariant,
-  registeredAgentNames,
+  registeredAgentStrategyNames,
 }: PropsOfPageToCreateSimulation) => {
   const mutation = useCreateMutationOfSimulation();
   const [errorOfNavigation, setErrorOfNavigation] = useState<unknown>(null);
   const navigate = useNavigate({
     from: "/projects/$idOfProject/prototypes/$idOfPrototype/variants/$idOfVariant/simulations/create",
   });
-  const areAgentsUnavailable = registeredAgentNames.length === EMPTY;
+  const areRegisteredAgentStrategiesUnavailable = registeredAgentStrategyNames.length === EMPTY;
 
   const submit = async (values: ValuesOfFormOfSimulation) =>
     await mutation.mutateAsync(createRequestOfSimulation(idOfVariant, values));
@@ -109,9 +109,9 @@ const PageToCreateSimulation = ({
       title="Create simulation"
       width="limited"
     >
-      {areAgentsUnavailable ? (
+      {areRegisteredAgentStrategiesUnavailable ? (
         <>
-          <StateOfUnavailableAgents />
+          <StateOfUnavailableRegisteredAgentStrategies />
 
           {errorOfNavigation === null ? null : (
             <Feedback
@@ -137,7 +137,7 @@ const PageToCreateSimulation = ({
           mode="create"
           onCancel={navigateToVariantDetails}
           onSuccess={handleSuccess}
-          registeredAgentNames={registeredAgentNames}
+          registeredAgentStrategyNames={registeredAgentStrategyNames}
           submit={submit}
         />
       )}
@@ -151,14 +151,15 @@ const ID_OF_ROUTE_FOR_SIMULATION_CREATION =
 const ErrorStateForRouteToCreateSimulation = ({ error }: ErrorComponentProps) => {
   const router = useRouter();
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
-  const isAgentDiscoveryError = isAgentDiscoveryErrorOfSimulation(error);
+  const isRegisteredAgentStrategyDiscoveryError =
+    isRegisteredAgentStrategyDiscoveryErrorOfSimulation(error);
 
   return (
     <Page contentLayout="centered">
       <StateOfDataLoadingError
         description={
-          isAgentDiscoveryError
-            ? "The compatible agents could not be loaded. Check the Ludii runtime and try again."
+          isRegisteredAgentStrategyDiscoveryError
+            ? "The compatible registered strategies could not be loaded. Check the Ludii runtime and try again."
             : "The simulation creation page could not be loaded. Check the application status and try again."
         }
         error={error}
@@ -175,7 +176,11 @@ const ErrorStateForRouteToCreateSimulation = ({ error }: ErrorComponentProps) =>
             />
           ),
         }}
-        title={isAgentDiscoveryError ? "Agent discovery failed" : "Simulation creation unavailable"}
+        title={
+          isRegisteredAgentStrategyDiscoveryError
+            ? "Registered strategy discovery failed"
+            : "Simulation creation unavailable"
+        }
       />
     </Page>
   );
@@ -183,7 +188,9 @@ const ErrorStateForRouteToCreateSimulation = ({ error }: ErrorComponentProps) =>
 
 const ViewToCreateSimulation = () => {
   const { idOfProject, idOfPrototype, idOfVariant } = RouteOfVariant.useParams();
-  const creationRequirements = useLoaderData({ from: ID_OF_ROUTE_FOR_SIMULATION_CREATION });
+  const requirementsForSimulationCreation = useLoaderData({
+    from: ID_OF_ROUTE_FOR_SIMULATION_CREATION,
+  });
   const { project, prototype, variant } = useVariantRouteContext({
     idOfProject,
     idOfPrototype,
@@ -206,12 +213,12 @@ const ViewToCreateSimulation = () => {
   return (
     <PageToCreateSimulation
       ancestors={ancestors}
-      countOfPlayers={creationRequirements.countOfPlayers}
+      countOfPlayers={requirementsForSimulationCreation.countOfPlayers}
       idOfProject={idOfProject}
       idOfPrototype={idOfPrototype}
       idOfVariant={idOfVariant}
       key={idOfVariant}
-      registeredAgentNames={creationRequirements.registeredAgentNames}
+      registeredAgentStrategyNames={requirementsForSimulationCreation.registeredAgentStrategyNames}
     />
   );
 };
@@ -222,7 +229,9 @@ const Route = createFileRoute(
   component: ViewToCreateSimulation,
   errorComponent: ErrorStateForRouteToCreateSimulation,
   loader: async ({ context, params }) =>
-    await context.queryClient.query(queriesOfSimulation.creationRequirements(params.idOfVariant)),
+    await context.queryClient.query(
+      queriesOfSimulation.requirementsForSimulationCreation(params.idOfVariant),
+    ),
 });
 
 export { Route };

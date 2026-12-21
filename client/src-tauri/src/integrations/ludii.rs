@@ -36,10 +36,11 @@ const MAIN_CLASS_OF_LUDII_RUNTIME: &str = "com.gabdumal.volvelle.runtime.MainKt"
 const NAME_OF_LUDII_JAR: &str = "Ludii-1.3.14.jar";
 const MINIMUM_VERSION_OF_JAVA_MAJOR: u32 = 25;
 const TIMEOUT_OF_LUDII_RUNTIME_REQUEST: Duration = Duration::from_secs(24 * 60 * 60);
+const METHOD_OF_REGISTERED_AGENT_STRATEGY_DISCOVERY: &str = "ludii.listAgentsForGame";
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct RequestToListLudiiAgentsForGame<'a> {
+struct RequestToDiscoverCompatibleRegisteredAgentStrategiesForLudiiGame<'a> {
     content_of_source: &'a str,
     selections: &'a [SelectionOfOption],
 }
@@ -47,12 +48,15 @@ struct RequestToListLudiiAgentsForGame<'a> {
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 /// Game metadata and compatible strategies reported by Ludii's own registry.
-pub struct DiscoveryOfLudiiAgentsForGame {
-    pub version: String,
-    pub java_version: String,
-    pub name_of_game: String,
+pub struct DiscoveryOfCompatibleRegisteredAgentStrategiesForLudiiGame {
+    #[serde(rename = "version")]
+    pub version_of_ludii: String,
+    #[serde(rename = "javaVersion")]
+    pub version_of_java: String,
+    #[serde(rename = "nameOfGame")]
+    pub name_of_ludii_game: String,
     pub count_of_players: i32,
-    pub registered_agent_names: Vec<String>,
+    pub registered_agent_strategy_names: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -69,7 +73,7 @@ struct InnerOfLudiiRuntime {
 
 impl RuntimeOfLudii {
     /// Creates one lazy, application-wide runtime supervisor. Inspection, compilation,
-    /// agent discovery, and trial execution all share this object and child process.
+    /// registered-strategy discovery, and trial execution all share this object and child process.
     pub fn new(
         application_handle: &AppHandle,
         configuration_of_ludii_jvm: ConfigurationOfLudiiJvm,
@@ -149,11 +153,11 @@ impl RuntimeOfLudii {
         match call.wait() {
             Ok(raw_response) => {
                 let response = decode_ludii_response(method, raw_response.as_str())?;
-                if method == "ludii.listAgentsForGame" {
+                if method == METHOD_OF_REGISTERED_AGENT_STRATEGY_DISCOVERY {
                     tracing::info!(
                         rpc_method = method,
                         elapsed_milliseconds = started_at.elapsed().as_millis() as u64,
-                        "Ludii agent request completed"
+                        "Ludii registered strategy discovery completed"
                     );
                 }
                 Ok(response)
@@ -162,12 +166,12 @@ impl RuntimeOfLudii {
                 if matches!(&error, CallError::TimedOut | CallError::Closed) {
                     self.retire_generation(&runtime_instance_id);
                 }
-                if method == "ludii.listAgentsForGame" {
+                if method == METHOD_OF_REGISTERED_AGENT_STRATEGY_DISCOVERY {
                     tracing::warn!(
                         rpc_method = method,
                         elapsed_milliseconds = started_at.elapsed().as_millis() as u64,
                         error = ?error,
-                        "Ludii agent request failed"
+                        "Ludii registered strategy discovery failed"
                     );
                 }
                 Err(format!(
@@ -177,14 +181,14 @@ impl RuntimeOfLudii {
         }
     }
 
-    pub fn list_agents_for_game(
+    pub fn discover_compatible_registered_agent_strategies_for_ludii_game(
         &self,
         content_of_source: &str,
         selections: &[SelectionOfOption],
-    ) -> Result<DiscoveryOfLudiiAgentsForGame, String> {
+    ) -> Result<DiscoveryOfCompatibleRegisteredAgentStrategiesForLudiiGame, String> {
         self.request_typed(
-            "ludii.listAgentsForGame",
-            &RequestToListLudiiAgentsForGame {
+            METHOD_OF_REGISTERED_AGENT_STRATEGY_DISCOVERY,
+            &RequestToDiscoverCompatibleRegisteredAgentStrategiesForLudiiGame {
                 content_of_source,
                 selections,
             },
@@ -850,8 +854,9 @@ fn stop_ludii_service_process(shared_process_of_ludii_service: &SharedProcessOfL
 #[cfg(test)]
 mod tests {
     use super::{
-        DiscoveryOfLudiiAgentsForGame, NAME_OF_LUDII_JAR, hex_bytes_around_json_error,
-        parse_java_major_version, select_ludii_service_library_directory,
+        DiscoveryOfCompatibleRegisteredAgentStrategiesForLudiiGame, NAME_OF_LUDII_JAR,
+        hex_bytes_around_json_error, parse_java_major_version,
+        select_ludii_service_library_directory,
     };
 
     #[test]
@@ -908,20 +913,24 @@ mod tests {
     }
 
     #[test]
-    fn deserializes_ludii_game_metadata_and_compatible_agent_names() {
+    fn deserializes_ludii_game_metadata_and_registered_agent_strategy_names() {
         let response = serde_json::json!({
             "version": "1.3.14",
             "javaVersion": "25",
             "nameOfGame": "Tic-Tac-Toe",
             "countOfPlayers": 2,
-            "registeredAgentNames": ["Random", "UCT"]
+            "registeredAgentStrategyNames": ["Random", "UCT"]
         });
 
-        let metadata: DiscoveryOfLudiiAgentsForGame = serde_json::from_value(response).unwrap();
+        let metadata: DiscoveryOfCompatibleRegisteredAgentStrategiesForLudiiGame =
+            serde_json::from_value(response).unwrap();
 
-        assert_eq!(metadata.name_of_game, "Tic-Tac-Toe");
+        assert_eq!(metadata.name_of_ludii_game, "Tic-Tac-Toe");
         assert_eq!(metadata.count_of_players, 2);
-        assert_eq!(metadata.registered_agent_names, vec!["Random", "UCT"]);
+        assert_eq!(
+            metadata.registered_agent_strategy_names,
+            vec!["Random", "UCT"]
+        );
     }
 
     #[test]

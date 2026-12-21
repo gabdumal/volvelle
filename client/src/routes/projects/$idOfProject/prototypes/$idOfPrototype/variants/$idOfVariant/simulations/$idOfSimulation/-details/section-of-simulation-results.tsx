@@ -1,6 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 
-import type { ResponseOfSimulationSummary } from "@/shared/api/generated/simulations/commands";
+import type { SummaryOfSimulationForDisplay } from "@/features/simulations/data-access/api-of-simulation";
 
 import { DataRefreshWarning } from "@/shared/components/feedback/states/data-refresh-warning";
 import { StateOfDataLoadingError } from "@/shared/components/feedback/states/state-of-data-loading-error";
@@ -25,7 +25,7 @@ const DECIMAL_PLACES_FOR_AVERAGE_RANK = 2;
 
 interface PropsOfSectionOfSimulationResults {
   onRetry: () => Promise<void>;
-  query: UseQueryResult<ResponseOfSimulationSummary>;
+  query: UseQueryResult<SummaryOfSimulationForDisplay>;
 }
 
 const SectionOfSimulationResults = ({ onRetry, query }: PropsOfSectionOfSimulationResults) => {
@@ -98,29 +98,30 @@ const SectionOfSimulationResults = ({ onRetry, query }: PropsOfSectionOfSimulati
               </Table>
             </div>
             <div className="min-w-0">
-              <Table aria-label="Simulation results by Agent participant">
+              <Table aria-label="Simulation results by Participant">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Agent participant</TableHead>
+                    <TableHead>Participant</TableHead>
                     <TableHead>Wins</TableHead>
                     <TableHead>First places</TableHead>
                     <TableHead>Average rank</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {summary.agents.map((agent) => (
-                    <TableRow key={agent.numberOfAgent}>
+                  {summary.participants.map((participant) => (
+                    <TableRow key={participant.numberOfParticipant}>
                       <TableCell>
-                        Agent <span className="tabular-nums">{agent.numberOfAgent}</span>
+                        Participant{" "}
+                        <span className="tabular-nums">{participant.numberOfParticipant}</span>
                       </TableCell>
                       <TableCell className="tabular-nums">
-                        {agent.countOfWins.toLocaleString()}
+                        {participant.countOfWins.toLocaleString()}
                       </TableCell>
                       <TableCell className="tabular-nums">
-                        {agent.countOfFirstPlaces.toLocaleString()}
+                        {participant.countOfFirstPlaces.toLocaleString()}
                       </TableCell>
                       <TableCell className="tabular-nums">
-                        {agent.averageRank?.toFixed(DECIMAL_PLACES_FOR_AVERAGE_RANK) ?? "—"}
+                        {participant.averageRank?.toFixed(DECIMAL_PLACES_FOR_AVERAGE_RANK) ?? "—"}
                       </TableCell>
                     </TableRow>
                   ))}

@@ -37,6 +37,10 @@ The Tauri window remains the native command/event relay. Open the Vite URL in th
 
 Volvelle stores preferences in the Tauri Store and domain data in one SQLite database. It does not import browser `localStorage` or older application-data layouts. Persistence ownership and runtime behavior are described in [Architecture](architecture.md#persistence).
 
+## Naming and terminology
+
+Use the domain-first names and relationship forms described in [Naming conventions](naming-conventions.md). Keep registered Agent strategies, Participants, per-Trial AI instances, and game Players distinct in every layer. Rust DTOs are authoritative for Tauri IPC; their domain names must already be correct before Specta generates TypeScript bindings. Kotlin JSON-RPC DTOs and SQLite records use the same domain terms with their language-specific casing. Do not translate between synonymous boundary and internal names.
+
 ## TanStack APIs
 
 The frontend uses the versions resolved by `client/pnpm-lock.yaml` (React Query 5.108.7 and React Router 1.171.0 in this checkout). Use the matching major-version documentation. For Query v5, route loaders execute cached queries with `queryClient.query`; do not introduce the deprecated `fetchQuery`, `fetchInfiniteQuery`, `prefetchQuery`, `prefetchInfiniteQuery`, `ensureQueryData`, or `ensureInfiniteQueryData` methods. Observer-only settings such as polling belong on `useQuery`/`useSuspenseQuery`, not on the `QueryClient.query` options passed by a route loader. Router route options must follow the documented inference-sensitive order, with `loaderDeps` before `loader`.
@@ -53,7 +57,7 @@ Do not hand-edit generated files.
 
 ## Kotlin worker
 
-The Kotlin project has one production module, `:ludii-worker`. It uses JSON-RPC over stdio and the JDK `CompletableFuture` API. Trial execution is synchronous on worker threads; Rust owns concurrency admission. See [Architecture](architecture.md#simulation-execution) for the execution contract.
+The Kotlin project has one production module, `:ludii-worker`. It uses JSON-RPC over stdio and the JDK `CompletableFuture` API. Trial orchestration runs on worker threads and supervises Ludii's non-blocking model steps using readiness checks and interruption checkpoints; Ludii manages AI threads within each step, while Rust owns concurrency admission between Trials. See [Architecture](architecture.md#simulation-execution) for the execution contract.
 
 Set `VOLVELLE_JVM_MAX_HEAP_MIB` to configure the JVM maximum heap in MiB (default `1536`; accepted range `512`–`65536`). This limits the Java heap, not total process memory.
 
@@ -78,7 +82,7 @@ These commands compile the application; they are not an invitation to expand tes
 
 ## Internal contracts
 
-The desktop and worker share one current internal contract without runtime version negotiation. Keep boundary validation in the receiving Rust or Kotlin layer. When Rust command DTOs change, regenerate Specta bindings; do not hand-edit generated files. The early-development database is created from one complete initial schema, not upgraded through a compatibility migration chain. When an intentional architectural change replaces that schema, delete the local SQLite database and start fresh; do not add old-data conversion or fallback readers.
+The desktop and worker share one current contract without runtime version negotiation. Keep boundary validation in the receiving Rust or Kotlin layer. Use the same domain property names at every boundary. When Rust command DTOs change, regenerate Specta bindings; do not hand-edit generated files. The early-development database is created from one complete initial schema, not upgraded through a compatibility migration chain. When an intentional architectural change replaces that schema, delete the local SQLite database and start fresh; do not add old-data conversion or fallback readers.
 
 ## Licensing
 

@@ -7,7 +7,7 @@ use crate::{
 
 use super::{
     ErrorOfSimulationOperation, RunningTrialAttempt, SimulationWithAncestry,
-    StatisticsOfAgentInSimulation, StatisticsOfPlayerInSimulation, SummaryOfSimulation,
+    StatisticsOfParticipantInSimulation, StatisticsOfPlayerInSimulation, SummaryOfSimulation,
 };
 pub async fn get_simulation(
     database: &SqlitePool,
@@ -75,16 +75,17 @@ pub async fn get_simulation_summary(
     id_of_simulation: IdOfSimulation,
 ) -> Result<SummaryOfSimulation, ErrorOfSimulationOperation> {
     let simulation = persistence::get_simulation(database, id_of_simulation).await?;
-    let (aggregate, player_aggregates, agent_aggregates) =
+    let (aggregate, player_aggregates, participant_aggregates) =
         persistence::get_trial_aggregates(database, id_of_simulation).await?;
     let players_by_number = player_aggregates
         .into_iter()
         .map(|player| (player.number_of_player, player))
         .collect::<std::collections::BTreeMap<_, _>>();
+    // Creation enforces exactly one Participant for every Player role.
     let count_of_players =
-        u32::try_from(simulation.configuration().agents.len()).map_err(|_| {
+        u32::try_from(simulation.configuration().participants.len()).map_err(|_| {
             persistence::ErrorOfSimulationPersistence::InvalidStoredData(
-                "The Simulation has too many Agent participants.".to_owned(),
+                "The Simulation has too many Player roles.".to_owned(),
             )
         })?;
     let players = (1..=count_of_players)
@@ -101,15 +102,19 @@ pub async fn get_simulation_summary(
         })
         .collect();
 
-    let agents_by_number = agent_aggregates
+    let participant_statistics_by_number = participant_aggregates
         .into_iter()
-        .map(|agent| (agent.number_of_agent, agent))
+        .map(|statistics| (statistics.number_of_participant, statistics))
         .collect::<std::collections::BTreeMap<_, _>>();
-    let agents = (1..=count_of_players)
-        .map(|number_of_agent| {
-            let aggregate = agents_by_number.get(&number_of_agent);
-            StatisticsOfAgentInSimulation {
-                number_of_agent,
+    let participants = simulation
+        .configuration()
+        .participants
+        .iter()
+        .map(|participant| {
+            let aggregate =
+                participant_statistics_by_number.get(&participant.number_of_participant);
+            StatisticsOfParticipantInSimulation {
+                number_of_participant: participant.number_of_participant,
                 count_of_completed_trials: aggregate
                     .map_or(0, |value| value.count_of_completed_trials),
                 count_of_wins: aggregate.map_or(0, |value| value.count_of_wins),
@@ -131,7 +136,7 @@ pub async fn get_simulation_summary(
         average_duration_in_milliseconds: aggregate.average_duration_in_milliseconds,
         average_count_of_moves: aggregate.average_count_of_moves,
         players,
-        agents,
+        participants,
     })
 }
 

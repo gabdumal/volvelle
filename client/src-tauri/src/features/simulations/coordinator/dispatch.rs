@@ -430,12 +430,12 @@ fn request_of_trial(
     configuration: &ConfigurationOfSimulation,
     trial: &Trial,
 ) -> RequestToExecuteLudiiTrial {
-    let agents = configuration
-        .agents
+    let participants = configuration
+        .participants
         .iter()
-        .map(|participant| AgentForTrial {
-            number_of_agent: participant.number_of_agent,
-            registered_agent_name: participant.registered_agent_name.clone(),
+        .map(|participant| ParticipantForTrial {
+            number_of_participant: participant.number_of_participant,
+            registered_agent_strategy_name: participant.registered_agent_strategy_name.clone(),
         })
         .collect();
     RequestToExecuteLudiiTrial {
@@ -447,6 +447,6 @@ fn request_of_trial(
         content_of_source: configuration.variant.content_of_source.clone(),
         selections: configuration.variant.selections.clone(),
         max_turns_per_player: configuration.max_turns_per_player,
-        agents,
+        participants,
     }
 }

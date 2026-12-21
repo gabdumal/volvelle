@@ -1,6 +1,6 @@
 package com.gabdumal.volvelle.service.simulations
 
-import com.gabdumal.volvelle.transport.simulations.dto.AgentForTrial
+import com.gabdumal.volvelle.transport.simulations.dto.ParticipantForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
@@ -10,7 +10,7 @@ class TestOfLudiiTrialRequestValidator :
     FunSpec({
         val validator = ValidatorOfLudiiTrialRequest({ "1.3.14" }, { "25.0.1" })
 
-        test("accepts the full unsigned 32-bit trial number and valid participant assignments") {
+        test("accepts the full unsigned 32-bit trial number and valid Participants") {
             val request = createRequest(numberOfTrial = 4_294_967_295L, maxTurnsPerPlayer = Int.MAX_VALUE)
             validator.validateRuntimeVersions(request)
             validator.validateRequest(request, countOfPlayers = 2)
@@ -35,11 +35,14 @@ class TestOfLudiiTrialRequestValidator :
             }
         }
 
-        test("requires exactly one participant for each agent number") {
-            val missingAgent = createRequest().copy(agents = listOf(agent(1L)))
-            val duplicateAgent = createRequest().copy(agents = listOf(agent(1L), agent(1L)))
-            val outOfRangeAgent = createRequest().copy(agents = listOf(agent(1L), agent(3L)))
-            listOf(missingAgent, duplicateAgent, outOfRangeAgent).forEach { request ->
+        test("requires exactly one Participant for each Player role") {
+            val missingParticipant =
+                createRequest().copy(participants = listOf(participant(1L)))
+            val duplicateParticipant =
+                createRequest().copy(participants = listOf(participant(1L), participant(1L)))
+            val outOfRangeParticipant =
+                createRequest().copy(participants = listOf(participant(1L), participant(3L)))
+            listOf(missingParticipant, duplicateParticipant, outOfRangeParticipant).forEach { request ->
                 shouldThrow<IllegalArgumentException> {
                     validator.validateRequest(request, countOfPlayers = 2)
                 }
@@ -60,7 +63,7 @@ class TestOfLudiiTrialRequestValidator :
                 shouldThrow<IllegalArgumentException> {
                     validator.validateRequest(createRequest(), countOfPlayers = 3)
                 }
-            failure.message shouldBe "Exactly one agent participant is required per player."
+            failure.message shouldBe "Exactly one participant is required per player."
         }
     })
 
@@ -78,7 +81,7 @@ private fun createRequest(
         contentOfSource = contentOfSource,
         selections = emptyList(),
         maxTurnsPerPlayer = maxTurnsPerPlayer,
-        agents = listOf(agent(1L), agent(2L)),
+        participants = listOf(participant(1L), participant(2L)),
     )
 
-private fun agent(numberOfAgent: Long) = AgentForTrial(numberOfAgent, "Random")
+private fun participant(numberOfParticipant: Long) = ParticipantForTrial(numberOfParticipant, "Random")

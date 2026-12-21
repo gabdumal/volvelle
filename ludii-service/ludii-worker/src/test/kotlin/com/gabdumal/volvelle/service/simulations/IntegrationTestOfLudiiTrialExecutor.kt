@@ -4,9 +4,9 @@ import com.gabdumal.volvelle.service.ludii.inspection.InspectorOfLudiiGame
 import com.gabdumal.volvelle.service.ludii.loading.LoaderOfLudiiGame
 import com.gabdumal.volvelle.transport.games.dto.KindOfOriginDefinitionInLudiiInspection
 import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
-import com.gabdumal.volvelle.transport.simulations.dto.AgentForTrial
-import com.gabdumal.volvelle.transport.simulations.dto.MappingOfPlayerToAgent
+import com.gabdumal.volvelle.transport.simulations.dto.MappingOfPlayerToParticipant
 import com.gabdumal.volvelle.transport.simulations.dto.OutcomeOfLudiiTrialExecution
+import com.gabdumal.volvelle.transport.simulations.dto.ParticipantForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.ResultOfLudiiTrial
 import com.gabdumal.volvelle.transport.simulations.dto.TerminationReasonOfTrial
@@ -67,7 +67,7 @@ class IntegrationTestOfLudiiTrialExecutor :
                     .single { it.kind == KindOfOriginDefinitionInLudiiInspection.DEFAULT_GAME }
                     .options
                     .map { option -> SelectionOfOption(option.nameOfOption, option.nameOfBaseItem) }
-            val agentName =
+            val registeredAgentStrategyName =
                 AIRegistry.generateValidAgentNames(game).firstOrNull { it == "Random" }
                     ?: error("The Random agent is unavailable for $nameOfFixture.")
             executorOfTest.execute(
@@ -80,11 +80,11 @@ class IntegrationTestOfLudiiTrialExecutor :
                     contentOfSource = loadSource(nameOfFixture),
                     selections = selections,
                     maxTurnsPerPlayer = maxTurnsPerPlayer,
-                    agents =
-                        (1..countOfPlayers).map { numberOfAgent ->
-                            AgentForTrial(
-                                numberOfAgent = numberOfAgent.toLong(),
-                                registeredAgentName = agentName,
+                    participants =
+                        (1..countOfPlayers).map { numberOfParticipant ->
+                            ParticipantForTrial(
+                                numberOfParticipant = numberOfParticipant.toLong(),
+                                registeredAgentStrategyName = registeredAgentStrategyName,
                             )
                         },
                 ),
@@ -103,7 +103,7 @@ class IntegrationTestOfLudiiTrialExecutor :
                     contentOfSource = "",
                     selections = emptyList(),
                     maxTurnsPerPlayer = null,
-                    agents = emptyList(),
+                    participants = emptyList(),
                 )
 
             shouldThrow<CancellationException> {
@@ -116,15 +116,15 @@ class IntegrationTestOfLudiiTrialExecutor :
 
             result.ranking.size shouldBe 2
             result.serializedMoves.isNotEmpty() shouldBe true
-            result.timingsOfAgents.map { it.numberOfAgent } shouldBe listOf(1L, 2L)
-            result.decisions.isNotEmpty() shouldBe true
-            result.timingsOfAgents.all { it.countOfDecisions > 0L } shouldBe true
+            result.timingsOfParticipants.map { it.numberOfParticipant } shouldBe listOf(1L, 2L)
+            result.decisionsOfParticipants.isNotEmpty() shouldBe true
+            result.timingsOfParticipants.all { it.countOfDecisions > 0L } shouldBe true
             result.turnsOfPlayers.map { it.numberOfPlayer } shouldBe listOf(1L, 2L)
             result.turnsOfPlayers.all { it.countOfTurns > 0L } shouldBe true
-            result.mappingsOfPlayersToAgentsAtInitialization shouldBe
+            result.mappingsOfPlayersToParticipantsAtInitialization shouldBe
                 listOf(
-                    MappingOfPlayerToAgent(1L, 1L),
-                    MappingOfPlayerToAgent(2L, 2L),
+                    MappingOfPlayerToParticipant(1L, 1L),
+                    MappingOfPlayerToParticipant(2L, 2L),
                 )
         }
 
@@ -266,7 +266,7 @@ class IntegrationTestOfLudiiTrialExecutor :
             val result = completedResult(execute("Rock-Paper-Scissors.lud").outcome)
 
             result.ranking.size shouldBe 2
-            result.timingsOfAgents.size shouldBe 2
+            result.timingsOfParticipants.size shouldBe 2
         }
 
         test("records a maximum-turn stop as truncated without a game ranking") {
@@ -287,7 +287,7 @@ class IntegrationTestOfLudiiTrialExecutor :
                 )
         }
 
-        test("preserves agent identity when Ludii swaps player-to-agent mapping") {
+        test("preserves Participant identity when Ludii changes the Player-to-Participant mapping") {
             val executorThatForcesSwap =
                 ExecutorOfLudiiTrial(loader) { _ ->
                     object : AI() {
@@ -313,21 +313,29 @@ class IntegrationTestOfLudiiTrialExecutor :
                 )
 
             result.serializedMoves.any { it.contains("Swap:") } shouldBe true
-            result.mappingsOfPlayersToAgentsAtInitialization shouldBe
+            result.mappingsOfPlayersToParticipantsAtInitialization shouldBe
                 listOf(
-                    MappingOfPlayerToAgent(1L, 1L),
-                    MappingOfPlayerToAgent(2L, 2L),
+                    MappingOfPlayerToParticipant(1L, 1L),
+                    MappingOfPlayerToParticipant(2L, 2L),
                 )
-            result.mappingsOfPlayersToAgentsAtCompletion shouldBe
+            result.mappingsOfPlayersToParticipantsAtCompletion shouldBe
                 listOf(
-                    MappingOfPlayerToAgent(1L, 2L),
-                    MappingOfPlayerToAgent(2L, 1L),
+                    MappingOfPlayerToParticipant(1L, 2L),
+                    MappingOfPlayerToParticipant(2L, 1L),
                 )
-            result.decisions.any { it.numberOfAgent == 1L && it.numberOfPlayer == 2L } shouldBe true
-            result.decisions.any { it.numberOfAgent == 2L && it.numberOfPlayer == 1L } shouldBe true
-            result.numberOfWinningAgent shouldBe
+            result.decisionsOfParticipants.any {
+                it.numberOfParticipant == 1L && it.numberOfPlayer == 2L
+            } shouldBe
+                true
+            result.decisionsOfParticipants.any {
+                it.numberOfParticipant == 2L && it.numberOfPlayer == 1L
+            } shouldBe
+                true
+            result.numberOfWinningParticipant shouldBe
                 result.numberOfWinningPlayer?.let { winner ->
-                    result.mappingsOfPlayersToAgentsAtCompletion.single { it.numberOfPlayer == winner }.numberOfAgent
+                    result.mappingsOfPlayersToParticipantsAtCompletion
+                        .single { it.numberOfPlayer == winner }
+                        .numberOfParticipant
                 }
         }
 
@@ -339,8 +347,8 @@ class IntegrationTestOfLudiiTrialExecutor :
             val request =
                 loader.withMaterializedSource(loadSource("Tic-Tac-Toe.lud")) { file ->
                     val game = loader.loadDefault(file)
-                    val count = game.players().count()
-                    val agentName = AIRegistry.generateValidAgentNames(game).first { it == "Random" }
+                    val countOfPlayers = game.players().count()
+                    val registeredAgentStrategyName = AIRegistry.generateValidAgentNames(game).first { it == "Random" }
                     RequestToExecuteLudiiTrial(
                         idOfSimulation = "00000000-0000-4000-8000-000000000001",
                         idOfTrial = "00000000-0000-4000-8000-000000000002",
@@ -350,9 +358,9 @@ class IntegrationTestOfLudiiTrialExecutor :
                         contentOfSource = loadSource("Tic-Tac-Toe.lud"),
                         selections = emptyList(),
                         maxTurnsPerPlayer = null,
-                        agents =
-                            (1..count).map { numberOfAgent ->
-                                AgentForTrial(numberOfAgent.toLong(), agentName)
+                        participants =
+                            (1..countOfPlayers).map { numberOfParticipant ->
+                                ParticipantForTrial(numberOfParticipant.toLong(), registeredAgentStrategyName)
                             },
                     )
                 }

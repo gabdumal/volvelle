@@ -4,8 +4,8 @@ use specta::Type;
 use super::{
     model::{ConfigurationOfSimulation, Simulation, StatusOfSimulation},
     operations::{
-        AgentParticipantRequestedByUser,
-        RequestToCreateSimulation as RequestToCreateSimulationDomain, SimulationWithAncestry,
+        ParticipantRequestedByUser, RequestToCreateSimulation as RequestToCreateSimulationDomain,
+        SimulationWithAncestry,
     },
     persistence::TrialSummary,
 };
@@ -14,7 +14,7 @@ use super::{
 #[serde(rename_all = "camelCase")]
 pub struct LudiiAgentsForGame {
     pub count_of_players: u32,
-    pub registered_agent_names: Vec<String>,
+    pub registered_agent_strategy_names: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Type)]
@@ -33,26 +33,26 @@ pub struct RequestToCreateSimulation {
     pub notes: String,
     pub count_of_trials_requested: u32,
     pub max_turns_per_player: Option<i32>,
-    pub agents: Vec<AgentParticipantForSimulation>,
+    pub participants: Vec<ParticipantForSimulation>,
 }
 
 #[derive(Debug, Clone, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentParticipantForSimulation {
-    pub number_of_agent: u32,
-    pub registered_agent_name: String,
+pub struct ParticipantForSimulation {
+    pub number_of_participant: u32,
+    pub registered_agent_strategy_name: String,
 }
 
 impl TryFrom<RequestToCreateSimulation> for RequestToCreateSimulationDomain {
     type Error = String;
 
     fn try_from(request: RequestToCreateSimulation) -> Result<Self, Self::Error> {
-        let agents = request
-            .agents
+        let participants = request
+            .participants
             .into_iter()
-            .map(|agent| AgentParticipantRequestedByUser {
-                number_of_agent: agent.number_of_agent,
-                registered_agent_name: agent.registered_agent_name,
+            .map(|participant| ParticipantRequestedByUser {
+                number_of_participant: participant.number_of_participant,
+                registered_agent_strategy_name: participant.registered_agent_strategy_name,
             })
             .collect();
 
@@ -65,7 +65,7 @@ impl TryFrom<RequestToCreateSimulation> for RequestToCreateSimulationDomain {
             notes: request.notes,
             count_of_trials_requested: request.count_of_trials_requested,
             max_turns_per_player: request.max_turns_per_player,
-            agents,
+            participants,
         })
     }
 }
@@ -238,8 +238,8 @@ pub struct PlayerStatisticsInSimulationSummary {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct AgentStatisticsInSimulationSummary {
-    pub number_of_agent: u32,
+pub struct ParticipantStatisticsInSimulationSummary {
+    pub number_of_participant: u32,
     pub count_of_completed_trials: u32,
     pub count_of_wins: u32,
     pub count_of_first_places: u32,
@@ -286,7 +286,7 @@ pub struct ResponseOfSimulationSummary {
     pub average_duration_in_milliseconds: Option<f64>,
     pub average_count_of_moves: Option<f64>,
     pub players: Vec<PlayerStatisticsInSimulationSummary>,
-    pub agents: Vec<AgentStatisticsInSimulationSummary>,
+    pub participants: Vec<ParticipantStatisticsInSimulationSummary>,
 }
 
 impl From<super::operations::SummaryOfSimulation> for ResponseOfSimulationSummary {
@@ -313,15 +313,15 @@ impl From<super::operations::SummaryOfSimulation> for ResponseOfSimulationSummar
                     average_rank: player.average_rank,
                 })
                 .collect(),
-            agents: summary
-                .agents
+            participants: summary
+                .participants
                 .into_iter()
-                .map(|agent| AgentStatisticsInSimulationSummary {
-                    number_of_agent: agent.number_of_agent,
-                    count_of_completed_trials: agent.count_of_completed_trials,
-                    count_of_wins: agent.count_of_wins,
-                    count_of_first_places: agent.count_of_first_places,
-                    average_rank: agent.average_rank,
+                .map(|participant| ParticipantStatisticsInSimulationSummary {
+                    number_of_participant: participant.number_of_participant,
+                    count_of_completed_trials: participant.count_of_completed_trials,
+                    count_of_wins: participant.count_of_wins,
+                    count_of_first_places: participant.count_of_first_places,
+                    average_rank: participant.average_rank,
                 })
                 .collect(),
         }
@@ -362,33 +362,36 @@ mod tests {
     };
     use crate::shared::domain::ids::{IdOfSimulation, IdOfTrial};
 
-    fn request() -> RequestToCreateSimulation {
-        serde_json::from_value(serde_json::json!({
+    fn request_json() -> serde_json::Value {
+        serde_json::json!({
             "idOfVariant": "00000000-0000-4000-8000-000000000001",
             "name": "Simulation",
             "notes": "",
             "countOfTrialsRequested": 10,
             "maxTurnsPerPlayer": null,
-            "agents": [{
-                "numberOfAgent": 1,
-                "registeredAgentName": "Random"
+            "participants": [{
+                "numberOfParticipant": 1,
+                "registeredAgentStrategyName": "Random"
             }]
-        }))
-        .unwrap()
+        })
+    }
+
+    fn request() -> RequestToCreateSimulation {
+        serde_json::from_value(request_json()).unwrap()
     }
 
     #[test]
-    fn ludii_agent_discovery_exposes_only_simulation_creation_requirements() {
+    fn registered_agent_strategy_discovery_exposes_simulation_creation_requirements() {
         let requirements = LudiiAgentsForGame {
             count_of_players: 2,
-            registered_agent_names: vec!["Random".to_owned(), "UCT".to_owned()],
+            registered_agent_strategy_names: vec!["Random".to_owned(), "UCT".to_owned()],
         };
 
         assert_eq!(
             serde_json::to_value(requirements).unwrap(),
             serde_json::json!({
                 "countOfPlayers": 2,
-                "registeredAgentNames": ["Random", "UCT"]
+                "registeredAgentStrategyNames": ["Random", "UCT"]
             })
         );
     }
@@ -444,33 +447,17 @@ mod tests {
     }
 
     #[test]
-    fn create_request_maps_agent_participant_identity_and_strategy() {
+    fn create_request_uses_the_participant_contract() {
         let domain = RequestToCreateSimulationDomain::try_from(request()).unwrap();
-        assert_eq!(domain.agents.len(), 1);
-        assert_eq!(domain.agents[0].number_of_agent, 1);
-        assert_eq!(domain.agents[0].registered_agent_name, "Random");
-
-        let mut obsolete_request = serde_json::json!({
-            "idOfVariant": "00000000-0000-4000-8000-000000000001",
-            "name": "Simulation",
-            "notes": "",
-            "countOfTrialsRequested": 10,
-            "maxTurnsPerPlayer": null,
-            "agents": [{
-                "numberOfAgent": 1,
-                "registeredAgentName": "Random",
-                "configuration": {}
-            }]
-        });
-        assert!(
-            serde_json::from_value::<RequestToCreateSimulation>(obsolete_request.clone()).is_err()
+        assert_eq!(domain.participants.len(), 1);
+        assert_eq!(domain.participants[0].number_of_participant, 1);
+        assert_eq!(
+            domain.participants[0].registered_agent_strategy_name,
+            "Random"
         );
 
-        obsolete_request["agents"][0]
-            .as_object_mut()
-            .unwrap()
-            .remove("configuration");
-        obsolete_request["assignments"] = serde_json::json!([]);
-        assert!(serde_json::from_value::<RequestToCreateSimulation>(obsolete_request).is_err());
+        let mut invalid_request = request_json();
+        invalid_request["participants"][0]["unexpectedField"] = serde_json::json!(true);
+        assert!(serde_json::from_value::<RequestToCreateSimulation>(invalid_request).is_err());
     }
 }

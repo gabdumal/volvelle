@@ -8,7 +8,7 @@ The desktop application starts one `ludii-worker` JVM process when Ludii functio
 - Standard output is reserved for protocol messages. The entry point redirects `System.out` to standard error before composing Ludii services; diagnostics are written to standard error.
 - Requests return `CompletableFuture` values so the launcher can correlate concurrent responses. Rust remains the sole authority for how many Trial requests may be admitted.
 - `ServiceOfHost.log` is an optional host notification interface; it is not a database or execution event channel.
-- The desktop and worker are developed and shipped together and use one current internal DTO contract. Rust and Kotlin validate the messages they receive; there is no separate Volvelle contract-version handshake or negotiation of alternate wire shapes.
+- The JSON-RPC method identifier `ludii.listAgentsForGame` remains an Agent-oriented name because it discovers technical Agent strategies. Trial execution uses a separate Participant-oriented contract. The desktop and worker are developed and shipped together against one current DTO contract. Rust and Kotlin validate the messages they receive; there is no separate Volvelle contract-version handshake or negotiation of alternate wire shapes.
 
 ## Methods
 
@@ -16,10 +16,10 @@ The desktop application starts one `ludii-worker` JVM process when Ludii functio
 |---|---|---|---|
 | `game.inspect` | `RequestToInspectGame` | `ResponseOfLudiiGameInspection` | Inspect a Ludii source definition and expose its options/origins. |
 | `game.compile` | `RequestToCompileGame` | `ResponseOfLudiiGameCompilation` | Validate a source definition with a complete option selection. |
-| `ludii.listAgentsForGame` | `RequestToListLudiiAgentsForGame` | `LudiiAgentsForGame` | Discover agents compatible with the selected game configuration. |
+| `ludii.listAgentsForGame` | `RequestToDiscoverCompatibleRegisteredAgentStrategiesForLudiiGame` | `DiscoveryOfCompatibleRegisteredAgentStrategiesForLudiiGame` | Discover registered strategies compatible with the selected game configuration. |
 | `simulation.executeTrial` | `RequestToExecuteLudiiTrial` | `ResponseOfLudiiTrialExecution` | Execute one independent Trial and return its complete result. |
 
-Game DTOs are grouped in `transport/games/dto/GameDtos.kt`; agent DTOs are grouped in `transport/ludii/dto/LudiiAgentDtos.kt`; Trial request/result DTOs are in `transport/simulations/dto/LudiiTrialExecution.kt`. Keep additions with their feature rather than introducing one source file per small DTO.
+Game DTOs are grouped in `transport/games/dto/GameDtos.kt`; discovery DTOs are grouped in `transport/ludii/dto/RegisteredAgentStrategyDiscoveryDtos.kt`; Trial request/result DTOs are in `transport/simulations/dto/LudiiTrialExecution.kt`. A Trial request has a `participants` array. Each `numberOfParticipant` is a stable Participant number and each `registeredAgentStrategyName` selects the technical Agent strategy that performs that Participant's play. These fields do not assign Participant identities to Player roles; Ludii determines the Player-to-Participant mapping during the Trial. Discovery metadata uses `versionOfLudii`, `versionOfJava`, `nameOfLudiiGame`, and `registeredAgentStrategyNames`. Result DTOs use Player- and Participant-specific names for rankings, timings, mappings, turns, and decisions. Keep additions with their feature rather than introducing one source file per small DTO.
 
 ## Serialization boundary
 

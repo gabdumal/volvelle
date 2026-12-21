@@ -1,36 +1,45 @@
 package com.gabdumal.volvelle.service.simulations
 
-import com.gabdumal.volvelle.transport.simulations.dto.DecisionOfAgent
 import other.context.Context
+import other.model.AlternatingMove
+import other.model.Model
+import other.model.SimultaneousMove
+import java.util.concurrent.CancellationException
 
 /** Runs native Ludii model steps; Volvelle only enforces its optional per-role turn cap. */
 internal class ExecutorOfLudiiTrialPlayback {
     fun execute(
-        context: Context,
+        contextOfLudiiTrial: Context,
         countOfPlayers: Int,
         countOfSetupMoves: Int,
-        agents: RuntimeOfAgents,
+        runtimeOfAIInstancesForLudiiTrial: RuntimeOfAIInstancesForLudiiTrial,
         maxTurnsPerPlayer: Int?,
         checkpoint: () -> Unit,
-    ): PlaybackOfTrial {
-        val startedAt = System.nanoTime()
+    ): PlaybackOfLudiiTrial {
+        val startedAtInNanoseconds = System.nanoTime()
         var wasTruncated = false
-        val turnsOfPlayers = (1..countOfPlayers).associateWith { 0 }.toMutableMap()
-        var nextMoveIndex = countOfSetupMoves
-        var previousMover = 0
+        val countOfTurnsByPlayer = (1..countOfPlayers).associateWith { 0 }.toMutableMap()
+        var nextMoveIndexToAccountFor = countOfSetupMoves
+        var numberOfLastPlayerToMove = 0
 
-        while (!context.trial().over()) {
+        while (!contextOfLudiiTrial.trial().over()) {
             checkpoint()
-            val activePlayers = DispatchOfLudiiAgents.activePlayers(context, countOfPlayers)
-            check(activePlayers.isNotEmpty()) {
-                "Ludii reported an unfinished trial with no active player able to decide."
+            val modelOfCurrentPhase =
+                MapperOfPlayerToParticipantInLudii.modelOfCurrentPhase(contextOfLudiiTrial)
+            val activePlayersOfCurrentPhase =
+                activePlayersOfCurrentPhase(contextOfLudiiTrial, countOfPlayers, modelOfCurrentPhase)
+            val isNativeRandomStep =
+                modelOfCurrentPhase is AlternatingMove &&
+                    contextOfLudiiTrial.currentInstanceContext().state().mover() == 0
+            check(activePlayersOfCurrentPhase.isNotEmpty() || isNativeRandomStep) {
+                "Ludii reported an unfinished trial with no active Player or native random step."
             }
             if (
-                reachedTurnLimit(
-                    activePlayers,
-                    turnsOfPlayers,
-                    previousMover,
-                    DispatchOfLudiiAgents.isAlternatingMove(context),
+                hasAnyActivePlayerReachedTurnLimit(
+                    activePlayersOfCurrentPhase,
+                    countOfTurnsByPlayer,
+                    numberOfLastPlayerToMove,
+                    modelOfCurrentPhase is AlternatingMove,
                     maxTurnsPerPlayer,
                 )
             ) {
@@ -38,105 +47,201 @@ internal class ExecutorOfLudiiTrialPlayback {
                 break
             }
 
-            val moveCountBefore = context.trial().numMoves()
-            executeModelStep(context, agents)
+            executeStepOfLudiiModel(
+                contextOfLudiiTrial,
+                runtimeOfAIInstancesForLudiiTrial,
+                isNativeRandomStep,
+                checkpoint,
+            )
             checkpoint()
-            val decisions = agents.decisions()
-            previousMover =
-                updateTurnCountsForNewMoves(
-                    context = context,
+            numberOfLastPlayerToMove =
+                updateTurnCountsOfPlayersFromCompletedModelStep(
+                    contextOfLudiiTrial = contextOfLudiiTrial,
                     countOfPlayers = countOfPlayers,
-                    nextMoveIndex = nextMoveIndex,
-                    previousMover = previousMover,
-                    turnsOfPlayers = turnsOfPlayers,
-                    decisions = decisions,
+                    nextMoveIndexToAccountFor = nextMoveIndexToAccountFor,
+                    numberOfLastPlayerToMove = numberOfLastPlayerToMove,
+                    countOfTurnsByPlayer = countOfTurnsByPlayer,
+                    modelOfCurrentPhase = modelOfCurrentPhase,
                 )
-            nextMoveIndex = context.trial().numMoves()
-            check(nextMoveIndex >= moveCountBefore) {
-                "Ludii reduced the Trial move history while executing a model step."
-            }
+            nextMoveIndexToAccountFor = contextOfLudiiTrial.trial().numMoves()
         }
 
-        val duration = (System.nanoTime() - startedAt) / NANOS_PER_MILLISECOND
-        return PlaybackOfTrial(
+        val durationInMilliseconds = (System.nanoTime() - startedAtInNanoseconds) / NANOS_PER_MILLISECOND
+        return PlaybackOfLudiiTrial(
             wasTruncated = wasTruncated,
-            turnsOfPlayers = turnsOfPlayers,
-            durationInMilliseconds = duration,
+            countOfTurnsByPlayer = countOfTurnsByPlayer,
+            durationInMilliseconds = durationInMilliseconds,
         )
     }
 
-    private fun reachedTurnLimit(
-        activePlayers: List<Int>,
-        turnsOfPlayers: Map<Int, Int>,
-        previousMover: Int,
-        isAlternatingMove: Boolean,
-        maxTurnsPerPlayer: Int?,
-    ): Boolean {
-        val turnLimit = maxTurnsPerPlayer ?: return false
-        val playerContinuingCurrentTurn =
-            previousMover.takeIf { isAlternatingMove && activePlayers.singleOrNull() == previousMover }
-        return activePlayers.any { player ->
-            player != playerContinuingCurrentTurn && turnsOfPlayers.getValue(player) >= turnLimit
+    private fun activePlayersOfCurrentPhase(
+        contextOfLudiiTrial: Context,
+        countOfPlayers: Int,
+        modelOfCurrentPhase: Model,
+    ): List<Int> {
+        val contextOfCurrentLudiiInstance = contextOfLudiiTrial.currentInstanceContext()
+        return when (modelOfCurrentPhase) {
+            is AlternatingMove -> {
+                val numberOfPlayerToMove = contextOfCurrentLudiiInstance.state().mover()
+                when (numberOfPlayerToMove) {
+                    0 -> emptyList()
+                    in 1..countOfPlayers -> listOf(numberOfPlayerToMove).filter(contextOfLudiiTrial::active)
+                    else -> error("Ludii reported an invalid alternating mover: $numberOfPlayerToMove.")
+                }
+            }
+            is SimultaneousMove ->
+                (1..countOfPlayers).filter(contextOfLudiiTrial::active)
+            else -> error("The current Ludii phase does not use a supported move model.")
         }
     }
 
-    private fun executeModelStep(
-        context: Context,
-        agents: RuntimeOfAgents,
+    private fun hasAnyActivePlayerReachedTurnLimit(
+        activePlayersOfCurrentPhase: List<Int>,
+        countOfTurnsByPlayer: Map<Int, Int>,
+        numberOfLastPlayerToMove: Int,
+        isAlternatingMovePhase: Boolean,
+        maxTurnsPerPlayer: Int?,
+    ): Boolean {
+        val maximumNumberOfTurnsPerPlayer = maxTurnsPerPlayer ?: return false
+        val numberOfPlayerContinuingCurrentTurn =
+            numberOfLastPlayerToMove.takeIf {
+                isAlternatingMovePhase && activePlayersOfCurrentPhase.singleOrNull() == numberOfLastPlayerToMove
+            }
+        return activePlayersOfCurrentPhase.any { numberOfPlayer ->
+            numberOfPlayer != numberOfPlayerContinuingCurrentTurn &&
+                countOfTurnsByPlayer.getValue(numberOfPlayer) >= maximumNumberOfTurnsPerPlayer
+        }
+    }
+
+    private fun executeStepOfLudiiModel(
+        contextOfLudiiTrial: Context,
+        runtimeOfAIInstancesForLudiiTrial: RuntimeOfAIInstancesForLudiiTrial,
+        isNativeRandomStep: Boolean,
+        checkpoint: () -> Unit,
     ) {
-        DispatchOfLudiiAgents.requireSupportedModel(context)
-        val moveCountBefore = context.trial().numMoves()
-        context.model().startNewStep(context, agents.agents, agents.timeLimits)
-        check(context.trial().numMoves() > moveCountBefore || context.trial().over()) {
+        val modelOfLudiiTrial = contextOfLudiiTrial.model()
+        val countOfMovesBeforeStep = contextOfLudiiTrial.trial().numMoves()
+        val failureDuringModelStep =
+            runCatching {
+                modelOfLudiiTrial.startNewStep(
+                    contextOfLudiiTrial,
+                    runtimeOfAIInstancesForLudiiTrial.aiInstancesByParticipantNumber,
+                    runtimeOfAIInstancesForLudiiTrial.maxSecondsPerMoveByParticipantNumber,
+                    -1,
+                    -1,
+                    0.0,
+                    false,
+                    true,
+                    false,
+                    null,
+                    null,
+                    true,
+                    Model.MoveMessageCallback { message ->
+                        System.err.println("Ludii replaced an invalid Agent move with a legal move: $message")
+                    },
+                )
+                if (isNativeRandomStep) {
+                    modelOfLudiiTrial.randomStep(contextOfLudiiTrial, null, null)
+                }
+                while (!modelOfLudiiTrial.isReady()) {
+                    checkpoint()
+                    checkForFailureDuringAgentDecision(runtimeOfAIInstancesForLudiiTrial)
+                    Thread.sleep(MODEL_STEP_POLLING_INTERVAL_MILLISECONDS)
+                }
+                checkpoint()
+                checkForFailureDuringAgentDecision(runtimeOfAIInstancesForLudiiTrial)
+            }.exceptionOrNull()
+
+        if (failureDuringModelStep != null) {
+            val wasInterrupted = Thread.interrupted() || failureDuringModelStep is InterruptedException
+            if (!modelOfLudiiTrial.isReady()) {
+                runCatching { modelOfLudiiTrial.interruptAIs() }
+                    .exceptionOrNull()
+                    ?.let(failureDuringModelStep::addSuppressed)
+            }
+            if (wasInterrupted) {
+                Thread.currentThread().interrupt()
+            }
+            val failureToPropagate =
+                if (failureDuringModelStep is InterruptedException) {
+                    CancellationException("The Ludii Trial was cancelled.").also {
+                        it.initCause(failureDuringModelStep)
+                    }
+                } else {
+                    failureDuringModelStep
+                }
+            throw failureToPropagate
+        }
+
+        check(contextOfLudiiTrial.trial().numMoves() > countOfMovesBeforeStep || contextOfLudiiTrial.trial().over()) {
             "Ludii completed a model step without recording a move or ending the trial."
         }
     }
 
-    /**
-     * Derives role turns from newly appended Ludii moves. A simultaneous combined
-     * move has a synthetic mover outside the Player range, so the decision records
-     * for that move identify the Players who actually participated.
-     */
-    private fun updateTurnCountsForNewMoves(
-        context: Context,
-        countOfPlayers: Int,
-        nextMoveIndex: Int,
-        previousMover: Int,
-        turnsOfPlayers: MutableMap<Int, Int>,
-        decisions: List<DecisionOfAgent>,
-    ): Int {
-        var lastMover = previousMover
-        for (moveIndex in nextMoveIndex until context.trial().numMoves()) {
-            val mover = context.trial().getMove(moveIndex).mover()
-            if (mover in 1..countOfPlayers) {
-                if (mover != lastMover) {
-                    turnsOfPlayers[mover] = turnsOfPlayers.getValue(mover) + 1
-                }
-                lastMover = mover
-            } else {
-                decisions
-                    .asSequence()
-                    .filter { it.moveIndex == moveIndex.toLong() }
-                    .map { it.numberOfPlayer.toInt() }
-                    .distinct()
-                    .forEach { player ->
-                        if (player in 1..countOfPlayers) {
-                            turnsOfPlayers[player] = turnsOfPlayers.getValue(player) + 1
-                        }
-                    }
-                lastMover = 0
-            }
+    private fun checkForFailureDuringAgentDecision(
+        runtimeOfAIInstancesForLudiiTrial: RuntimeOfAIInstancesForLudiiTrial,
+    ) {
+        runtimeOfAIInstancesForLudiiTrial.failureDuringAgentDecision()?.let { failure ->
+            throw IllegalStateException(
+                "A Participant decision failed while selecting a move.",
+                failure,
+            )
         }
-        return lastMover
     }
+
+    /**
+     * Uses Trial moves for alternating turns and Ludii's per-Player last-step moves
+     * for simultaneous turns. The model's per-Player move slots are authoritative
+     * even when a move is represented as a pass rather than an ordinary action.
+     */
+    private fun updateTurnCountsOfPlayersFromCompletedModelStep(
+        contextOfLudiiTrial: Context,
+        countOfPlayers: Int,
+        nextMoveIndexToAccountFor: Int,
+        numberOfLastPlayerToMove: Int,
+        countOfTurnsByPlayer: MutableMap<Int, Int>,
+        modelOfCurrentPhase: Model,
+    ): Int =
+        when (modelOfCurrentPhase) {
+            is AlternatingMove -> {
+                var numberOfLastPlayerToMove = numberOfLastPlayerToMove
+                for (moveIndex in nextMoveIndexToAccountFor until contextOfLudiiTrial.trial().numMoves()) {
+                    val numberOfPlayerWhoMoved = contextOfLudiiTrial.trial().getMove(moveIndex).mover()
+                    if (numberOfPlayerWhoMoved in 1..countOfPlayers) {
+                        if (numberOfPlayerWhoMoved != numberOfLastPlayerToMove) {
+                            countOfTurnsByPlayer[numberOfPlayerWhoMoved] =
+                                countOfTurnsByPlayer.getValue(numberOfPlayerWhoMoved) + 1
+                        }
+                        numberOfLastPlayerToMove = numberOfPlayerWhoMoved
+                    } else {
+                        numberOfLastPlayerToMove = 0
+                    }
+                }
+                numberOfLastPlayerToMove
+            }
+            is SimultaneousMove -> {
+                val lastStepMoves =
+                    requireNotNull(modelOfCurrentPhase.lastStepMoves) {
+                        "Ludii did not expose the completed simultaneous model step's Player moves."
+                    }
+                for (numberOfPlayer in 1..countOfPlayers) {
+                    if (lastStepMoves.getOrNull(numberOfPlayer) != null) {
+                        countOfTurnsByPlayer[numberOfPlayer] = countOfTurnsByPlayer.getValue(numberOfPlayer) + 1
+                    }
+                }
+                0
+            }
+            else -> error("The current Ludii phase does not use a supported move model.")
+        }
 
     private companion object {
         const val NANOS_PER_MILLISECOND = 1_000_000L
+        const val MODEL_STEP_POLLING_INTERVAL_MILLISECONDS = 10L
     }
 }
 
-internal data class PlaybackOfTrial(
+internal data class PlaybackOfLudiiTrial(
     val wasTruncated: Boolean,
-    val turnsOfPlayers: Map<Int, Int>,
+    val countOfTurnsByPlayer: Map<Int, Int>,
     val durationInMilliseconds: Long,
 )

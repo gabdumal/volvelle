@@ -19,7 +19,7 @@ import { Alert, AlertDescription } from "@/shared/components/ui/alert";
 import { FieldSetOfForm } from "@/shared/forms/fields/field-set-of-form";
 import { useFormOfEntity } from "@/shared/forms/use-form-of-entity";
 
-import { FieldsOfFormOfSimulationWithSelectedAgentNames } from "./fields-of-simulation-agent-participants";
+import { FieldsOfSimulationForCreation } from "./fields-of-simulation-for-creation";
 
 const FIELDS_OF_FORM_OF_SIMULATION = [
   "countOfTrialsRequested",
@@ -42,7 +42,7 @@ interface PropsOfFormOfSimulationForCreation {
   mode: "create";
   onCancel: () => Promise<unknown>;
   onSuccess: (simulation: ResponseOfSimulationCreation) => Promise<unknown>;
-  registeredAgentNames: readonly string[];
+  registeredAgentStrategyNames: readonly string[];
   submit: (values: ValuesOfFormOfSimulation) => Promise<ResponseOfSimulationCreation>;
 }
 
@@ -51,10 +51,10 @@ const FormOfSimulationForCreation = ({
   mode,
   onCancel,
   onSuccess,
-  registeredAgentNames,
+  registeredAgentStrategyNames,
   submit,
 }: PropsOfFormOfSimulationForCreation) => {
-  const idOfAgentParticipants = useId();
+  const prefixOfIdsForParticipantFields = useId();
   const form = useFormOfEntity<
     ValuesOfFormOfSimulation,
     ResponseOfSimulationCreation,
@@ -77,10 +77,10 @@ const FormOfSimulationForCreation = ({
         namesOfEntity={DEFINITION_OF_SIMULATION.names}
         onCancel={onCancel}
       >
-        <FieldsOfFormOfSimulationWithSelectedAgentNames
+        <FieldsOfSimulationForCreation
           form={form}
-          idOfAgentParticipants={idOfAgentParticipants}
-          registeredAgentNames={registeredAgentNames}
+          prefixOfIdsForParticipantFields={prefixOfIdsForParticipantFields}
+          registeredAgentStrategyNames={registeredAgentStrategyNames}
         />
 
         <InformationAboutSimulationQueue />
@@ -163,7 +163,7 @@ const FormOfSimulation = (props: PropsOfFormOfSimulation) => {
         mode="create"
         onCancel={props.onCancel}
         onSuccess={props.onSuccess}
-        registeredAgentNames={props.registeredAgentNames}
+        registeredAgentStrategyNames={props.registeredAgentStrategyNames}
         submit={props.submit}
       />
     );

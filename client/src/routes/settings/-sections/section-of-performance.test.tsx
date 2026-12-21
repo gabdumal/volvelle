@@ -96,7 +96,6 @@ describe("SectionOfPerformance", () => {
     renderSectionOfPerformance();
 
     expect(await screen.findByText("Available parallelism")).toBeInTheDocument();
-    expect(screen.getByText("Unavailable")).toBeInTheDocument();
     expect(screen.getAllByText("Unavailable")).toHaveLength(
       COUNT_OF_UNAVAILABLE_HARDWARE_MEASUREMENTS,
     );
@@ -125,9 +124,10 @@ describe("SectionOfPerformance", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => {
-      expect(apiMocks.updateTrialSlotPreference).toHaveBeenCalledWith({
-        mode: "all_available",
-      });
+      expect(apiMocks.updateTrialSlotPreference).toHaveBeenCalledOnce();
+    });
+    expect(apiMocks.updateTrialSlotPreference.mock.calls[0]?.[0]).toEqual({
+      mode: "all_available",
     });
     expect(
       await screen.findByText(

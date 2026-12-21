@@ -4,7 +4,7 @@
     "result": {
       "terminationReason": "gameEnded",
       "numberOfWinningPlayer": 1,
-      "numberOfWinningAgent": 2,
+      "numberOfWinningParticipant": 2,
       "ranking": [
         {
           "numberOfPlayer": 1,
@@ -15,47 +15,47 @@
           "rank": 2.0
         }
       ],
-      "rankingOfAgents": [
+      "rankingOfParticipants": [
         {
-          "numberOfAgent": 1,
+          "numberOfParticipant": 1,
           "rank": 2.0
         },
         {
-          "numberOfAgent": 2,
+          "numberOfParticipant": 2,
           "rank": 1.0
         }
       ],
       "endType": "normal",
       "countOfSetupMoves": 0,
       "countOfPlayoutMoves": 4,
-      "mappingsOfPlayersToAgentsAtInitialization": [
+      "mappingsOfPlayersToParticipantsAtInitialization": [
         {
           "numberOfPlayer": 1,
-          "numberOfAgent": 1
+          "numberOfParticipant": 1
         },
         {
           "numberOfPlayer": 2,
-          "numberOfAgent": 2
+          "numberOfParticipant": 2
         }
       ],
-      "mappingsOfPlayersToAgentsAtCompletion": [
+      "mappingsOfPlayersToParticipantsAtCompletion": [
         {
           "numberOfPlayer": 1,
-          "numberOfAgent": 2
+          "numberOfParticipant": 2
         },
         {
           "numberOfPlayer": 2,
-          "numberOfAgent": 1
+          "numberOfParticipant": 1
         }
       ],
-      "timingsOfAgents": [
+      "timingsOfParticipants": [
         {
-          "numberOfAgent": 1,
+          "numberOfParticipant": 1,
           "countOfDecisions": 2,
           "totalThinkingTimeInMilliseconds": 12
         },
         {
-          "numberOfAgent": 2,
+          "numberOfParticipant": 2,
           "countOfDecisions": 2,
           "totalThinkingTimeInMilliseconds": 10
         }
@@ -70,30 +70,30 @@
           "countOfTurns": 2
         }
       ],
-      "decisions": [
+      "decisionsOfParticipants": [
         {
           "decisionIndex": 0,
           "moveIndex": 0,
           "numberOfPlayer": 1,
-          "numberOfAgent": 1
+          "numberOfParticipant": 1
         },
         {
           "decisionIndex": 1,
           "moveIndex": 1,
           "numberOfPlayer": 2,
-          "numberOfAgent": 2
+          "numberOfParticipant": 2
         },
         {
           "decisionIndex": 2,
           "moveIndex": 2,
           "numberOfPlayer": 2,
-          "numberOfAgent": 1
+          "numberOfParticipant": 1
         },
         {
           "decisionIndex": 3,
           "moveIndex": 3,
           "numberOfPlayer": 1,
-          "numberOfAgent": 2
+          "numberOfParticipant": 2
         }
       ],
       "durationInMilliseconds": 12,

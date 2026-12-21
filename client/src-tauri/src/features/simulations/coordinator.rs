@@ -16,7 +16,7 @@ use crate::{
     integrations::{
         ludii::RuntimeOfLudii,
         ludii_simulation::{
-            AgentForTrial, OutcomeOfLudiiTrialExecution, RequestToExecuteLudiiTrial,
+            OutcomeOfLudiiTrialExecution, ParticipantForTrial, RequestToExecuteLudiiTrial,
             WorkerOfLudiiTrialExecution, execute_ludii_trial_on_blocking_pool_with_duration,
         },
     },
