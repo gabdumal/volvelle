@@ -6,6 +6,9 @@
 - Rust 1.90 or newer, as required by `tauri-plugin-store` 2.5.1.
 - JDK 25 or newer (the full JDK, including the `jar` tool).
 - The pinned Ludii 1.3.14 binary JAR at `ludii-service/ludii-worker/libs/Ludii-1.3.14.jar`. The separate source JAR is not a build dependency.
+- macOS 11.0 or newer for development and packaged builds. The frontend uses BigInt and targets Safari 14 on WebKit-based platforms; macOS 11.0 ships Safari 14. Windows continues to target Chrome 105 through WebView2.
+
+The frontend entry module avoids top-level `await` so its startup remains compatible with the Safari 14 baseline. Keep the production build target and the declared macOS minimum version aligned when introducing browser features with newer runtime requirements. Linux builds use the WebKitGTK runtime required by Tauri 2.
 
 ## Install frontend dependencies
 

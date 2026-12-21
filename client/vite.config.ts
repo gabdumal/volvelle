@@ -8,7 +8,7 @@ import lintingConfig from "./config/linting";
 const VITE_DEV_SERVER_PORT = 1420;
 const TAURI_HMR_PORT = 1421;
 const CHROMIUM_BUILD_TARGET = "chrome105";
-const SAFARI_BUILD_TARGET = "safari13";
+const WEBKIT_BUILD_TARGET = "safari14";
 const COUNT_OF_DEVELOPMENT_MODULES_ALLOWED_IN_PRODUCTION = 0;
 const FRAGMENTS_OF_MODULES_EXCLUDED_FROM_PRODUCTION = ["tauri-plugin-dev-invoke-api"] as const;
 const host = process.env.TAURI_DEV_HOST ?? null;
@@ -79,7 +79,7 @@ const loadPlugins = async (): Promise<PluginOption[]> => {
   ];
 };
 
-let buildTarget = SAFARI_BUILD_TARGET;
+let buildTarget = WEBKIT_BUILD_TARGET;
 if (process.env.TAURI_ENV_PLATFORM === "windows") {
   buildTarget = CHROMIUM_BUILD_TARGET;
 }

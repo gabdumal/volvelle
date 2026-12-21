@@ -66,4 +66,14 @@ const mountApplication = async () => {
   );
 };
 
-await mountApplication();
+const rethrowApplicationStartupError = (error: unknown): void => {
+  queueMicrotask(() => {
+    if (error instanceof Error) {
+      throw error;
+    }
+
+    throw new Error("Application startup failed.");
+  });
+};
+
+mountApplication().catch(rethrowApplicationStartupError);
