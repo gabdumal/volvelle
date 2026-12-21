@@ -49,11 +49,8 @@ struct RequestToDiscoverCompatibleRegisteredAgentStrategiesForLudiiGame<'a> {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 /// Game metadata and compatible strategies reported by Ludii's own registry.
 pub struct DiscoveryOfCompatibleRegisteredAgentStrategiesForLudiiGame {
-    #[serde(rename = "version")]
     pub version_of_ludii: String,
-    #[serde(rename = "javaVersion")]
     pub version_of_java: String,
-    #[serde(rename = "nameOfGame")]
     pub name_of_ludii_game: String,
     pub count_of_players: i32,
     pub registered_agent_strategy_names: Vec<String>,
@@ -86,6 +83,13 @@ impl RuntimeOfLudii {
                 is_shutdown: AtomicBool::new(false),
             }),
         }
+    }
+
+    /// Returns the heap ceiling configured for the JVM generations in this application session.
+    pub fn maximum_heap_mebibytes(&self) -> u32 {
+        self.inner
+            .configuration_of_ludii_jvm
+            .maximum_heap_mebibytes()
     }
 
     fn running_state(&self) -> Result<StateOfLudiiService, String> {
@@ -915,9 +919,9 @@ mod tests {
     #[test]
     fn deserializes_ludii_game_metadata_and_registered_agent_strategy_names() {
         let response = serde_json::json!({
-            "version": "1.3.14",
-            "javaVersion": "25",
-            "nameOfGame": "Tic-Tac-Toe",
+            "versionOfLudii": "1.3.14",
+            "versionOfJava": "25",
+            "nameOfLudiiGame": "Tic-Tac-Toe",
             "countOfPlayers": 2,
             "registeredAgentStrategyNames": ["Random", "UCT"]
         });

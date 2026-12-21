@@ -38,7 +38,7 @@ const ProgressOfSimulation = ({
       />
 
       <ListOfDescriptionEntries
-        className="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4"
+        className="grid-cols-2 @md/page:grid-cols-3 @lg/page:grid-cols-4 @2xl/page:grid-cols-7"
         emphasis="value"
         size="sm"
       >

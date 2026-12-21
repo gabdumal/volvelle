@@ -9,7 +9,6 @@ import com.gabdumal.volvelle.transport.simulations.dto.TerminationReasonOfTrial
 import com.gabdumal.volvelle.transport.simulations.dto.TimingOfParticipant
 import com.gabdumal.volvelle.transport.simulations.dto.TurnsOfPlayer
 import other.context.Context
-import kotlin.math.max
 
 /** Converts Ludii's final state and playback observations into a trial result. */
 internal class MapperOfLudiiTrialResult {
@@ -85,9 +84,8 @@ internal class MapperOfLudiiTrialResult {
             ranking = rankingOfPlayers,
             rankingOfParticipants = rankingOfParticipants,
             endType = statusOfTrial?.endType()?.toString(),
-            countOfSetupMoves = trialAfterInitialization.countOfSetupMoves.toLong(),
-            countOfPlayoutMoves =
-                max(0, trialOfLudiiGame.numMoves() - trialAfterInitialization.countOfSetupMoves).toLong(),
+            countOfSetupMoves = trialOfLudiiGame.numInitialPlacementMoves().toLong(),
+            countOfPlayoutMoves = trialOfLudiiGame.numberRealMoves().toLong(),
             mappingsOfPlayersToParticipantsAtInitialization =
                 trialAfterInitialization.mappingsOfPlayersToParticipants,
             mappingsOfPlayersToParticipantsAtCompletion =
@@ -146,6 +144,5 @@ internal class MapperOfLudiiTrialResult {
 
 internal data class TrialAfterInitialization(
     val contextOfLudiiTrial: Context,
-    val countOfSetupMoves: Int,
     val mappingsOfPlayersToParticipants: List<MappingOfPlayerToParticipant>,
 )

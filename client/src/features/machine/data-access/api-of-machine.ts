@@ -30,6 +30,13 @@ const apiOfMachine = {
       feature: "machine",
       nameOfResource: "machine settings",
     }),
+  updateMaximumJvmHeap: async (maximumHeapMebibytes: number): Promise<ResponseOfMachineSettings> =>
+    await executeMachineCommand({
+      command: async () => await commands.updateMaximumJvmHeap({ maximumHeapMebibytes }),
+      commandIdentifier: "update_maximum_jvm_heap",
+      commandName: "save maximum JVM heap",
+      nameOfResource: "machine settings",
+    }),
   updateTrialSlotPreference: async (
     preference: PreferenceOfTrialSlots,
   ): Promise<ResponseOfMachineSettings> =>

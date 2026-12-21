@@ -11,7 +11,6 @@ internal class ExecutorOfLudiiTrialPlayback {
     fun execute(
         contextOfLudiiTrial: Context,
         countOfPlayers: Int,
-        countOfSetupMoves: Int,
         runtimeOfAIInstancesForLudiiTrial: RuntimeOfAIInstancesForLudiiTrial,
         maxTurnsPerPlayer: Int?,
         checkpoint: () -> Unit,
@@ -19,7 +18,7 @@ internal class ExecutorOfLudiiTrialPlayback {
         val startedAtInNanoseconds = System.nanoTime()
         var wasTruncated = false
         val countOfTurnsByPlayer = (1..countOfPlayers).associateWith { 0 }.toMutableMap()
-        var nextMoveIndexToAccountFor = countOfSetupMoves
+        var nextMoveIndexToAccountFor = contextOfLudiiTrial.trial().numInitialPlacementMoves()
         var numberOfLastPlayerToMove = 0
 
         while (!contextOfLudiiTrial.trial().over()) {

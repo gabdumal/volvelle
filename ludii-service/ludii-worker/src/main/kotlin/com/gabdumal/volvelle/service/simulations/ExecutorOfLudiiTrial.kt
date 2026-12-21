@@ -66,7 +66,6 @@ class ExecutorOfLudiiTrial(
                         executorOfLudiiTrialPlayback.execute(
                             contextOfLudiiTrial = trialAfterInitialization.contextOfLudiiTrial,
                             countOfPlayers = countOfPlayers,
-                            countOfSetupMoves = trialAfterInitialization.countOfSetupMoves,
                             runtimeOfAIInstancesForLudiiTrial = runtimeOfAIInstancesForLudiiTrial,
                             maxTurnsPerPlayer = requestOfLudiiTrial.maxTurnsPerPlayer,
                             checkpoint = checkpoint,
@@ -104,7 +103,6 @@ class ExecutorOfLudiiTrial(
             mapperOfLudiiTrialResult.mappingsOfPlayersToParticipants(contextOfLudiiTrial)
         return TrialAfterInitialization(
             contextOfLudiiTrial = contextOfLudiiTrial,
-            countOfSetupMoves = contextOfLudiiTrial.trial().numMoves(),
             mappingsOfPlayersToParticipants = mappingsOfPlayersToParticipantsAtInitialization,
         )
     }

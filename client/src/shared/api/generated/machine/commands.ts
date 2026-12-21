@@ -6,13 +6,15 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
-	/** Returns the startup machine-capability snapshot and saved/current trial-slot settings. */
+	/** Returns the machine-capability snapshot and saved execution-resource settings. */
 	getMachineSettings: (options?: InvokeOptions) => __TAURI_INVOKE<ResponseOfMachineSettings_Serialize>("get_machine_settings", undefined, options),
 	/**
 	 * Saves the user's optional lower trial-slot ceiling for the next application launch.
 	 * The execution semaphore is intentionally not resized during the current session.
 	 */
 	updateTrialSlotPreference: (request: RequestToUpdateTrialSlotPreference, options?: InvokeOptions) => typedError<ResponseOfMachineSettings_Serialize, CommandErrorOfMachineSettings>(__TAURI_INVOKE("update_trial_slot_preference", { request }, options)),
+	/** Saves the heap limit used when Volvelle next spawns the shared Ludii JVM. */
+	updateMaximumJvmHeap: (request: RequestToUpdateMaximumJvmHeap, options?: InvokeOptions) => typedError<ResponseOfMachineSettings_Serialize, CommandErrorOfMachineSettings>(__TAURI_INVOKE("update_maximum_jvm_heap", { request }, options)),
 };
 
 /** Built-in Tauri events */
@@ -69,6 +71,7 @@ export type CapabilitiesOfMachineForSettings_Deserialize = {
 	availableParallelism: number,
 	totalMemoryBytes?: string | null,
 	availableMemoryBytes?: string | null,
+	maximumJvmHeapCapacityMebibytes?: number | null,
 	operatingSystem: string,
 	architecture: string,
 };
@@ -84,6 +87,7 @@ export type CapabilitiesOfMachineForSettings_Serialize = {
 	availableParallelism: number,
 	totalMemoryBytes: string | null,
 	availableMemoryBytes: string | null,
+	maximumJvmHeapCapacityMebibytes: number | null,
 	operatingSystem: string,
 	architecture: string,
 };
@@ -101,36 +105,37 @@ export type CommandErrorOfMachineSettings = {
  */
 export type PreferenceOfTrialSlots = { mode: "all_available" } | { mode: "limited"; limit: number };
 
+export type RequestToUpdateMaximumJvmHeap = {
+	maximumHeapMebibytes: number,
+};
+
 export type RequestToUpdateTrialSlotPreference = {
 	preference: PreferenceOfTrialSlots,
 };
 
-/**
- *  The machine-capability snapshot and the trial-slot configuration used by this and the
- *  next session.
- */
+/**  Machine capabilities and the execution settings active now or saved for the next launch. */
 export type ResponseOfMachineSettings = ResponseOfMachineSettings_Serialize | ResponseOfMachineSettings_Deserialize;
 
-/**
- *  The machine-capability snapshot and the trial-slot configuration used by this and the
- *  next session.
- */
+/**  Machine capabilities and the execution settings active now or saved for the next launch. */
 export type ResponseOfMachineSettings_Deserialize = {
 	capabilities: CapabilitiesOfMachineForSettings_Deserialize,
 	preference: PreferenceOfTrialSlots,
 	activeTrialSlotCapacity: number,
 	trialSlotCapacityAfterRestart: number,
+	activeMaximumHeapMebibytes: number,
+	maximumHeapPreferenceMebibytes: number,
+	maximumHeapMebibytesAfterRestart: number,
 };
 
-/**
- *  The machine-capability snapshot and the trial-slot configuration used by this and the
- *  next session.
- */
+/**  Machine capabilities and the execution settings active now or saved for the next launch. */
 export type ResponseOfMachineSettings_Serialize = {
 	capabilities: CapabilitiesOfMachineForSettings_Serialize,
 	preference: PreferenceOfTrialSlots,
 	activeTrialSlotCapacity: number,
 	trialSlotCapacityAfterRestart: number,
+	activeMaximumHeapMebibytes: number,
+	maximumHeapPreferenceMebibytes: number,
+	maximumHeapMebibytesAfterRestart: number,
 };
 
 /* Tauri Specta runtime */

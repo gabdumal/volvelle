@@ -169,6 +169,8 @@ mod binding_tests {
             fs::read_to_string(directory.path().join("machine/commands.ts")).unwrap();
         assert!(machine_commands.contains("getMachineSettings"));
         assert!(machine_commands.contains("updateTrialSlotPreference"));
+        assert!(machine_commands.contains("updateMaximumJvmHeap"));
+        assert!(machine_commands.contains("RequestToUpdateMaximumJvmHeap"));
         assert!(machine_commands.contains("ResponseOfMachineSettings"));
         assert!(machine_commands.contains("PreferenceOfTrialSlots"));
         let machine_errors =

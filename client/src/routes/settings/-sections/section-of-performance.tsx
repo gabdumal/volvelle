@@ -33,9 +33,74 @@ import { Input } from "@/shared/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/shared/components/ui/radio-group";
 
 const MINIMUM_COUNT_OF_TRIAL_SLOTS = 1;
+const MINIMUM_JVM_MAX_HEAP_MEBIBYTES = 512;
 
 const formatTrialSlotCount = (count: number): string =>
   `${count} ${count === MINIMUM_COUNT_OF_TRIAL_SLOTS ? "trial slot" : "trial slots"}`;
+
+const getDescriptionOfMaximumJvmHeapCapacity = (
+  maximumCapacityMebibytes: number | null,
+  totalMemoryBytes: string | null,
+  heapMebibytesAfterRestart: number,
+) => {
+  if (maximumCapacityMebibytes !== null) {
+    return (
+      <>
+        Choose between {MINIMUM_JVM_MAX_HEAP_MEBIBYTES.toLocaleString()} and{" "}
+        {maximumCapacityMebibytes.toLocaleString()} MiB.
+      </>
+    );
+  }
+
+  if (totalMemoryBytes === null) {
+    return (
+      <>
+        System memory could not be detected. The default heap of{" "}
+        {heapMebibytesAfterRestart.toLocaleString()} MiB will be used.
+      </>
+    );
+  }
+
+  return (
+    <>
+      Detected system memory cannot support the minimum heap and required reserve. The minimum heap
+      of {heapMebibytesAfterRestart.toLocaleString()} MiB will be used.
+    </>
+  );
+};
+
+const getWarningForClampedMaximumJvmHeapPreference = (
+  maximumCapacityMebibytes: number | null,
+  totalMemoryBytes: string | null,
+  heapMebibytesAfterRestart: number,
+) => {
+  if (maximumCapacityMebibytes !== null) {
+    return (
+      <FieldError>
+        The saved preference exceeds this machine&apos;s detected capacity. The next JVM launch will
+        use {heapMebibytesAfterRestart.toLocaleString()} MiB. Choose a lower value to save a
+        compatible preference.
+      </FieldError>
+    );
+  }
+
+  if (totalMemoryBytes === null) {
+    return (
+      <FieldError>
+        System memory could not be detected. The next JVM launch will use the default heap of{" "}
+        {heapMebibytesAfterRestart.toLocaleString()} MiB.
+      </FieldError>
+    );
+  }
+
+  return (
+    <FieldError>
+      Detected system memory cannot support the saved preference while retaining the required
+      reserve. The next JVM launch will use the minimum heap of{" "}
+      {heapMebibytesAfterRestart.toLocaleString()} MiB.
+    </FieldError>
+  );
+};
 
 type ModeOfTrialSlots = PreferenceOfTrialSlots["mode"];
 
@@ -64,6 +129,15 @@ const ContentOfPerformance = ({ onRetry, refreshError, settings }: PropsOfPerfor
       ? String(settings.preference.limit)
       : String(settings.capabilities.availableParallelism),
   );
+  const mutationOfMaximumJvmHeap = useMutation({
+    mutationFn: apiOfMachine.updateMaximumJvmHeap,
+    onSuccess: (updatedSettings) => {
+      queryClient.setQueryData(keysOfMachine.settings(), updatedSettings);
+    },
+  });
+  const [maximumHeapMebibytes, setMaximumHeapMebibytes] = useState(
+    String(settings.maximumHeapPreferenceMebibytes),
+  );
 
   const { capabilities } = settings;
   const maximumTrialSlotCapacity = capabilities.availableParallelism;
@@ -90,9 +164,30 @@ const ContentOfPerformance = ({ onRetry, refreshError, settings }: PropsOfPerfor
         settings.preference.mode === "limited" &&
         preferenceOfTrialSlotsToSave.limit !== settings.preference.limit));
 
+  const maximumHeapCapacityMebibytes = capabilities.maximumJvmHeapCapacityMebibytes;
+  const numericMaximumHeapMebibytes = Number(maximumHeapMebibytes);
+  const isValidMaximumHeapMebibytes =
+    maximumHeapCapacityMebibytes !== null &&
+    Number.isInteger(numericMaximumHeapMebibytes) &&
+    numericMaximumHeapMebibytes >= MINIMUM_JVM_MAX_HEAP_MEBIBYTES &&
+    numericMaximumHeapMebibytes <= maximumHeapCapacityMebibytes;
+  const hasUnsavedMaximumHeapChanges =
+    isValidMaximumHeapMebibytes &&
+    numericMaximumHeapMebibytes !== settings.maximumHeapPreferenceMebibytes;
+  const isSavedHeapPreferenceClamped =
+    settings.maximumHeapPreferenceMebibytes !== settings.maximumHeapMebibytesAfterRestart;
+  const isDisplayingSavedHeapPreference =
+    numericMaximumHeapMebibytes === settings.maximumHeapPreferenceMebibytes;
+
   const saveTrialSlotPreference = (): void => {
     if (preferenceOfTrialSlotsToSave !== null) {
       mutationOfTrialSlotPreference.mutate(preferenceOfTrialSlotsToSave);
+    }
+  };
+
+  const saveMaximumJvmHeap = (): void => {
+    if (isValidMaximumHeapMebibytes) {
+      mutationOfMaximumJvmHeap.mutate(numericMaximumHeapMebibytes);
     }
   };
 
@@ -215,6 +310,92 @@ const ContentOfPerformance = ({ onRetry, refreshError, settings }: PropsOfPerfor
             onClick={saveTrialSlotPreference}
           >
             {mutationOfTrialSlotPreference.isPending ? "Saving…" : "Save changes"}
+          </Button>
+        </ContainerOfPills>
+      </FieldSet>
+
+      <FieldSet>
+        <FieldLegend>Ludii JVM memory</FieldLegend>
+        <FieldDescription>
+          Set the maximum Java heap for the shared Ludii JVM. All concurrent trials and other Ludii
+          operations share this heap. By default, it uses 1536 MiB.
+        </FieldDescription>
+
+        <Field>
+          <FieldContent>
+            <FieldLabel htmlFor="maximum-jvm-heap">Maximum JVM heap (MiB)</FieldLabel>
+            <FieldDescription>
+              {getDescriptionOfMaximumJvmHeapCapacity(
+                maximumHeapCapacityMebibytes,
+                capabilities.totalMemoryBytes,
+                settings.maximumHeapMebibytesAfterRestart,
+              )}
+            </FieldDescription>
+          </FieldContent>
+          <Input
+            disabled={maximumHeapCapacityMebibytes === null}
+            id="maximum-jvm-heap"
+            min={MINIMUM_JVM_MAX_HEAP_MEBIBYTES}
+            {...(maximumHeapCapacityMebibytes === null
+              ? {}
+              : { max: maximumHeapCapacityMebibytes })}
+            onChange={(event) => {
+              setMaximumHeapMebibytes(event.currentTarget.value);
+              mutationOfMaximumJvmHeap.reset();
+            }}
+            type="number"
+            value={maximumHeapMebibytes}
+          />
+          {maximumHeapCapacityMebibytes !== null &&
+          !isValidMaximumHeapMebibytes &&
+          !(isSavedHeapPreferenceClamped && isDisplayingSavedHeapPreference) ? (
+            <FieldError>
+              Enter a whole number between {MINIMUM_JVM_MAX_HEAP_MEBIBYTES.toLocaleString()} and{" "}
+              {maximumHeapCapacityMebibytes.toLocaleString()} MiB.
+            </FieldError>
+          ) : null}
+          {isSavedHeapPreferenceClamped && isDisplayingSavedHeapPreference
+            ? getWarningForClampedMaximumJvmHeapPreference(
+                maximumHeapCapacityMebibytes,
+                capabilities.totalMemoryBytes,
+                settings.maximumHeapMebibytesAfterRestart,
+              )
+            : null}
+        </Field>
+
+        {mutationOfMaximumJvmHeap.error === null ? null : (
+          <FieldError>{mutationOfMaximumJvmHeap.error.message}</FieldError>
+        )}
+
+        <ListOfDescriptionEntries className="flex flex-wrap gap-x-8 gap-y-2" emphasis="value">
+          <EntryOfDescriptionList
+            className="flex-1 basis-92"
+            orientation="vertical"
+            term="Current session JVM heap ceiling"
+          >
+            {settings.activeMaximumHeapMebibytes.toLocaleString()} MiB
+          </EntryOfDescriptionList>
+          <EntryOfDescriptionList
+            className="flex-1 basis-92"
+            orientation="vertical"
+            term="Saved maximum heap after restart"
+          >
+            {settings.maximumHeapMebibytesAfterRestart.toLocaleString()} MiB
+          </EntryOfDescriptionList>
+        </ListOfDescriptionEntries>
+
+        {mutationOfMaximumJvmHeap.isSuccess ? (
+          <p className="text-sm text-muted-foreground" role="status">
+            Saved locally. Restart Volvelle for the selected JVM heap ceiling to take effect.
+          </p>
+        ) : null}
+
+        <ContainerOfPills>
+          <Button
+            disabled={!hasUnsavedMaximumHeapChanges || mutationOfMaximumJvmHeap.isPending}
+            onClick={saveMaximumJvmHeap}
+          >
+            {mutationOfMaximumJvmHeap.isPending ? "Saving…" : "Save heap limit"}
           </Button>
         </ContainerOfPills>
       </FieldSet>

@@ -11,25 +11,29 @@ import { SectionOfPerformance } from "./section-of-performance";
 
 const apiMocks = vi.hoisted(() => ({
   getSettings: vi.fn(),
+  updateMaximumJvmHeap: vi.fn(),
   updateTrialSlotPreference: vi.fn(),
 }));
 
 vi.mock("@/features/machine/data-access/api-of-machine", () => ({
   apiOfMachine: {
     getSettings: apiMocks.getSettings,
+    updateMaximumJvmHeap: apiMocks.updateMaximumJvmHeap,
     updateTrialSlotPreference: apiMocks.updateTrialSlotPreference,
   },
 }));
 
+const DEFAULT_MAXIMUM_JVM_HEAP_MEBIBYTES = 1_536;
 const COUNT_OF_AVAILABLE_PARALLELISM = 8;
 const COUNT_OF_EXPECTED_CONCURRENCY_LABELS = 2;
-const COUNT_OF_UNAVAILABLE_HARDWARE_MEASUREMENTS = 3;
+const COUNT_OF_UNAVAILABLE_HARDWARE_MEASUREMENTS = 4;
 const COUNT_OF_PHYSICAL_CORES = 8;
 const COUNT_OF_CUSTOM_TRIAL_SLOTS = 4;
 const COUNT_OF_TRIAL_SLOTS = COUNT_OF_AVAILABLE_PARALLELISM;
 const AVAILABLE_MEMORY_BYTES = "14500000000";
 const TOTAL_MEMORY_BYTES = "32900000000";
 const SETTINGS_OF_MACHINE: ResponseOfMachineSettings = {
+  activeMaximumHeapMebibytes: DEFAULT_MAXIMUM_JVM_HEAP_MEBIBYTES,
   activeTrialSlotCapacity: COUNT_OF_TRIAL_SLOTS,
   capabilities: {
     architecture: "x86_64",
@@ -37,10 +41,13 @@ const SETTINGS_OF_MACHINE: ResponseOfMachineSettings = {
     availableParallelism: COUNT_OF_AVAILABLE_PARALLELISM,
     cpuModel: "Test CPU",
     logicalProcessorCount: COUNT_OF_AVAILABLE_PARALLELISM,
+    maximumJvmHeapCapacityMebibytes: 23_532,
     operatingSystem: "Test OS",
     physicalCoreCount: COUNT_OF_PHYSICAL_CORES,
     totalMemoryBytes: TOTAL_MEMORY_BYTES,
   },
+  maximumHeapMebibytesAfterRestart: DEFAULT_MAXIMUM_JVM_HEAP_MEBIBYTES,
+  maximumHeapPreferenceMebibytes: DEFAULT_MAXIMUM_JVM_HEAP_MEBIBYTES,
   preference: { mode: "all_available" },
   trialSlotCapacityAfterRestart: COUNT_OF_AVAILABLE_PARALLELISM,
 };
@@ -74,6 +81,12 @@ describe("SectionOfPerformance", () => {
     expect(screen.getByText("30.6 GiB")).toBeInTheDocument();
     expect(screen.getByText("13.5 GiB")).toBeInTheDocument();
     expect(screen.getByText("Current session concurrency ceiling")).toBeInTheDocument();
+    expect(screen.getByLabelText("Maximum JVM heap (MiB)")).toHaveValue(
+      DEFAULT_MAXIMUM_JVM_HEAP_MEBIBYTES,
+    );
+    expect(screen.getByText("Hardware-based maximum JVM heap")).toBeInTheDocument();
+    expect(screen.getByText("Current session JVM heap ceiling")).toBeInTheDocument();
+    expect(screen.getByText("Saved maximum heap after restart")).toBeInTheDocument();
     expect(screen.getByText("Saved maximum concurrent trials after restart")).toBeInTheDocument();
     expect(screen.getAllByText(`${COUNT_OF_AVAILABLE_PARALLELISM} trial slots`)).toHaveLength(
       COUNT_OF_EXPECTED_CONCURRENCY_LABELS,
@@ -89,6 +102,7 @@ describe("SectionOfPerformance", () => {
         ...SETTINGS_OF_MACHINE.capabilities,
         availableMemoryBytes: null,
         logicalProcessorCount: null,
+        maximumJvmHeapCapacityMebibytes: null,
         totalMemoryBytes: null,
       },
     });

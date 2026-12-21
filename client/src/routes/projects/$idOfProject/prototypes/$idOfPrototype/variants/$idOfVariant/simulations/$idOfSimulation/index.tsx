@@ -113,6 +113,14 @@ const PageToViewSimulationDetails = ({
       title={simulation.name}
       width="full"
     >
+      <SectionOfDetailsOfResource notes={simulation.notes}>
+        <EntryOfDescriptionList term="Created">
+          <time dateTime={simulation.createdAt}>
+            {new Date(simulation.createdAt).toLocaleString()}
+          </time>
+        </EntryOfDescriptionList>
+      </SectionOfDetailsOfResource>
+
       <SectionOfSimulationStatus
         errorOfLifecycleAction={errorOfLifecycleAction}
         isPending={isPendingMutation}
@@ -134,14 +142,6 @@ const PageToViewSimulationDetails = ({
           tone="destructive"
         />
       ) : null}
-
-      <SectionOfDetailsOfResource notes={simulation.notes}>
-        <EntryOfDescriptionList term="Created">
-          <time dateTime={simulation.createdAt}>
-            {new Date(simulation.createdAt).toLocaleString()}
-          </time>
-        </EntryOfDescriptionList>
-      </SectionOfDetailsOfResource>
 
       <SectionOfSimulationProgress
         countOfTrialsRequested={simulation.countOfTrialsRequested}

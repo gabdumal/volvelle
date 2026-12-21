@@ -15,7 +15,12 @@ use crate::features::simulations::coordinator::CoordinatorOfSimulations;
 use crate::{
     features::{
         machine::{
-            self, model::resolve_trial_slot_capacity, persistence::load_trial_slot_preference,
+            self,
+            model::{
+                maximum_jvm_heap_capacity_mebibytes, resolve_maximum_jvm_heap_mebibytes,
+                resolve_trial_slot_capacity,
+            },
+            persistence::{load_maximum_jvm_heap_mebibytes, load_trial_slot_preference},
         },
         projects, prototypes, simulations, variants,
     },
@@ -133,6 +138,7 @@ define_command_builders! {
     builder_with_machine_commands => [
         machine::commands::get_machine_settings,
         machine::commands::update_trial_slot_preference,
+        machine::commands::update_maximum_jvm_heap,
     ],
 }
 
@@ -313,10 +319,51 @@ pub fn run() {
 
             let (capabilities_of_machine, monitor_of_machine_resources) =
                 CapabilitiesOfMachine::detect();
-            let configuration_of_ludii_jvm = ConfigurationOfLudiiJvm::from_environment();
             let maximum_capacity_by_cpu = capabilities_of_machine.available_parallelism;
             let trial_slot_preference =
                 load_trial_slot_preference(&store_of_application_preferences);
+            let maximum_heap_preference_mebibytes =
+                load_maximum_jvm_heap_mebibytes(&store_of_application_preferences);
+            let maximum_heap_capacity_mebibytes =
+                maximum_jvm_heap_capacity_mebibytes(capabilities_of_machine.total_memory_bytes);
+            let maximum_heap_mebibytes_for_next_launch = resolve_maximum_jvm_heap_mebibytes(
+                maximum_heap_preference_mebibytes,
+                capabilities_of_machine.total_memory_bytes,
+            );
+            match (
+                capabilities_of_machine.total_memory_bytes,
+                maximum_heap_capacity_mebibytes,
+            ) {
+                (Some(_), Some(maximum_capacity))
+                    if maximum_heap_preference_mebibytes > maximum_capacity =>
+                {
+                    tracing::warn!(
+                        saved_heap_mebibytes = maximum_heap_preference_mebibytes,
+                        applied_heap_mebibytes = maximum_heap_mebibytes_for_next_launch,
+                        maximum_heap_capacity_mebibytes = maximum_capacity,
+                        "Saved JVM heap preference exceeds the detected capacity and was clamped"
+                    );
+                }
+                (Some(_), None) => {
+                    tracing::warn!(
+                        saved_heap_mebibytes = maximum_heap_preference_mebibytes,
+                        applied_heap_mebibytes = maximum_heap_mebibytes_for_next_launch,
+                        "Insufficient detected memory for the minimum JVM heap and reserve; using the minimum heap"
+                    );
+                }
+                (None, _)
+                    if maximum_heap_preference_mebibytes != maximum_heap_mebibytes_for_next_launch =>
+                {
+                    tracing::warn!(
+                        saved_heap_mebibytes = maximum_heap_preference_mebibytes,
+                        applied_heap_mebibytes = maximum_heap_mebibytes_for_next_launch,
+                        "System memory could not be detected; using the default JVM heap"
+                    );
+                }
+                _ => {}
+            }
+            let configuration_of_ludii_jvm =
+                ConfigurationOfLudiiJvm::new(maximum_heap_mebibytes_for_next_launch);
             let execution_slot_capacity =
                 resolve_trial_slot_capacity(trial_slot_preference, maximum_capacity_by_cpu);
             tracing::info!(
@@ -324,9 +371,12 @@ pub fn run() {
                 physical_core_count = ?capabilities_of_machine.physical_core_count,
                 logical_processor_count = capabilities_of_machine.logical_processor_count,
                 trial_slot_preference = ?trial_slot_preference,
+                maximum_heap_preference_mebibytes,
+                maximum_heap_capacity_mebibytes = ?maximum_heap_capacity_mebibytes,
+                maximum_heap_mebibytes_for_next_launch,
                 execution_slot_capacity,
                 maximum_capacity_by_cpu,
-                "Configured trial concurrency from OS parallelism and the user's lower ceiling"
+                "Configured trial concurrency and the Ludii JVM heap from machine settings"
             );
             application.manage(capabilities_of_machine);
             application.manage(store_of_application_preferences);
