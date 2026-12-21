@@ -24,7 +24,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Exercises actual Ludii Trials through the executor composed by the unified runtime. */
+/** Exercises actual Ludii trials through the executor composed by the unified runtime. */
 class IntegrationTestOfLudiiTrialExecutor :
     FunSpec({
         val loader = LoaderOfLudiiGame()
@@ -91,7 +91,7 @@ class IntegrationTestOfLudiiTrialExecutor :
             )
         }
 
-        test("propagates cancellation instead of mapping it to a failed Trial") {
+        test("propagates cancellation instead of mapping it to a failed trial") {
             val cancellation = CancellationException("The worker is shutting down.")
             val request =
                 RequestToExecuteLudiiTrial(
@@ -287,7 +287,7 @@ class IntegrationTestOfLudiiTrialExecutor :
                 )
         }
 
-        test("preserves Participant identity when Ludii changes the Player-to-Participant mapping") {
+        test("preserves participant identity when Ludii changes the player-to-participant mapping") {
             val executorThatForcesSwap =
                 ExecutorOfLudiiTrial(loader) { _ ->
                     object : AI() {

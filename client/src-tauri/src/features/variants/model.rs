@@ -9,7 +9,7 @@ use super::{
     validation::{NameOfVariant, NotesOfVariant},
 };
 
-/// Input data shared by generated Variant construction and persistence reconstitution.
+/// Input data shared by generated variant construction and persistence reconstitution.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AttributesOfVariant {
     pub id_of_prototype: IdOfPrototype,
@@ -20,7 +20,7 @@ pub struct AttributesOfVariant {
     pub is_active: bool,
 }
 
-/// Designer-editable Variant annotations. Configuration and attribution are immutable.
+/// Designer-editable variant annotations. Configuration and attribution are immutable.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnnotationsOfVariant {
     pub name: Option<String>,

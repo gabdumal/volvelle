@@ -46,7 +46,7 @@ const SCHEMA_OF_PARTICIPANT_INPUT = z.object({
   numberOfParticipant: z.number().int().positive(),
   registeredAgentStrategyName: z
     .string()
-    .min(AT_LEAST_ONE, "Choose an Agent for this Participant."),
+    .min(AT_LEAST_ONE, "Choose an agent for this participant."),
 });
 
 const SCHEMA_OF_FORM_OF_SIMULATION = z.object({
@@ -56,7 +56,7 @@ const SCHEMA_OF_FORM_OF_SIMULATION = z.object({
   notes: createSchemaOfEntityNotes(RULES_OF_SIMULATION.notes.maxGraphemes),
   participants: z
     .array(SCHEMA_OF_PARTICIPANT_INPUT)
-    .min(AT_LEAST_ONE, "At least one Participant is required."),
+    .min(AT_LEAST_ONE, "At least one participant is required."),
 });
 
 const SCHEMA_OF_FORM_OF_SIMULATION_ANNOTATIONS = SCHEMA_OF_FORM_OF_SIMULATION.pick({

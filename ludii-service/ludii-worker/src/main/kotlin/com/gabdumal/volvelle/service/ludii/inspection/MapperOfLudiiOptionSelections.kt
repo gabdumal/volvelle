@@ -3,7 +3,7 @@ package com.gabdumal.volvelle.service.ludii.inspection
 import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
 import game.Game
 
-/** Resolves Volvelle Option–Item names to Ludii's native setting syntax at the integration boundary. */
+/** Resolves Volvelle option–item names to Ludii's native setting syntax at the integration boundary. */
 class MapperOfLudiiOptionSelections(
     private val mapperOfOptions: MapperOfLudiiOptions = MapperOfLudiiOptions(),
 ) {
@@ -17,10 +17,10 @@ class MapperOfLudiiOptionSelections(
         selections: List<SelectionOfOption>,
     ): List<String> {
         require(selections.all { it.nameOfOption.isNotBlank() && it.nameOfItem.isNotBlank() }) {
-            "Every Option selection must include a non-blank Option name and Item name."
+            "Every option selection must include a non-blank option name and item name."
         }
         require(selections.map(SelectionOfOption::nameOfOption).distinct().size == selections.size) {
-            "A configuration must select at most one Item for each Option."
+            "A configuration must select at most one item for each option."
         }
 
         val selectionsByOptionName = selections.associateBy(SelectionOfOption::nameOfOption)
@@ -30,16 +30,16 @@ class MapperOfLudiiOptionSelections(
         val missingOptions = namesOfOptions - namesOfSelectedOptions
 
         require(unknownOptions.isEmpty()) {
-            "The configuration selects unknown Options: ${unknownOptions.sorted().joinToString()}."
+            "The configuration selects unknown options: ${unknownOptions.sorted().joinToString()}."
         }
         require(missingOptions.isEmpty()) {
-            "The configuration does not select an Item for every Option: ${missingOptions.sorted().joinToString()}."
+            "The configuration does not select an item for every option: ${missingOptions.sorted().joinToString()}."
         }
 
         return options.map { option ->
             val selection = requireNotNull(selectionsByOptionName[option.name])
             requireNotNull(option.items.singleOrNull { item -> item.name == selection.nameOfItem }) {
-                "Item '${selection.nameOfItem}' does not belong to Option '${option.name}'."
+                "Item '${selection.nameOfItem}' does not belong to option '${option.name}'."
             }.selectionInLudii
         }
     }

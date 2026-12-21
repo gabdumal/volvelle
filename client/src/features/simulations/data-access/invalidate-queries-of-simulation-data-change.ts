@@ -41,7 +41,7 @@ const queryKeysOfChange = (
           : keysOfSimulation.trialsOfAll(),
       ];
     default: {
-      throw new Error("Unsupported Simulation data-change scope.");
+      throw new Error("Unsupported simulation data-change scope.");
     }
   }
 };

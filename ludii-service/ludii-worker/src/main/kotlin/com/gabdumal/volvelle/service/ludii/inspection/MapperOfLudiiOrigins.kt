@@ -6,7 +6,7 @@ import com.gabdumal.volvelle.transport.games.dto.OriginDefinitionInLudiiInspecti
 import com.gabdumal.volvelle.transport.games.dto.SelectionModeOfOriginDefinitionInLudiiInspection
 import game.Game
 
-/** Maps Ludii's Default game and named rulesets to persistent Origin definitions. */
+/** Maps Ludii's Default game and named rulesets to persistent origin definitions. */
 class MapperOfLudiiOrigins(
     private val mapperOfOptions: MapperOfLudiiOptions = MapperOfLudiiOptions(),
 ) {
@@ -16,10 +16,10 @@ class MapperOfLudiiOrigins(
         val defaultSettings = game.description().gameOptions().allOptionStrings(game.options)
         val defaultItemsByOptionName = defaultSettings.associateBy(::nameOfOptionInSelection)
         require(defaultItemsByOptionName.size == defaultSettings.size) {
-            "Ludii resolved more than one default Item for an Option."
+            "Ludii resolved more than one default item for an option."
         }
         require(defaultItemsByOptionName.keys == namesOfOptions) {
-            "Ludii's default configuration does not resolve exactly one Item for every Option."
+            "Ludii's default configuration does not resolve exactly one item for every option."
         }
 
         val defaultOrigin =
@@ -31,7 +31,7 @@ class MapperOfLudiiOrigins(
                     options.map { option ->
                         val nameOfBaseItem =
                             defaultItemsByOptionName[option.name]?.let(::nameOfItemInSelection)
-                                ?: error("Ludii did not resolve a default Item for Option '${option.name}'.")
+                                ?: error("Ludii did not resolve a default item for option '${option.name}'.")
                         requireItem(option, nameOfBaseItem)
                         OptionDefinitionOfOriginInLudiiInspection(
                             nameOfOption = option.name,
@@ -47,13 +47,13 @@ class MapperOfLudiiOrigins(
                 val primarySettings = ruleset.optionSettings()
                 val primaryItemsByOptionName = primarySettings.associateBy(::nameOfOptionInSelection)
                 require(primaryItemsByOptionName.size == primarySettings.size) {
-                    "Ruleset '${ruleset.heading()}' defines more than one base Item for an Option."
+                    "Ruleset '${ruleset.heading()}' defines more than one base item for an option."
                 }
                 val variationsByOptionName = ruleset.variations()
                 val unknownOptions =
                     (primaryItemsByOptionName.keys + variationsByOptionName.keys) - namesOfOptions
                 require(unknownOptions.isEmpty()) {
-                    "Ruleset '${ruleset.heading()}' refers to unknown Options: " +
+                    "Ruleset '${ruleset.heading()}' refers to unknown options: " +
                         "${unknownOptions.sorted().joinToString()}."
                 }
 
@@ -67,7 +67,7 @@ class MapperOfLudiiOrigins(
                         if (declaredVariationItems == null) {
                             val nameOfBaseItem =
                                 primaryItem ?: defaultItem
-                                    ?: error("No base Item is available for Option '${option.name}'.")
+                                    ?: error("No base item is available for option '${option.name}'.")
                             requireItem(option, nameOfBaseItem)
                             OptionDefinitionOfOriginInLudiiInspection(
                                 nameOfOption = option.name,
@@ -90,11 +90,11 @@ class MapperOfLudiiOrigins(
                                     .filter { it == nameOfBaseItem || it in declaredVariationItems }
                                     .distinct()
                             require(allowedItems.isNotEmpty()) {
-                                "Ruleset '${ruleset.heading()}' has no permitted Items for Option '${option.name}'."
+                                "Ruleset '${ruleset.heading()}' has no permitted items for option '${option.name}'."
                             }
                             requireItem(option, nameOfBaseItem)
                             require(declaredVariationItems.all { name -> option.items.any { it.name == name } }) {
-                                "Ruleset '${ruleset.heading()}' declares an unknown Item for Option '${option.name}'."
+                                "Ruleset '${ruleset.heading()}' declares an unknown item for option '${option.name}'."
                             }
                             OptionDefinitionOfOriginInLudiiInspection(
                                 nameOfOption = option.name,
@@ -121,7 +121,7 @@ class MapperOfLudiiOrigins(
         nameOfItem: String,
     ) {
         require(option.items.any { it.name == nameOfItem }) {
-            "Ludii Origin refers to unknown Item '$nameOfItem' for Option '${option.name}'."
+            "Ludii origin refers to unknown item '$nameOfItem' for option '${option.name}'."
         }
     }
 
@@ -131,6 +131,6 @@ class MapperOfLudiiOrigins(
         selectionInLudii
             .substringAfterLast('/', missingDelimiterValue = "")
             .also { name ->
-                require(name.isNotEmpty()) { "Ludii returned a selection without an Item name." }
+                require(name.isNotEmpty()) { "Ludii returned a selection without an item name." }
             }
 }

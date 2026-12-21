@@ -183,7 +183,7 @@ const SectionOfTrialResult = ({ result }: PropsOfSectionOfTrialResult) => {
 
       {rowsOfParticipants.length > EMPTY ? (
         <Section title="Participants">
-          <Table aria-label="Trial results by Participant" className="min-w-[56rem]">
+          <Table aria-label="Trial results by participant" className="min-w-[56rem]">
             <TableHeader>
               <TableRow>
                 <TableHead>Participant</TableHead>
@@ -219,7 +219,7 @@ const SectionOfTrialResult = ({ result }: PropsOfSectionOfTrialResult) => {
                   <TableCell className="text-right tabular-nums">
                     {participant.countOfDecisions?.toLocaleString() ?? "—"}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums whitespace-nowrap">
+                  <TableCell className="text-right whitespace-nowrap tabular-nums">
                     {participant.totalThinkingTimeInMilliseconds === null
                       ? "—"
                       : `${formatDurationValueInSeconds(
@@ -235,7 +235,7 @@ const SectionOfTrialResult = ({ result }: PropsOfSectionOfTrialResult) => {
 
       {rowsOfPlayers.length > EMPTY ? (
         <Section title="Player roles">
-          <Table aria-label="Trial results by Player role">
+          <Table aria-label="Trial results by player role">
             <TableHeader>
               <TableRow>
                 <TableHead>Player role</TableHead>
@@ -295,7 +295,7 @@ const SectionOfTrialResult = ({ result }: PropsOfSectionOfTrialResult) => {
       <Section title="Payload">
         <CodeBlock size="sm">
           <CodeBlockHeader>
-            <CodeBlockTitle>Stored Trial result JSON</CodeBlockTitle>
+            <CodeBlockTitle>Stored trial result JSON</CodeBlockTitle>
             <CodeBlockActions>
               <CodeBlockCopyButton value={serializedResult} />
             </CodeBlockActions>

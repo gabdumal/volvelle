@@ -71,21 +71,35 @@ const columnForStatus = helperOfTrialColumns.accessor((trial) => trial.status, {
   sortFn: (rowA, rowB) => compareStatusesOfTrial(rowA.original.status, rowB.original.status),
 });
 
-const columnForWinner = helperOfTrialColumns.accessor(
+const columnForWinningParticipant = helperOfTrialColumns.accessor(
   (trial) => trial.numberOfWinningParticipant ?? null,
   {
     cell: ({ row }) => {
       const { numberOfWinningParticipant } = row.original;
       return typeof numberOfWinningParticipant === "number" ? (
-        <span>
-          Participant <span className="tabular-nums">{numberOfWinningParticipant}</span>
-        </span>
+        <span className="tabular-nums">{numberOfWinningParticipant}</span>
       ) : (
         "—"
       );
     },
-    header: "Winner",
-    id: "winner",
+    header: "Win. particip.",
+    id: "winningParticipant",
+  },
+);
+
+const columnForWinningPlayer = helperOfTrialColumns.accessor(
+  (trial) => trial.numberOfWinningPlayer ?? null,
+  {
+    cell: ({ row }) => {
+      const { numberOfWinningPlayer } = row.original;
+      return typeof numberOfWinningPlayer === "number" ? (
+        <span className="tabular-nums">{numberOfWinningPlayer}</span>
+      ) : (
+        "—"
+      );
+    },
+    header: "Win. player",
+    id: "winningPlayer",
   },
 );
 
@@ -139,6 +153,7 @@ const columnForSearch = helperOfTrialColumns.accessor(
       trial.numberOfWinningParticipant === null
         ? null
         : `Participant ${trial.numberOfWinningParticipant}`,
+      trial.numberOfWinningPlayer === null ? null : `Player ${trial.numberOfWinningPlayer}`,
       trial.durationInMilliseconds,
       trial.countOfMoves,
       trial.messageOfFailure,
@@ -189,7 +204,8 @@ const createColumnsOfTrial = (paramsOfTrial: {
 
   return helperOfTrialColumns.columns([
     columnForNumber,
-    columnForWinner,
+    columnForWinningParticipant,
+    columnForWinningPlayer,
     columnForStatus,
     columnForDuration,
     columnForDetails,
@@ -203,7 +219,8 @@ const CLASS_OF_TRIAL_COLUMN: Readonly<Record<string, string>> = {
   duration: "w-32 whitespace-nowrap text-right",
   number: "w-24 whitespace-nowrap",
   status: "w-32",
-  winner: "w-44 whitespace-nowrap",
+  winningParticipant: "w-32 whitespace-nowrap",
+  winningPlayer: "w-32 whitespace-nowrap",
 };
 
 const OPTIONS_OF_TRIAL_STATUS_FILTER: readonly OptionOfSelectWithLabel[] = [
@@ -248,7 +265,7 @@ const SectionOfSimulationTrialHistory = ({
           <DataTableOfRecords<TrialInSimulationList_Serialize>
             ariaLabelOfTable="Trial history"
             columns={columnsOfTrial}
-            countOfColumnsForSkeleton={5}
+            countOfColumnsForSkeleton={6}
             countOfFiltersForSkeleton={1}
             data={[]}
             getRowId={(trial) => trial.id}
@@ -283,7 +300,7 @@ const SectionOfSimulationTrialHistory = ({
           <Feedback
             assertive={false}
             border="dashed"
-            description="No Trial records are available for this Simulation."
+            description="No trial records are available for this simulation."
             headingLevel="h3"
             icon={<IconHistory />}
             title="No trials available"
@@ -319,7 +336,7 @@ const SectionOfSimulationTrialHistory = ({
                 <Feedback
                   assertive={false}
                   border="dashed"
-                  description="No Trial records are available for this Simulation."
+                  description="No trial records are available for this simulation."
                   headingLevel="h3"
                   icon={<IconHistory />}
                   title="No trials available"

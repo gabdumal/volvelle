@@ -18,7 +18,7 @@ import io.kotest.core.spec.style.FunSpec
 
 class TestOfSimulationTrialContract :
     FunSpec({
-        test("trial requests serialize configured Participants and game selections") {
+        test("trial requests serialize configured participants and game selections") {
             val gson = gsonConfiguredForJsonRpc()
             val request = request()
             val json = gson.toJson(request)
@@ -57,7 +57,7 @@ class TestOfSimulationTrialContract :
             )
         }
 
-        test("trial results preserve role outcomes, Participant outcomes, and decision attribution") {
+        test("trial results preserve role outcomes, participant outcomes, and decision attribution") {
             val result = result()
             val response = ResponseOfLudiiTrialExecution(OutcomeOfLudiiTrialExecution.Completed(result))
             val gson = gsonConfiguredForJsonRpc()

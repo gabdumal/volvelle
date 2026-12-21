@@ -66,6 +66,7 @@ const SectionOfSimulationOutcomes = ({
   return (
     <>
       <SectionOfSimulationResults onRetry={onRetryResults} query={queryOfResults} />
+
       <SectionOfSimulationTrialHistory
         idOfSimulation={idOfSimulation}
         onRetry={onRetryTrials}

@@ -6,7 +6,7 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
-	/** Returns the game's player count and compatible registered strategies for Simulation creation. */
+	/** Returns the game's player count and compatible registered strategies for simulation creation. */
 	listLudiiAgentsForVariant: (idOfVariant: string, options?: InvokeOptions) => typedError<LudiiAgentsForGame, CommandErrorOfSimulation>(__TAURI_INVOKE("list_ludii_agents_for_variant", { idOfVariant }, options)),
 	createSimulation: (request: RequestToCreateSimulation_Deserialize, options?: InvokeOptions) => typedError<ResponseOfSimulationCreation_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("create_simulation", { request }, options)),
 	updateAnnotationsOfSimulation: (request: RequestToUpdateSimulationAnnotations, options?: InvokeOptions) => typedError<ResponseOfSimulationUpdate_Serialize, CommandErrorOfSimulation>(__TAURI_INVOKE("update_annotations_of_simulation", { request }, options)),
@@ -391,6 +391,7 @@ export type TrialInSimulationList_Deserialize = {
 	status: string,
 	terminationReason?: string | null,
 	numberOfWinningPlayer?: number | null,
+	numberOfWinningParticipant?: number | null,
 	/**  Decimal strings preserve the full u64 range across the JavaScript boundary. */
 	durationInMilliseconds?: string | null,
 	countOfMoves?: string | null,
@@ -407,6 +408,7 @@ export type TrialInSimulationList_Serialize = {
 	status: string,
 	terminationReason: string | null,
 	numberOfWinningPlayer: number | null,
+	numberOfWinningParticipant: number | null,
 	/**  Decimal strings preserve the full u64 range across the JavaScript boundary. */
 	durationInMilliseconds: string | null,
 	countOfMoves: string | null,

@@ -15,7 +15,7 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Executes Trial requests; Rust owns scheduling and the global concurrency limit. */
+/** Executes trial requests; Rust owns scheduling and the global concurrency limit. */
 class ImplementationOfLudiiSimulationService private constructor(
     private val executeTrial: (RequestToExecuteLudiiTrial, () -> Unit) -> ResponseOfLudiiTrialExecution,
     private val executor: ExecutorService,
@@ -44,7 +44,7 @@ class ImplementationOfLudiiSimulationService private constructor(
                 return failedFuture("The Ludii worker is shutting down.")
             }
             if (inFlight.containsKey(request.idOfTrial)) {
-                return failedFuture("The Trial request is already in flight.")
+                return failedFuture("The trial request is already in flight.")
             }
 
             lateinit var runningTrial: RunningTrial
@@ -97,7 +97,7 @@ class ImplementationOfLudiiSimulationService private constructor(
         return response
     }
 
-    /** Stops new work, allows active Trials to finish, then interrupts anything still running. */
+    /** Stops new work, allows active trials to finish, then interrupts anything still running. */
     fun shutdown(): Boolean {
         val activeTrials =
             synchronized(lock) {
@@ -123,7 +123,7 @@ class ImplementationOfLudiiSimulationService private constructor(
 
     private fun checkNotInterrupted() {
         if (Thread.currentThread().isInterrupted) {
-            throw java.util.concurrent.CancellationException("The Ludii Trial was cancelled.")
+            throw java.util.concurrent.CancellationException("The Ludii trial was cancelled.")
         }
     }
 

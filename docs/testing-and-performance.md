@@ -14,6 +14,6 @@ For each change, inspect the ownership path and ask:
 
 Do not optimize hypothetical performance problems. Add a performance mechanism only when there is a concrete user-facing cost and a clear explanation of how it addresses it. Do not introduce workload catalogues, calibration data, benchmark approval metadata, speculative in-memory aggregates, or adaptive controllers as safeguards.
 
-The current system boundaries and Trial execution guarantees are defined in [Architecture](architecture.md). Use that document as the single source of truth rather than copying execution details into checklists or feature documentation.
+The current system boundaries and trial execution guarantees are defined in [Architecture](architecture.md). Use that document as the single source of truth rather than copying execution details into checklists or feature documentation.
 
 Formatting, linting, and type-checking are mechanical feedback when the required toolchains are available. They do not determine product requirements or justify architectural complexity. Follow the repository's [Development](development.md) commands and never weaken configured checks.

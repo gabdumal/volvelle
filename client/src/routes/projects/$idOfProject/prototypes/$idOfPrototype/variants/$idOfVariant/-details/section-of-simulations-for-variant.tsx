@@ -234,7 +234,7 @@ const SectionOfSimulationsForVariant = ({
     >
       {simulations.length === EMPTY ? (
         <EmptyStateForCollection
-          description="Create a Simulation to execute Trials for this Variant."
+          description="Create a simulation to execute trials for this variant."
           headingLevel="h3"
           nameOfEntity="simulation"
         />

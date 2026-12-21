@@ -18,7 +18,7 @@ class TestOfLudiiOriginMapper :
                     .inspect(RequestToInspectGame(source.readText()))
             }
 
-        test("every Origin defines exactly one rule for every Option") {
+        test("every origin defines exactly one rule for every option") {
             val inspection = inspectFixture("Gavalata.lud")
             val namesOfOptions = inspection.options.map { it.name }
 
@@ -27,7 +27,7 @@ class TestOfLudiiOriginMapper :
             }
         }
 
-        test("ruleset variations retain base Items and all allowed Items without expanding a product") {
+        test("ruleset variations retain base items and all allowed items without expanding a product") {
             val inspection = inspectFixture("Gavalata.lud")
             inspection.originDefinitions.map { it.displayName }.first() shouldBe "Default game"
             val origin = inspection.originDefinitions.first { it.displayName != "Default game" }
@@ -67,7 +67,7 @@ class TestOfLudiiOriginMapper :
             )
         }
 
-        test("ruleset definitions retain fixed Options and variable Options") {
+        test("ruleset definitions retain fixed options and variable options") {
             val inspection = inspectFixture("Bajr.lud")
             val ruleset = inspection.originDefinitions.first { it.displayName != "Default game" }
             ruleset.options.map { it.nameOfOption } shouldContainExactly listOf("Board", "Players")
@@ -80,7 +80,7 @@ class TestOfLudiiOriginMapper :
             (ruleset.options.last().nameOfBaseItem in ruleset.options.last().namesOfAllowedItems) shouldBe true
         }
 
-        test("Default game defines a fixed base Item for every Option") {
+        test("Default game defines a fixed base item for every option") {
             val inspection = inspectFixture("Hex.lud")
             val defaultGame = inspection.originDefinitions.single { it.displayName == "Default game" }
 

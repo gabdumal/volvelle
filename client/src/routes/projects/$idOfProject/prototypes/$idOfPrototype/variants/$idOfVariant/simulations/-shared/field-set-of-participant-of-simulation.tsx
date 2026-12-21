@@ -60,7 +60,7 @@ const FieldSetOfParticipantOfSimulation = withForm({
                   <SelectWithLabel
                     {...(hasErrors ? { "aria-describedby": idOfRegisteredAgentStrategyError } : {})}
                     aria-invalid={hasErrors}
-                    ariaLabel={`Agent for Participant ${numberOfParticipant}`}
+                    ariaLabel={`Agent for participant ${numberOfParticipant}`}
                     className="w-full"
                     id={idOfRegisteredAgentStrategySelect}
                     onBlur={field.handleBlur}
@@ -68,7 +68,7 @@ const FieldSetOfParticipantOfSimulation = withForm({
                       field.handleChange(value ?? "");
                     }}
                     options={optionsOfRegisteredAgentStrategies}
-                    placeholder="Choose an Agent"
+                    placeholder="Choose an agent"
                     value={field.state.value}
                   />
 

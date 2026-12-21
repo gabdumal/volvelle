@@ -81,11 +81,11 @@ pub async fn get_simulation_summary(
         .into_iter()
         .map(|player| (player.number_of_player, player))
         .collect::<std::collections::BTreeMap<_, _>>();
-    // Creation enforces exactly one Participant for every Player role.
+    // Creation enforces exactly one participant for every player role.
     let count_of_players =
         u32::try_from(simulation.configuration().participants.len()).map_err(|_| {
             persistence::ErrorOfSimulationPersistence::InvalidStoredData(
-                "The Simulation has too many Player roles.".to_owned(),
+                "The simulation has too many player roles.".to_owned(),
             )
         })?;
     let players = (1..=count_of_players)

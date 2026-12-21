@@ -37,7 +37,7 @@ class TestOfLudiiTrialResultMapper :
             ) shouldBe listOf(RankOfPlayer(1L, 1.0), RankOfPlayer(2L, 1.5), RankOfPlayer(3L, 1.5))
         }
 
-        test("maps Participant timings in participant order and converts nanoseconds to milliseconds") {
+        test("maps participant timings in participant order and converts nanoseconds to milliseconds") {
             val secondParticipant =
                 MetricsOfParticipantInTrial().apply {
                     decisionsOfParticipant.add(DecisionOfParticipant(1L, 1L, 2L, 2L))

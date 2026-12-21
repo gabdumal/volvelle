@@ -61,7 +61,7 @@ class DiscovererOfCompatibleRegisteredAgentStrategiesForLudiiGame(
                     nameOfCurrentStage = "registered_agent_strategy_compatibility"
                     val registeredAgentStrategyNames =
                         measureDuration({ duration -> durationOfCompatibilityCheckInMilliseconds = duration }) {
-                            executeLudiiOperation("discover compatible registered Agent strategies") {
+                            executeLudiiOperation("discover compatible registered agent strategies") {
                                 AIRegistry.generateValidAgentNames(gameOfSelectedConfiguration)
                             }
                         }
@@ -158,7 +158,7 @@ class DiscovererOfCompatibleRegisteredAgentStrategiesForLudiiGame(
         failure: RuntimeException,
     ) {
         System.err.println(
-            "Ludii registered Agent strategy discovery failed: stage=$nameOfCurrentStage " +
+            "Ludii registered agent strategy discovery failed: stage=$nameOfCurrentStage " +
                 "materialization_ms=$durationOfMaterializationInMilliseconds " +
                 "game_load_ms=$durationOfGameLoadingInMilliseconds " +
                 "compatibility_ms=$durationOfCompatibilityCheckInMilliseconds " +
@@ -168,7 +168,7 @@ class DiscovererOfCompatibleRegisteredAgentStrategiesForLudiiGame(
     }
 
     private fun logRegisteredAgentStrategyDiscoveryCacheHit(nameOfLudiiGame: String) {
-        System.err.println("Ludii registered Agent strategy discovery: game='$nameOfLudiiGame' cache=hit")
+        System.err.println("Ludii registered agent strategy discovery: game='$nameOfLudiiGame' cache=hit")
     }
 
     private fun logRegisteredAgentStrategyDiscovery(
@@ -180,7 +180,7 @@ class DiscovererOfCompatibleRegisteredAgentStrategiesForLudiiGame(
         countOfCompatibleRegisteredAgentStrategies: Int,
     ) {
         System.err.println(
-            "Ludii registered Agent strategy discovery: game='$nameOfLudiiGame' cache=miss " +
+            "Ludii registered agent strategy discovery: game='$nameOfLudiiGame' cache=miss " +
                 "materialization_ms=$durationOfMaterializationInMilliseconds " +
                 "game_load_ms=$durationOfGameLoadingInMilliseconds " +
                 "compatibility_ms=$durationOfCompatibilityCheckInMilliseconds " +

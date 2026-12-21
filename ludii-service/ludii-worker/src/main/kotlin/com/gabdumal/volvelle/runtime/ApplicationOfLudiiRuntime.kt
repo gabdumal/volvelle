@@ -62,7 +62,7 @@ class ApplicationOfLudiiRuntime {
             ServerOfRpc.start(serviceOfVolvelle, protocolOutput)
         } finally {
             if (!serviceOfLudiiSimulation.shutdown()) {
-                System.err.println("A Ludii Trial did not stop before worker shutdown.")
+                System.err.println("A Ludii trial did not stop before worker shutdown.")
             }
             requestExecutor.shutdown()
             if (

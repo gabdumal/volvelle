@@ -27,10 +27,10 @@ class HandlerOfGameCompilation(
         val validationErrors =
             buildList {
                 if (selections.any { it.nameOfOption.isBlank() || it.nameOfItem.isBlank() }) {
-                    add("selections must not contain blank Option or Item names.")
+                    add("selections must not contain blank option or item names.")
                 }
                 if (selections.map(SelectionOfOption::nameOfOption).distinct().size != selections.size) {
-                    add("selections must contain at most one Item for each Option.")
+                    add("selections must contain at most one item for each option.")
                 }
             }
 

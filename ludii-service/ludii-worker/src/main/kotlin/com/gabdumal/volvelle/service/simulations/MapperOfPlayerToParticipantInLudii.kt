@@ -6,7 +6,7 @@ import other.model.AlternatingMove
 import other.model.Model
 import other.model.SimultaneousMove
 
-/** Resolves Participant attribution using Ludii's active model for the current phase. */
+/** Resolves participant attribution using Ludii's active model for the current phase. */
 internal object MapperOfPlayerToParticipantInLudii {
     fun modelOfCurrentPhase(contextOfLudiiTrial: Context): Model {
         val modelOfCurrentPhase = contextOfLudiiTrial.currentInstanceContext().model()
@@ -35,8 +35,8 @@ internal object MapperOfPlayerToParticipantInLudii {
                         numberOfPlayer,
                     ) == numberOfParticipant,
                 ) {
-                    "Ludii dispatched Participant $numberOfParticipant for Player $numberOfPlayer, " +
-                        "but the current Player-to-Participant mapping disagrees."
+                    "Ludii dispatched participant $numberOfParticipant for player $numberOfPlayer, " +
+                        "but the current player-to-participant mapping disagrees."
                 }
                 numberOfPlayer
             }

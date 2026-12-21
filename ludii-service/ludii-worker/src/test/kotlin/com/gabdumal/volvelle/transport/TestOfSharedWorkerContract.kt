@@ -18,7 +18,7 @@ private fun sharedContractFixture(name: String): String {
 
 class TestOfSharedWorkerContract :
     FunSpec({
-        test("Rust Trial requests match the shared contract fixture") {
+        test("Rust trial requests match the shared contract fixture") {
             val gson = gsonConfiguredForJsonRpc()
             val fixture = JsonParser.parseString(sharedContractFixture("trial-execution-request.json"))
             val request =
@@ -32,7 +32,7 @@ class TestOfSharedWorkerContract :
             check(gson.toJsonTree(request) == fixture)
         }
 
-        test("Kotlin Trial responses match the shared contract fixture") {
+        test("Kotlin trial responses match the shared contract fixture") {
             val gson = gsonConfiguredForJsonRpc()
             val fixture = JsonParser.parseString(sharedContractFixture("trial-execution-response.json"))
             val response =

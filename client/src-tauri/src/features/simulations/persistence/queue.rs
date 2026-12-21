@@ -3,7 +3,7 @@ use super::*;
 
 /// The durable queue is the ordered set of rows with status `queued`. No mirror
 /// queue table or database lease is needed: the writer transaction and the
-/// unique active-Simulation index serialize activation.
+/// unique active-simulation index serialize activation.
 pub async fn activate_next_queued_simulation(
     database: &SqlitePool,
 ) -> Result<Option<IdOfSimulation>, ErrorOfSimulationPersistence> {
@@ -26,7 +26,7 @@ pub async fn activate_next_queued_simulation(
     };
     let id = id.parse::<IdOfSimulation>().map_err(|error| {
         ErrorOfSimulationPersistence::InvalidStoredData(format!(
-            "invalid queued Simulation identifier: {error}"
+            "invalid queued simulation identifier: {error}"
         ))
     })?;
     let updated = sqlx::query(
@@ -57,7 +57,7 @@ pub async fn get_simulation_queue_status(
         .map(|id| {
             id.parse::<IdOfSimulation>().map_err(|error| {
                 ErrorOfSimulationPersistence::InvalidStoredData(format!(
-                    "invalid active Simulation identifier: {error}"
+                    "invalid active simulation identifier: {error}"
                 ))
             })
         })
@@ -65,7 +65,7 @@ pub async fn get_simulation_queue_status(
     Ok(id_of_active_simulation)
 }
 
-/// Returns dispatchable queued Simulations first, followed by paused Simulations awaiting resume.
+/// Returns dispatchable queued simulations first, followed by paused simulations awaiting resume.
 pub async fn list_queued_simulations_with_ancestry(
     database: &SqlitePool,
 ) -> Result<Vec<(u32, SimulationWithAncestry)>, ErrorOfSimulationPersistence> {
@@ -90,7 +90,7 @@ pub async fn list_queued_simulations_with_ancestry(
         .map(|(index, row)| {
             let position = u32::try_from(index + 1).map_err(|_| {
                 ErrorOfSimulationPersistence::InvalidStoredData(
-                    "The Simulation queue position exceeds the supported range".to_owned(),
+                    "The simulation queue position exceeds the supported range".to_owned(),
                 )
             })?;
             Ok((position, build_simulation_with_ancestry(row)?))

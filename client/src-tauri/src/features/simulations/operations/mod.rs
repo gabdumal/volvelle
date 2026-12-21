@@ -66,9 +66,9 @@ pub struct SummaryOfSimulation {
     pub average_duration_in_milliseconds: Option<f64>,
     /// Mean recorded setup + playout moves over trials that returned a result.
     pub average_count_of_moves: Option<f64>,
-    /// Primary role statistics, using Ludii's Player-indexed rankings.
+    /// Primary role statistics, using Ludii's player-indexed rankings.
     pub players: Vec<StatisticsOfPlayerInSimulation>,
-    /// Supplementary participant statistics derived through each Trial's effective mapping.
+    /// Supplementary participant statistics derived through each trial's effective mapping.
     pub participants: Vec<StatisticsOfParticipantInSimulation>,
 }
 
@@ -83,7 +83,7 @@ pub struct MetadataOfExecutionEnvironment {
 pub enum ErrorOfSimulationOperation {
     #[error(transparent)]
     Persistence(#[from] ErrorOfSimulationPersistence),
-    #[error("The selected registered Agent strategy '{0}' is not compatible with this variant.")]
+    #[error("The selected registered agent strategy '{0}' is not compatible with this variant.")]
     RegisteredAgentStrategyNotCompatible(String),
     #[error("The simulation settings are invalid: {0}")]
     InvalidConfiguration(#[from] super::model::ErrorOfSimulation),

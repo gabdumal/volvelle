@@ -11,7 +11,7 @@ use super::{
     variants::insert_variant,
 };
 
-/// Persists the immutable Option/Item/Origin inspection and its successful base Variants.
+/// Persists the immutable option/item/origin inspection and its successful base variants.
 pub async fn insert_automatic_materialization(
     connection: &mut SqliteConnection,
     materialization: &PartsOfAutomaticVariantMaterialization,
@@ -136,7 +136,7 @@ fn validate_generated_materialization(
             || !fingerprints.insert(variant.fingerprint().to_string())
         {
             return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "automatically generated Variant identifiers and configurations must be unique"
+                "automatically generated variant identifiers and configurations must be unique"
                     .to_owned(),
             ));
         }
@@ -145,7 +145,7 @@ fn validate_generated_materialization(
             .all_matching_origins(variant.option_selections());
         if expected_origins != variant.origins() {
             return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "a Variant does not contain the complete set of matching Origin definitions"
+                "a variant does not contain the complete set of matching origin definitions"
                     .to_owned(),
             ));
         }

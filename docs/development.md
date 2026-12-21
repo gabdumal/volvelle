@@ -39,7 +39,7 @@ Volvelle stores preferences in the Tauri Store and domain data in one SQLite dat
 
 ## Naming and terminology
 
-Use the domain-first names and relationship forms described in [Naming conventions](naming-conventions.md). Keep registered Agent strategies, Participants, per-Trial AI instances, and game Players distinct in every layer. Rust DTOs are authoritative for Tauri IPC; their domain names must already be correct before Specta generates TypeScript bindings. Kotlin JSON-RPC DTOs and SQLite records use the same domain terms with their language-specific casing. Do not translate between synonymous boundary and internal names.
+Use the domain-first names and relationship forms described in [Naming conventions](naming-conventions.md). Keep registered agent strategies, participants, per-trial AI instances, and game players distinct in every layer. Rust DTOs are authoritative for Tauri IPC; their domain names must already be correct before Specta generates TypeScript bindings. Kotlin JSON-RPC DTOs and SQLite records use the same domain terms with their language-specific casing. Do not translate between synonymous boundary and internal names.
 
 ## TanStack APIs
 
@@ -57,7 +57,7 @@ Do not hand-edit generated files.
 
 ## Kotlin worker
 
-The Kotlin project has one production module, `:ludii-worker`. It uses JSON-RPC over stdio and the JDK `CompletableFuture` API. Trial orchestration runs on worker threads and supervises Ludii's non-blocking model steps using readiness checks and interruption checkpoints; Ludii manages AI threads within each step, while Rust owns concurrency admission between Trials. See [Architecture](architecture.md#simulation-execution) for the execution contract.
+The Kotlin project has one production module, `:ludii-worker`. It uses JSON-RPC over stdio and the JDK `CompletableFuture` API. Trial orchestration runs on worker threads and supervises Ludii's non-blocking model steps using readiness checks and interruption checkpoints; Ludii manages AI threads within each step, while Rust owns concurrency admission between trials. See [Architecture](architecture.md#simulation-execution) for the execution contract.
 
 Set `VOLVELLE_JVM_MAX_HEAP_MIB` to configure the JVM maximum heap in MiB (default `1536`; accepted range `512`–`65536`). This limits the Java heap, not total process memory.
 

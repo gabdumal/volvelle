@@ -2,7 +2,7 @@ package com.gabdumal.volvelle.transport.games.dto
 
 import com.gabdumal.volvelle.transport.RequiredJsonFields
 
-/** The only Ludii-derived Item data retained by Volvelle. */
+/** The only Ludii-derived item data retained by Volvelle. */
 @RequiredJsonFields("name")
 data class ItemOfLudiiOption(
     val name: String,
@@ -16,7 +16,7 @@ data class SelectionOfOption(
     val nameOfItem: String,
 )
 
-/** One named Option declared by the Ludii game description. */
+/** One named option declared by the Ludii game description. */
 @RequiredJsonFields("indexOfDeclaration", "name", "items")
 data class OptionOfLudiiGameInspection(
     val indexOfDeclaration: Int,
@@ -35,7 +35,7 @@ data class OriginDefinitionInLudiiInspection(
     val options: List<OptionDefinitionOfOriginInLudiiInspection>,
 )
 
-/** The base Item and permitted Items defined by one Origin for one Option. */
+/** The base item and permitted items defined by one origin for one option. */
 @RequiredJsonFields("nameOfOption", "selectionMode", "nameOfBaseItem", "namesOfAllowedItems")
 data class OptionDefinitionOfOriginInLudiiInspection(
     val nameOfOption: String,
@@ -57,7 +57,7 @@ data class RequestToInspectGame(
     val contentOfSource: String,
 )
 
-/** Requests compilation of one complete Option–Item selection set. */
+/** Requests compilation of one complete option–item selection set. */
 @RequiredJsonFields("contentOfSource", "selections")
 data class RequestToCompileGame(
     val contentOfSource: String,
@@ -70,7 +70,7 @@ data class ResponseOfLudiiGameCompilation(
     val diagnostics: List<GameDiagnostic>,
 )
 
-/** Immutable Option, Item, and Origin vocabulary extracted from a default-loaded game. */
+/** Immutable option, item, and origin vocabulary extracted from a default-loaded game. */
 @RequiredJsonFields("options", "originDefinitions")
 data class ResponseOfLudiiGameInspection(
     val options: List<OptionOfLudiiGameInspection>,

@@ -16,7 +16,7 @@ import java.security.MessageDigest
 /**
  * The only gateway to Ludii's file-based GameLoader API.
  * Source content is written verbatim to an isolated temporary .lud file per request.
- * Only immutable source metadata is reused across requests; each call returns a fresh Game.
+ * Only immutable source metadata is reused across requests; each call returns a fresh game.
  */
 class LoaderOfLudiiGame(
     private val mapperOfOptionSelections: MapperOfLudiiOptionSelections = MapperOfLudiiOptionSelections(),
@@ -45,9 +45,9 @@ class LoaderOfLudiiGame(
         }
 
     /**
-     * Prepares one fresh configured Game while reusing only immutable Option definitions.
-     * A default Game loaded on a metadata-cache miss is returned to that caller when no
-     * selections are required; it is never stored in the cache or exposed to another Trial.
+     * Prepares one fresh configured game while reusing only immutable option definitions.
+     * A default game loaded on a metadata-cache miss is returned to that caller when no
+     * selections are required; it is never stored in the cache or exposed to another trial.
      */
     fun loadConfigured(
         file: File,
@@ -78,7 +78,7 @@ class LoaderOfLudiiGame(
     ): Game =
         synchronized(LOCK_OF_LUDII_GAME_COMPILATION) {
             requireNotNull(GameLoader.loadGameFromFile(file, nativeSettings)) {
-                "Ludii returned no game when compiling the requested Option–Item selections."
+                "Ludii returned no game when compiling the requested option–item selections."
             }
         }
 
@@ -169,7 +169,7 @@ class LoaderOfLudiiGame(
         /**
          * Ludii 1.3.14's GameLoader/Compiler entry points are static and their compilation
          * internals include process-wide registries/class-loader state. Keep compilation
-         * serialized while allowing already-created, Trial-owned Game instances to execute
+         * serialized while allowing already-created, trial-owned game instances to execute
          * concurrently on separate service slots.
          */
         private val LOCK_OF_LUDII_GAME_COMPILATION = Any()

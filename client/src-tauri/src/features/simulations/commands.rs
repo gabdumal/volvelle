@@ -70,7 +70,7 @@ where
     }
 }
 
-/// Returns the game's player count and compatible registered strategies for Simulation creation.
+/// Returns the game's player count and compatible registered strategies for simulation creation.
 #[tauri::command]
 pub async fn list_ludii_agents_for_variant(
     state: State<'_, sqlx::SqlitePool>,
@@ -171,7 +171,7 @@ pub async fn create_simulation(
             })?;
     if request.participants.len() != count_of_players {
         return Err(ErrorOfSimulationCommand::InvalidRequest(format!(
-            "The game requires exactly {count_of_players} Participants."
+            "The game requires exactly {count_of_players} participants."
         ))
         .into());
     }
@@ -367,7 +367,7 @@ pub async fn get_trial_result(
 ) -> Result<Option<String>, CommandErrorOfSimulation> {
     let id_of_simulation = parse_id_of_simulation(&id_of_simulation)?;
     let id_of_trial = parse_typed_id(&id_of_trial, || {
-        ErrorOfSimulationCommand::InvalidRequest("Invalid Trial identifier.".to_owned())
+        ErrorOfSimulationCommand::InvalidRequest("Invalid trial identifier.".to_owned())
     })?;
     operations::get_trial_result_payload(state.inner(), id_of_simulation, id_of_trial)
         .await

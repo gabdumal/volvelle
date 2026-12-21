@@ -35,9 +35,7 @@ interface PropsOfTableOfSimulationStatistics<TStatistics extends StatisticsInSim
   statistics: readonly TStatistics[];
 }
 
-const TableOfSimulationStatistics = <
-  TStatistics extends StatisticsInSimulationSummary,
->({
+const TableOfSimulationStatistics = <TStatistics extends StatisticsInSimulationSummary>({
   ariaLabel,
   getNumber,
   headerOfEntity,
@@ -97,9 +95,9 @@ const SectionOfSimulationResults = ({ onRetry, query }: PropsOfSectionOfSimulati
               onRetry={onRetry}
             />
           ) : null}
-          <Section headingLevel="h3" title="By Participant">
+          <Section headingLevel="h3" title="By participant">
             <TableOfSimulationStatistics
-              ariaLabel="Simulation results by Participant"
+              ariaLabel="Simulation results by participant"
               getNumber={(participant) => participant.numberOfParticipant}
               headerOfEntity="Participant"
               nameOfEntity="Participant"
@@ -107,9 +105,9 @@ const SectionOfSimulationResults = ({ onRetry, query }: PropsOfSectionOfSimulati
             />
           </Section>
 
-          <Section headingLevel="h3" title="By Player role">
+          <Section headingLevel="h3" title="By player role">
             <TableOfSimulationStatistics
-              ariaLabel="Simulation results by Player role"
+              ariaLabel="Simulation results by player role"
               getNumber={(player) => player.numberOfPlayer}
               headerOfEntity="Player role"
               nameOfEntity="Player"

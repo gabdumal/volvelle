@@ -62,7 +62,7 @@ pub async fn insert_simulation(
     insert_simulation_with_trial_ids(database, simulation, &trial_ids).await
 }
 
-/// Persists the immutable Simulation snapshot and all initial Trial identities atomically.
+/// Persists the immutable simulation snapshot and all initial trial identities atomically.
 async fn insert_simulation_with_trial_ids(
     database: &SqlitePool,
     simulation: &Simulation,
@@ -75,7 +75,7 @@ async fn insert_simulation_with_trial_ids(
             trial_ids.len()
         )));
     }
-    // Acquire SQLite's writer reservation before inserting the Simulation and its
+    // Acquire SQLite's writer reservation before inserting the simulation and its
     // Trials. Queue order is derived from queued_at; no trigger or mirror queue is needed.
     let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
     let json_of_configuration = serde_json::to_string(simulation.configuration())?;
@@ -288,8 +288,8 @@ pub async fn update_lifecycle_status(
     }
 
     // Pending work is resolved in the same transaction as the terminal parent
-    // transition, so callers cannot observe a cancelled/failed Simulation with
-    // still-pending Trials. There is no separate pending-Trial cleanup operation.
+    // transition, so callers cannot observe a cancelled/failed simulation with
+    // still-pending trials. There is no separate pending-trial cleanup operation.
     if let Some(reason) = reason_to_skip {
         sqlx::query(
             "UPDATE trials_of_simulation SET status = 'skipped', termination_reason = ?, \
@@ -306,7 +306,7 @@ pub async fn update_lifecycle_status(
     Ok(())
 }
 
-/// Loads a Simulation together with the workspace ancestry used by its navigation links.
+/// Loads a simulation together with the workspace ancestry used by its navigation links.
 pub async fn get_simulation_with_ancestry(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
@@ -370,7 +370,7 @@ pub async fn list_ids_of_simulations_of_prototype(
         .map(|id| {
             id.parse::<IdOfSimulation>().map_err(|error| {
                 ErrorOfSimulationPersistence::InvalidStoredData(format!(
-                    "invalid Simulation identifier: {error}"
+                    "invalid simulation identifier: {error}"
                 ))
             })
         })

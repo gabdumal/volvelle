@@ -59,7 +59,7 @@ const labelOfItem = (
   idOfItem: string,
 ): string => {
   const option = options.find((candidate) => candidate.id === idOfOption);
-  return option?.items.find((item) => item.id === idOfItem)?.name ?? "Unknown Item";
+  return option?.items.find((item) => item.id === idOfItem)?.name ?? "Unknown item";
 };
 
 const labelOfOption = (

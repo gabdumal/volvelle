@@ -62,7 +62,7 @@ pub(super) async fn get_inspection_of_prototype_from_connection(
             .entry(row.id_of_option)
             .or_default()
             .push(ItemOfOption {
-                id: parse_id::<IdOfOptionItem>(&row.id, "Option Item")?,
+                id: parse_id::<IdOfOptionItem>(&row.id, "Option item")?,
                 name: row.name,
                 description: row.description,
                 declaration_order: parse_u32(row.declaration_order, "Item declaration order")?,
@@ -82,7 +82,7 @@ pub(super) async fn get_inspection_of_prototype_from_connection(
     }
     if !items_by_option.is_empty() {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "an Item refers to an unknown Option".to_owned(),
+            "an item refers to an unknown option".to_owned(),
         ));
     }
 
@@ -105,7 +105,7 @@ pub(super) async fn get_inspection_of_prototype_from_connection(
             .or_default()
             .push(parse_id::<IdOfOptionItem>(
                 &row.id_of_option_item,
-                "allowed Option Item",
+                "allowed option item",
             )?);
     }
 
@@ -122,17 +122,17 @@ pub(super) async fn get_inspection_of_prototype_from_connection(
             row.id_of_option.clone(),
         );
         let ids_of_allowed_items = allowed_by_origin_option.remove(&key).unwrap_or_default();
-        let id_of_base_item = parse_id::<IdOfOptionItem>(&row.id_of_base_item, "base Item")?;
+        let id_of_base_item = parse_id::<IdOfOptionItem>(&row.id_of_base_item, "base item")?;
         if !ids_of_allowed_items.contains(&id_of_base_item) {
             return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "an Origin base Item is not among its allowed Items".to_owned(),
+                "an origin base item is not among its allowed items".to_owned(),
             ));
         }
         options_by_origin
             .entry(row.id_of_origin_definition)
             .or_default()
             .push(OptionDefinitionOfOrigin {
-                id_of_option: parse_id::<IdOfOption>(&row.id_of_option, "Origin Option")?,
+                id_of_option: parse_id::<IdOfOption>(&row.id_of_option, "Origin option")?,
                 selection_mode: parse_selection_mode(&row.selection_mode)?,
                 id_of_base_item,
                 ids_of_allowed_items,
@@ -140,7 +140,7 @@ pub(super) async fn get_inspection_of_prototype_from_connection(
     }
     if !allowed_by_origin_option.is_empty() {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "an allowed Item has no Origin Option definition".to_owned(),
+            "an allowed item has no origin option definition".to_owned(),
         ));
     }
 
@@ -157,7 +157,7 @@ pub(super) async fn get_inspection_of_prototype_from_connection(
     }
     if !options_by_origin.is_empty() {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "an Origin Option definition refers to an unknown Origin".to_owned(),
+            "an origin option definition refers to an unknown origin".to_owned(),
         ));
     }
 
@@ -238,7 +238,7 @@ pub(super) fn validate_inspection_relationships(
         })
     {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "the inspection must contain one Default game Origin and exactly one valid definition for every Option".to_owned(),
+            "the inspection must contain one Default game origin and exactly one valid definition for every option".to_owned(),
         ));
     }
     Ok(())

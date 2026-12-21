@@ -25,7 +25,7 @@ pub fn save_trial_slot_preference(
     preference: PreferenceOfTrialSlots,
 ) -> Result<(), String> {
     let serialized = serde_json::to_value(preference)
-        .map_err(|error| format!("Could not serialize the Trial-slot preference: {error}"))?;
+        .map_err(|error| format!("Could not serialize the trial-slot preference: {error}"))?;
     let previous_value = store.get(KEY_OF_TRIAL_SLOT_PREFERENCE);
 
     store.set(KEY_OF_TRIAL_SLOT_PREFERENCE, serialized);
@@ -38,11 +38,11 @@ pub fn save_trial_slot_preference(
         }
         if let Err(rollback_error) = store.save() {
             return Err(format!(
-                "Could not save the Trial-slot preference in Tauri Store: {error}; restoring the previous value also failed: {rollback_error}"
+                "Could not save the trial-slot preference in Tauri Store: {error}; restoring the previous value also failed: {rollback_error}"
             ));
         }
         return Err(format!(
-            "Could not save the Trial-slot preference in Tauri Store: {error}"
+            "Could not save the trial-slot preference in Tauri Store: {error}"
         ));
     }
 
@@ -53,7 +53,7 @@ fn parse_trial_slot_preference(value: serde_json::Value) -> Result<PreferenceOfT
     let preference = serde_json::from_value::<PreferenceOfTrialSlots>(value)
         .map_err(|error| error.to_string())?;
     if !preference.is_valid() {
-        return Err("The Trial-slot preference is invalid.".to_owned());
+        return Err("The trial-slot preference is invalid.".to_owned());
     }
     Ok(preference)
 }

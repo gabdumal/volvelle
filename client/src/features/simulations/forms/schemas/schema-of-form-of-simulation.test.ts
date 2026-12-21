@@ -39,7 +39,7 @@ const VALID_VALUES = {
 };
 
 describe("Simulation creation form schema", () => {
-  it("creates one empty Participant per game Player", () => {
+  it("creates one empty participant per game player", () => {
     const values = createDefaultValuesOfFormOfSimulation(COUNT_OF_PARTICIPANTS);
 
     expect(values.participants).toHaveLength(COUNT_OF_PARTICIPANTS);
@@ -57,7 +57,7 @@ describe("Simulation creation form schema", () => {
     expect(SCHEMA_OF_FORM_OF_SIMULATION.safeParse(VALID_VALUES).success).toBe(true);
   });
 
-  it("rejects invalid trial counts, turn limits, and missing Agent strategies", () => {
+  it("rejects invalid trial counts, turn limits, and missing agent strategies", () => {
     expect(
       SCHEMA_OF_FORM_OF_SIMULATION.safeParse({
         ...VALID_VALUES,

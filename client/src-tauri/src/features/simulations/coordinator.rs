@@ -69,7 +69,7 @@ impl ControlOfSimulationScheduler {
     }
 }
 
-/// Rust-owned scheduler. One Simulation is active at a time; its Trials share the
+/// Rust-owned scheduler. One simulation is active at a time; its trials share the
 /// application-wide semaphore and supervised Ludii worker.
 #[derive(Clone)]
 pub struct CoordinatorOfSimulations {
@@ -209,7 +209,7 @@ impl CoordinatorOfSimulations {
         let progress = match operations::get_simulation_progress(&self.database, id).await {
             Ok(progress) => progress,
             Err(error) => {
-                tracing::warn!(simulation_id = %id, %error, "Could not read Simulation progress");
+                tracing::warn!(simulation_id = %id, %error, "Could not read simulation progress");
                 return;
             }
         };

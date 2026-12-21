@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
 /** Exercises all Ludii operation groups through one real runtime process and RPC stream. */
 class IntegrationTestOfLudiiRuntimeProcess :
     FunSpec({
-        test("reuses one runtime process for inspection, compilation, agent discovery, and Trials") {
+        test("reuses one runtime process for inspection, compilation, agent discovery, and trials") {
             val libraryDirectory =
                 Path.of(
                     requireNotNull(System.getProperty("volvelle.runtime.libraryDirectory")) {

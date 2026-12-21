@@ -4,7 +4,7 @@ use specta::Type;
 
 use super::inspection::OptionSelection;
 
-/// Identity derived only from the complete set of Option–Item pairs.
+/// Identity derived only from the complete set of option–item pairs.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
 #[serde(transparent)]
 pub struct FingerprintOfConfiguration(String);

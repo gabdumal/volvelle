@@ -27,7 +27,7 @@ class TestOfGameServiceContract :
                 listOf("game.inspect", "game.compile")
         }
 
-        test("game DTOs expose structured Option–Item selections and Origin definitions") {
+        test("game DTOs expose structured option–item selections and origin definitions") {
             val gson = gsonConfiguredForJsonRpc()
             val inspectRequest = gson.toJson(RequestToInspectGame(contentOfSource = "(game \"Chess\")"))
             check(inspectRequest.contains("\"contentOfSource\""))

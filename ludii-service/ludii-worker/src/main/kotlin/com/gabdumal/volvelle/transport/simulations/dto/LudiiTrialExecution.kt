@@ -12,7 +12,7 @@ import com.google.gson.annotations.JsonAdapter
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonWriter
 
-/** One independently instantiated participant configured for a Trial. */
+/** One independently instantiated participant configured for a trial. */
 @RequiredJsonFields("numberOfParticipant", "registeredAgentStrategyName")
 data class ParticipantForTrial(
     val numberOfParticipant: Long,

@@ -92,7 +92,7 @@ const apiOfSimulation = {
     await executeSimulationCommand({
       command: async () => await commands.getTrialResult(idOfSimulation, idOfTrial),
       commandIdentifier: "get_trial_result",
-      commandName: "load complete Trial result",
+      commandName: "load complete trial result",
       nameOfResource: "Trial result",
     }),
   list: async (idOfVariant: string) =>

@@ -299,7 +299,7 @@ describe("ProviderForDevInvokeTransport", () => {
     unmount();
   });
 
-  it("re-registers Simulation listeners and reconciles data after bridge recovery", async () => {
+  it("re-registers simulation listeners and reconciles data after bridge recovery", async () => {
     vi.useFakeTimers();
     const fetchMock = vi
       .fn<FetchOfReadinessMetadata>()

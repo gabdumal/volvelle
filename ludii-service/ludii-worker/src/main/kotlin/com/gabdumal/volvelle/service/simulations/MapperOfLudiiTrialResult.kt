@@ -11,7 +11,7 @@ import com.gabdumal.volvelle.transport.simulations.dto.TurnsOfPlayer
 import other.context.Context
 import kotlin.math.max
 
-/** Converts Ludii's final state and playback observations into a Trial result. */
+/** Converts Ludii's final state and playback observations into a trial result. */
 internal class MapperOfLudiiTrialResult {
     fun createOutcomeOfLudiiTrial(
         trialAfterInitialization: TrialAfterInitialization,
@@ -66,7 +66,7 @@ internal class MapperOfLudiiTrialResult {
                     RankOfParticipant(
                         numberOfParticipant =
                             requireNotNull(participantNumberByPlayer[ranking.numberOfPlayer]) {
-                                "Ludii's completion mapping omitted Player ${ranking.numberOfPlayer}."
+                                "Ludii's completion mapping omitted player ${ranking.numberOfPlayer}."
                             },
                         rank = ranking.rank,
                     )

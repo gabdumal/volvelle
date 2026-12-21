@@ -26,7 +26,7 @@ pub enum SelectionModeOfOriginDefinition {
     Variation,
 }
 
-/// One selected Item for one Option. IDs are stable for the lifetime of a Prototype.
+/// One selected item for one option. IDs are stable for the lifetime of a prototype.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OptionSelection {
@@ -101,25 +101,25 @@ pub struct InspectionOfPrototype {
 
 #[derive(Debug, Error)]
 pub enum ErrorOfPrototypeInspection {
-    #[error("The Ludii inspection contains duplicate Option name '{0}'.")]
+    #[error("The Ludii inspection contains duplicate option name '{0}'.")]
     DuplicateOption(String),
-    #[error("The Ludii inspection contains duplicate Item name '{item}' in Option '{option}'.")]
+    #[error("The Ludii inspection contains duplicate item name '{item}' in option '{option}'.")]
     DuplicateItem { option: String, item: String },
-    #[error("Origin definition '{origin}' refers to unknown Option '{option}'.")]
+    #[error("Origin definition '{origin}' refers to unknown option '{option}'.")]
     UnknownOption { origin: String, option: String },
-    #[error("Origin definition '{origin}' refers to unknown Item '{item}'.")]
+    #[error("Origin definition '{origin}' refers to unknown item '{item}'.")]
     UnknownItem { origin: String, item: String },
-    #[error("Origin definition '{origin}' defines Option '{option}' more than once.")]
+    #[error("Origin definition '{origin}' defines option '{option}' more than once.")]
     DuplicateOptionDefinition { origin: String, option: String },
-    #[error("Origin definition '{origin}' does not define every Option exactly once.")]
+    #[error("Origin definition '{origin}' does not define every option exactly once.")]
     IncompleteOriginDefinition { origin: String },
     #[error(
-        "Origin definition '{origin}' has an invalid fixed/variation Item set for Option '{option}'."
+        "Origin definition '{origin}' has an invalid fixed/variation item set for option '{option}'."
     )]
     InvalidItemSet { origin: String, option: String },
-    #[error("The submitted configuration must contain exactly one Item for every Option.")]
+    #[error("The submitted configuration must contain exactly one item for every option.")]
     IncompleteSelection,
-    #[error("The submitted configuration selects an unknown Option or Item.")]
+    #[error("The submitted configuration selects an unknown option or item.")]
     UnknownSelection,
     #[error("The Ludii inspection index exceeds the supported 32-bit range.")]
     IndexOutOfRange,
@@ -230,12 +230,12 @@ impl InspectionOfPrototype {
                 let selected = selections
                     .iter()
                     .find(|selection| selection.id_of_option == option.id)
-                    .expect("validated selections contain every Option");
+                    .expect("validated selections contain every option");
                 let item = option
                     .items
                     .iter()
                     .find(|item| item.id == selected.id_of_option_item)
-                    .expect("validated selections contain Items owned by their Option");
+                    .expect("validated selections contain items owned by their option");
                 Ok(SelectionForLudii {
                     name_of_option: option.name.clone(),
                     name_of_item: item.name.clone(),
@@ -272,7 +272,7 @@ impl InspectionOfPrototype {
         Ok(())
     }
 
-    /// Returns every Origin that permits the complete Option–Item configuration.
+    /// Returns every origin that permits the complete option–item configuration.
     pub fn all_matching_origins(&self, selections: &[OptionSelection]) -> Vec<OriginOfVariant> {
         if self.validate_selection(selections).is_err() {
             return Vec::new();

@@ -1,7 +1,7 @@
 //! One shared Ludii runtime guarded by a single Tokio Semaphore.
 //!
-//! The semaphore is the sole Trial concurrency limit. Each permit shares the same
-//! supervised worker process and is released automatically when the Trial task ends.
+//! The semaphore is the sole trial concurrency limit. Each permit shares the same
+//! supervised worker process and is released automatically when the trial task ends.
 
 use std::sync::Arc;
 
@@ -33,7 +33,7 @@ impl SupervisorOfLudiiRuntime {
         // Keep the application's capacity contract as u32 and convert only at Tokio's
         // usize-based semaphore boundary.
         let semaphore_capacity = usize::try_from(execution_slot_capacity)
-            .expect("the configured Trial-slot capacity must fit in usize");
+            .expect("the configured trial-slot capacity must fit in usize");
         Self {
             inner: Arc::new(InnerOfLudiiRuntimeSupervisor {
                 worker,
@@ -87,7 +87,7 @@ impl SupervisorOfLudiiRuntime {
 
     pub fn count_of_leased_trial_slots(&self) -> u32 {
         let available_permits = u32::try_from(self.inner.trial_slots.available_permits())
-            .expect("available Trial slots cannot exceed their u32 capacity");
+            .expect("available trial slots cannot exceed their u32 capacity");
         self.inner
             .execution_slot_capacity
             .saturating_sub(available_permits)

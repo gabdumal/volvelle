@@ -5,7 +5,7 @@ import com.gabdumal.volvelle.transport.games.dto.GameDiagnostic
 import com.gabdumal.volvelle.transport.games.dto.SelectionOfOption
 import java.io.File
 
-/** Compiles one complete Option–Item configuration through Ludii. */
+/** Compiles one complete option–item configuration through Ludii. */
 class CompilerOfLudiiGame(
     private val loader: LoaderOfLudiiGame,
 ) {
@@ -28,7 +28,7 @@ class CompilerOfLudiiGame(
                 listOf(
                     GameDiagnostic(
                         code = "OPTION_SELECTIONS_NOT_APPLIED",
-                        message = "Ludii compiled the game without applying every requested Option–Item selection.",
+                        message = "Ludii compiled the game without applying every requested option–item selection.",
                         details =
                             selectionsNotApplied.joinToString { selection ->
                                 "${selection.nameOfOption}: ${selection.nameOfItem}"
@@ -44,7 +44,7 @@ class CompilerOfLudiiGame(
         val nameOfOption = setting.substringBefore('/')
         val nameOfItem = setting.substringAfterLast('/', missingDelimiterValue = "")
         require(nameOfOption.isNotBlank() && nameOfItem.isNotBlank()) {
-            "Ludii returned an Option setting without an Option or Item name."
+            "Ludii returned an option setting without an option or item name."
         }
         return SelectionOfOption(nameOfOption, nameOfItem)
     }

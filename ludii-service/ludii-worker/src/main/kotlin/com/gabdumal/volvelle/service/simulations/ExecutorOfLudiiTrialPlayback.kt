@@ -32,7 +32,7 @@ internal class ExecutorOfLudiiTrialPlayback {
                 modelOfCurrentPhase is AlternatingMove &&
                     contextOfLudiiTrial.currentInstanceContext().state().mover() == 0
             check(activePlayersOfCurrentPhase.isNotEmpty() || isNativeRandomStep) {
-                "Ludii reported an unfinished trial with no active Player or native random step."
+                "Ludii reported an unfinished trial with no active player or native random step."
             }
             if (
                 hasAnyActivePlayerReachedTurnLimit(
@@ -137,7 +137,7 @@ internal class ExecutorOfLudiiTrialPlayback {
                     null,
                     true,
                     Model.MoveMessageCallback { message ->
-                        System.err.println("Ludii replaced an invalid Agent move with a legal move: $message")
+                        System.err.println("Ludii replaced an invalid agent move with a legal move: $message")
                     },
                 )
                 if (isNativeRandomStep) {
@@ -164,7 +164,7 @@ internal class ExecutorOfLudiiTrialPlayback {
             }
             val failureToPropagate =
                 if (failureDuringModelStep is InterruptedException) {
-                    CancellationException("The Ludii Trial was cancelled.").also {
+                    CancellationException("The Ludii trial was cancelled.").also {
                         it.initCause(failureDuringModelStep)
                     }
                 } else {
@@ -183,15 +183,15 @@ internal class ExecutorOfLudiiTrialPlayback {
     ) {
         runtimeOfAIInstancesForLudiiTrial.failureDuringAgentDecision()?.let { failure ->
             throw IllegalStateException(
-                "A Participant decision failed while selecting a move.",
+                "A participant decision failed while selecting a move.",
                 failure,
             )
         }
     }
 
     /**
-     * Uses Trial moves for alternating turns and Ludii's per-Player last-step moves
-     * for simultaneous turns. The model's per-Player move slots are authoritative
+     * Uses trial moves for alternating turns and Ludii's per-player last-step moves
+     * for simultaneous turns. The model's per-player move slots are authoritative
      * even when a move is represented as a pass rather than an ordinary action.
      */
     private fun updateTurnCountsOfPlayersFromCompletedModelStep(
@@ -222,7 +222,7 @@ internal class ExecutorOfLudiiTrialPlayback {
             is SimultaneousMove -> {
                 val lastStepMoves =
                     requireNotNull(modelOfCurrentPhase.lastStepMoves) {
-                        "Ludii did not expose the completed simultaneous model step's Player moves."
+                        "Ludii did not expose the completed simultaneous model step's player moves."
                     }
                 for (numberOfPlayer in 1..countOfPlayers) {
                     if (lastStepMoves.getOrNull(numberOfPlayer) != null) {

@@ -78,7 +78,7 @@ impl PublisherOfDatabaseChanges {
         }
     }
 
-    /// Publishes compact live Trial counters for active progress views.
+    /// Publishes compact live trial counters for active progress views.
     pub fn publish_simulation_progress(&self, event: EventOfSimulationProgress) {
         if let Err(error) = self.application.emit(EVENT_OF_SIMULATION_PROGRESS, event) {
             tracing::warn!(%error, "Could not publish the simulation-progress event");

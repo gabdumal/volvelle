@@ -11,7 +11,7 @@ import kotlin.concurrent.thread
 
 class TestOfLudiiSourceMetadataCache :
     FunSpec({
-        test("reuses immutable metadata without retaining the first caller's Game") {
+        test("reuses immutable metadata without retaining the first caller's game") {
             val cache = CacheOfLudiiSourceMetadata()
             var loadCount = 0
 
@@ -81,7 +81,7 @@ class TestOfLudiiSourceMetadataCache :
             secondThread.isAlive shouldBe false
         }
 
-        test("metadata and nested Item definitions are immutable") {
+        test("metadata and nested item definitions are immutable") {
             val lookup = CacheOfLudiiSourceMetadata().getOrLoad("source-a") { metadata() to Unit }
             val options = lookup.metadata.options as MutableList<DefinitionOfLudiiOption>
             val items =

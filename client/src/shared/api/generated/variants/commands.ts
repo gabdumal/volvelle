@@ -112,7 +112,7 @@ export type OptionOfPrototype_Serialize = {
 	items: ItemOfOption_Serialize[],
 };
 
-/**  One selected Item for one Option. IDs are stable for the lifetime of a Prototype. */
+/**  One selected item for one option. IDs are stable for the lifetime of a prototype. */
 export type OptionSelection = {
 	idOfOption: string,
 	idOfOptionItem: string,

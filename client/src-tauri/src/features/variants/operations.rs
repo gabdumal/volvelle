@@ -52,7 +52,7 @@ pub async fn delete_variant(
     persistence::delete_variant(database, id_of_prototype, id_of_variant).await
 }
 
-/// Creates one complete Option–Item configuration, reusing an equivalent stored Variant.
+/// Creates one complete option–item configuration, reusing an equivalent stored variant.
 pub async fn create_variant<S>(
     database: &SqlitePool,
     ludii_service: S,

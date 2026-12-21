@@ -26,7 +26,7 @@ const ContentOfParticipantsOfSimulation = ({
       <Feedback
         assertive={false}
         border="simple"
-        description="The saved Participant configuration could not be read."
+        description="The saved participant configuration could not be read."
         headingLevel="h3"
         icon={<IconUsers aria-hidden="true" />}
         title="Participants unavailable"
@@ -40,10 +40,10 @@ const ContentOfParticipantsOfSimulation = ({
       <Feedback
         assertive={false}
         border="simple"
-        description="No Participants were saved for this Simulation."
+        description="No participants were saved for this simulation."
         headingLevel="h3"
         icon={<IconUsers />}
-        title="No Participants"
+        title="No participants"
         tone="muted"
       />
     );

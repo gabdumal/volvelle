@@ -11,6 +11,7 @@ struct RowOfTrialSummary {
     number_of_trial: i64,
     status: String,
     termination_reason: Option<String>,
+    number_of_winning_player: Option<i64>,
     number_of_winning_participant: Option<i64>,
     duration_in_milliseconds: Option<i64>,
     count_of_moves: Option<i64>,
@@ -20,14 +21,14 @@ struct RowOfTrialSummary {
     finished_at: Option<String>,
 }
 
-/// Returns every compact Trial summary without loading result payloads.
+/// Returns every compact trial summary without loading result payloads.
 pub async fn get_trial_summaries(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
 ) -> Result<Vec<TrialSummary>, ErrorOfSimulationPersistence> {
     let rows = sqlx::query_as::<_, RowOfTrialSummary>(
         "SELECT trial.id, trial.id_of_simulation, trial.number_of_trial, trial.status, \
-         trial.termination_reason, \
+         trial.termination_reason, trial.number_of_winning_player, \
          (SELECT outcome.number_of_participant \
           FROM trial_participant_outcomes AS outcome \
           WHERE outcome.id_of_trial = trial.id AND outcome.is_winner = 1 \
@@ -45,7 +46,7 @@ pub async fn get_trial_summaries(
         .map(|row| {
             let id = row.id.parse::<IdOfTrial>().map_err(|error| {
                 ErrorOfSimulationPersistence::InvalidStoredData(format!(
-                    "invalid Trial identifier: {error}"
+                    "invalid trial identifier: {error}"
                 ))
             })?;
             let id_of_simulation =
@@ -53,7 +54,7 @@ pub async fn get_trial_summaries(
                     .parse::<IdOfSimulation>()
                     .map_err(|error| {
                         ErrorOfSimulationPersistence::InvalidStoredData(format!(
-                            "invalid Simulation identifier: {error}"
+                            "invalid simulation identifier: {error}"
                         ))
                     })?;
             let number = u32::try_from(row.number_of_trial).map_err(|_| {
@@ -61,13 +62,22 @@ pub async fn get_trial_summaries(
                     "Trial number is outside the supported range".to_owned(),
                 )
             })?;
+            let number_of_winning_player = row
+                .number_of_winning_player
+                .map(u32::try_from)
+                .transpose()
+                .map_err(|_| {
+                    ErrorOfSimulationPersistence::InvalidStoredData(
+                        "Winning player number is outside the supported range".to_owned(),
+                    )
+                })?;
             let number_of_winning_participant = row
                 .number_of_winning_participant
                 .map(u32::try_from)
                 .transpose()
                 .map_err(|_| {
                     ErrorOfSimulationPersistence::InvalidStoredData(
-                        "Winning Participant number is outside the supported range".to_owned(),
+                        "Winning participant number is outside the supported range".to_owned(),
                     )
                 })?;
             let duration_in_milliseconds = row
@@ -98,6 +108,7 @@ pub async fn get_trial_summaries(
                     .as_deref()
                     .map(parse_termination_reason)
                     .transpose()?,
+                number_of_winning_player,
                 number_of_winning_participant,
                 duration_in_milliseconds,
                 count_of_moves,
@@ -150,9 +161,9 @@ struct RowOfTrialProgressCounts {
     skipped: i64,
 }
 
-/// Reads only changing Trial counters for initial progress snapshots and live progress events.
+/// Reads only changing trial counters for initial progress snapshots and live progress events.
 /// COUNT(*) lets SQLite use the existing status index as a covering index. The query does not
-/// deserialize the frozen Simulation configuration or result payloads.
+/// deserialize the frozen simulation configuration or result payloads.
 pub async fn get_trial_progress_counts(
     database: &SqlitePool,
     id_of_simulation: IdOfSimulation,
@@ -184,13 +195,13 @@ pub async fn get_trial_progress_counts(
     };
 
     Ok(CountsOfTrialProgress {
-        pending: to_count(row.pending, "Pending Trial count")?,
-        running: to_count(row.running, "Running Trial count")?,
-        completed: to_count(row.completed, "Completed Trial count")?,
-        truncated: to_count(row.truncated, "Truncated Trial count")?,
-        cancelled: to_count(row.cancelled, "Cancelled Trial count")?,
-        failed: to_count(row.failed, "Failed Trial count")?,
-        skipped: to_count(row.skipped, "Skipped Trial count")?,
+        pending: to_count(row.pending, "Pending trial count")?,
+        running: to_count(row.running, "Running trial count")?,
+        completed: to_count(row.completed, "Completed trial count")?,
+        truncated: to_count(row.truncated, "Truncated trial count")?,
+        cancelled: to_count(row.cancelled, "Cancelled trial count")?,
+        failed: to_count(row.failed, "Failed trial count")?,
+        skipped: to_count(row.skipped, "Skipped trial count")?,
     })
 }
 
@@ -237,7 +248,7 @@ pub async fn get_trial_aggregates(
     let to_u32 = |value: i64| {
         u32::try_from(value).map_err(|_| {
             ErrorOfSimulationPersistence::InvalidStoredData(
-                "A Trial aggregate exceeds the supported range".to_owned(),
+                "A trial aggregate exceeds the supported range".to_owned(),
             )
         })
     };
@@ -446,7 +457,7 @@ async fn finish_trial_with_attempt_status(
     } = request;
     // The configuration is immutable. Validate and serialize the runtime result
     // before reserving SQLite's single writer; only lifecycle checks and durable
-    // updates belong inside the transaction. This keeps concurrent Trial completions
+    // updates belong inside the transaction. This keeps concurrent trial completions
     // from holding the writer while performing CPU-side validation or JSON encoding.
     let simulation = get_simulation(database, id_of_simulation).await?;
     let result_of_trial = result_of_trial.cloned();

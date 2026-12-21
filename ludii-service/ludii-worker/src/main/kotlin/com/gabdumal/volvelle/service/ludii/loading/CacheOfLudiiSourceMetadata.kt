@@ -3,7 +3,7 @@ package com.gabdumal.volvelle.service.ludii.loading
 import com.gabdumal.volvelle.service.ludii.inspection.DefinitionOfLudiiOption
 import java.util.Collections
 
-/** A small LRU of immutable Option definitions, keyed by the source fingerprint. */
+/** A small LRU of immutable option definitions, keyed by the source fingerprint. */
 internal class CacheOfLudiiSourceMetadata(
     private val maximumCountOfEntries: Int = DEFAULT_MAXIMUM_COUNT_OF_ENTRIES,
 ) {

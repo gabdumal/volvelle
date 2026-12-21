@@ -9,7 +9,7 @@ mod materialization;
 mod updates;
 mod variants;
 
-/// A requested activation change for one Variant.
+/// A requested activation change for one variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChangeOfVariantActivation {
     pub id_of_variant: IdOfVariant,
@@ -28,7 +28,7 @@ pub enum ErrorOfVariantPersistence {
     PrototypeNotFound,
     #[error("The requested variant was not found.")]
     VariantNotFound,
-    #[error("The selected Option–Item configuration is invalid: {0}")]
+    #[error("The selected option–item configuration is invalid: {0}")]
     InvalidOptionSelection(String),
     #[error("Ludii could not compile this variant configuration: {0}")]
     CompilationFailure(String),
@@ -37,7 +37,7 @@ pub enum ErrorOfVariantPersistence {
     #[error("A variant with this name already exists in the prototype.")]
     DuplicateNameOfVariant,
     #[error(
-        "A variant with this configuration already exists with different Option–Item selections."
+        "A variant with this configuration already exists with different option–item selections."
     )]
     FingerprintCollision,
     #[error("The same variant appears more than once in an activation update.")]

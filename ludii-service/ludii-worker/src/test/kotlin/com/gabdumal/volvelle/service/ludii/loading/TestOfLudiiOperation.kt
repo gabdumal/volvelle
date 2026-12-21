@@ -22,11 +22,11 @@ class TestOfLudiiOperation :
         }
 
         test("propagates cancellation without wrapping it") {
-            val cancellation = CancellationException("The Trial was cancelled.")
+            val cancellation = CancellationException("The trial was cancelled.")
 
             val thrown =
                 shouldThrow<CancellationException> {
-                    executeLudiiOperation("execute a Trial") {
+                    executeLudiiOperation("execute a trial") {
                         throw cancellation
                     }
                 }
@@ -40,7 +40,7 @@ class TestOfLudiiOperation :
             try {
                 val thrown =
                     shouldThrow<InterruptedException> {
-                        executeLudiiOperation("execute a Trial") {
+                        executeLudiiOperation("execute a trial") {
                             throw interruption
                         }
                     }

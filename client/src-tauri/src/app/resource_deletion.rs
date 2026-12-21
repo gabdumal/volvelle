@@ -1,4 +1,4 @@
-//! Stops affected Simulations before deleting their owning resources.
+//! Stops affected simulations before deleting their owning resources.
 
 use thiserror::Error;
 
@@ -18,7 +18,7 @@ use crate::{
 pub enum ErrorOfResourceDeletion<E> {
     #[error("Database operation failed: {0}")]
     Database(E),
-    #[error("Could not stop dependent Simulations: {0}")]
+    #[error("Could not stop dependent simulations: {0}")]
     Execution(String),
 }
 

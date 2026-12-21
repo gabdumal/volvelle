@@ -3,7 +3,7 @@ package com.gabdumal.volvelle.service.simulations
 import com.gabdumal.volvelle.transport.simulations.dto.ParticipantForTrial
 import com.gabdumal.volvelle.transport.simulations.dto.RequestToExecuteLudiiTrial
 
-/** Validates the worker request before creating any per-Trial AI instances. */
+/** Validates the worker request before creating any per-trial AI instances. */
 internal class ValidatorOfLudiiTrialRequest(
     private val actualLudiiVersion: () -> String,
     private val actualJavaVersion: () -> String?,
@@ -38,7 +38,7 @@ internal class ValidatorOfLudiiTrialRequest(
             "Participants must cover every participant number exactly once."
         }
         require(request.participants.all { it.registeredAgentStrategyName.isNotBlank() }) {
-            "Every Participant must select a registered Agent strategy."
+            "Every participant must select a registered agent strategy."
         }
     }
 

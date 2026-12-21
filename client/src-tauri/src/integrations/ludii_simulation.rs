@@ -21,7 +21,7 @@ use crate::{
 
 pub const METHOD_OF_EXECUTE_LUDII_TRIAL: &str = "simulation.executeTrial";
 
-/// A Participant's registered Agent strategy for one Trial.
+/// A participant's registered agent strategy for one trial.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ParticipantForTrial {
@@ -45,7 +45,7 @@ pub struct RequestToExecuteLudiiTrial {
 
 /// The executor can finish naturally, truncate at Volvelle's turn cap, or fail.
 /// Lifecycle directives remain in Rust and are applied at trial boundaries; Kotlin
-/// does not own a second cancellation or Simulation-lifecycle protocol.
+/// does not own a second cancellation or simulation-lifecycle protocol.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "status",

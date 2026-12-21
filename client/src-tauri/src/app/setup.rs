@@ -326,7 +326,7 @@ pub fn run() {
                 trial_slot_preference = ?trial_slot_preference,
                 execution_slot_capacity,
                 maximum_capacity_by_cpu,
-                "Configured Trial concurrency from OS parallelism and the user's lower ceiling"
+                "Configured trial concurrency from OS parallelism and the user's lower ceiling"
             );
             application.manage(capabilities_of_machine);
             application.manage(store_of_application_preferences);

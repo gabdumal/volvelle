@@ -106,13 +106,13 @@ export type RequestToUpdateTrialSlotPreference = {
 };
 
 /**
- *  The machine-capability snapshot and the Trial-slot configuration used by this and the
+ *  The machine-capability snapshot and the trial-slot configuration used by this and the
  *  next session.
  */
 export type ResponseOfMachineSettings = ResponseOfMachineSettings_Serialize | ResponseOfMachineSettings_Deserialize;
 
 /**
- *  The machine-capability snapshot and the Trial-slot configuration used by this and the
+ *  The machine-capability snapshot and the trial-slot configuration used by this and the
  *  next session.
  */
 export type ResponseOfMachineSettings_Deserialize = {
@@ -123,7 +123,7 @@ export type ResponseOfMachineSettings_Deserialize = {
 };
 
 /**
- *  The machine-capability snapshot and the Trial-slot configuration used by this and the
+ *  The machine-capability snapshot and the trial-slot configuration used by this and the
  *  next session.
  */
 export type ResponseOfMachineSettings_Serialize = {

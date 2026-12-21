@@ -92,7 +92,7 @@ impl From<ErrorOfSimulationCommand> for CommandErrorOfSimulation {
                 ErrorOfSimulationOperation::RegisteredAgentStrategyNotCompatible(name) => (
                     ERROR_CODES_OF_SIMULATION.agent_not_compatible,
                     format!(
-                        "The registered Agent strategy '{name}' is not available for this variant."
+                        "The registered agent strategy '{name}' is not available for this variant."
                     ),
                 ),
                 ErrorOfSimulationOperation::Persistence(

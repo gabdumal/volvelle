@@ -27,7 +27,7 @@ class IntegrationTestOfCompatibleRegisteredAgentStrategies :
             registeredAgentStrategyNames shouldContain "Alpha-Beta"
         }
 
-        test("loads a complete Option–Item selection before discovering compatible strategies") {
+        test("loads a complete option–item selection before discovering compatible strategies") {
             val contentOfSource = requireNotNull(javaClass.getResource("/games/Hex.lud")).readText()
             val loaderOfLudiiGame = LoaderOfLudiiGame()
             val gameOfLudii = loaderOfLudiiGame.withMaterializedSource(contentOfSource, loaderOfLudiiGame::loadDefault)

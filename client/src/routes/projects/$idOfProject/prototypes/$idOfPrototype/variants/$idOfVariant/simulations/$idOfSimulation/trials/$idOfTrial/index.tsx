@@ -61,7 +61,7 @@ const ViewOfTrialDetails = () => {
       {result === null ? (
         <Feedback
           assertive={false}
-          description="No complete result payload is available for this Trial."
+          description="No complete result payload is available for this trial."
           title="Trial result unavailable"
           tone="muted"
         />

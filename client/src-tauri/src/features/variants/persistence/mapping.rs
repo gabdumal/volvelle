@@ -122,13 +122,13 @@ pub(super) fn variant_from_row(
         || variant.fingerprint().as_ref() != row.fingerprint
     {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "stored Variant annotations or fingerprint are inconsistent".to_owned(),
+            "stored variant annotations or fingerprint are inconsistent".to_owned(),
         ));
     }
     let expected_origins = inspection.all_matching_origins(variant.option_selections());
     if expected_origins != origins {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "stored Variant attribution is not the complete set of matching Origin definitions"
+            "stored variant attribution is not the complete set of matching origin definitions"
                 .to_owned(),
         ));
     }
@@ -157,7 +157,7 @@ pub(super) fn parse_selection_mode(
         "fixed" => Ok(SelectionModeOfOriginDefinition::Fixed),
         "variation" => Ok(SelectionModeOfOriginDefinition::Variation),
         other => Err(ErrorOfVariantPersistence::InvalidStoredData(format!(
-            "unknown Origin selection mode '{other}'"
+            "unknown origin selection mode '{other}'"
         ))),
     }
 }
@@ -169,7 +169,7 @@ pub(super) fn parse_origin_kind(
         "defaultGame" => Ok(KindOfOriginDefinition::DefaultGame),
         "ruleset" => Ok(KindOfOriginDefinition::Ruleset),
         other => Err(ErrorOfVariantPersistence::InvalidStoredData(format!(
-            "unknown Origin kind '{other}'"
+            "unknown origin kind '{other}'"
         ))),
     }
 }

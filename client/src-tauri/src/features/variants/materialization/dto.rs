@@ -8,7 +8,7 @@ pub struct RequestToInspectGame {
     pub content_of_source: String,
 }
 
-/// A selected Option–Item pair in the language-neutral Kotlin transport contract.
+/// A selected option–item pair in the language-neutral Kotlin transport contract.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SelectionOfOption {

@@ -5,7 +5,7 @@ import com.gabdumal.volvelle.transport.ludii.dto.RequestToDiscoverCompatibleRegi
 import org.eclipse.lsp4j.jsonrpc.services.JsonRequest
 import java.util.concurrent.CompletableFuture
 
-/** Exposes compatible registered Agent strategies for a configured Ludii game. */
+/** Exposes compatible registered agent strategies for a configured Ludii game. */
 interface ServiceOfRegisteredAgentStrategyDiscovery {
     @JsonRequest(value = "ludii.listAgentsForGame", useSegment = false)
     fun discoverCompatibleRegisteredAgentStrategiesForLudiiGame(

@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
 /** The worker runs requests; Rust owns admission, scheduling, and persistence. */
 class TestOfLudiiSimulationService :
     FunSpec({
-        test("runs distinct Trial requests concurrently") {
+        test("runs distinct trial requests concurrently") {
             val entered = CountDownLatch(2)
             val release = CountDownLatch(1)
             val service =
@@ -40,7 +40,7 @@ class TestOfLudiiSimulationService :
             }
         }
 
-        test("rejects a duplicate Trial ID while its request is active") {
+        test("rejects a duplicate trial ID while its request is active") {
             val entered = CountDownLatch(1)
             val release = CountDownLatch(1)
             val service =
@@ -65,7 +65,7 @@ class TestOfLudiiSimulationService :
             }
         }
 
-        test("cancelling the RPC future interrupts the active Trial task") {
+        test("cancelling the RPC future interrupts the active trial task") {
             val entered = CountDownLatch(1)
             val interrupted = CountDownLatch(1)
             val service =
@@ -91,7 +91,7 @@ class TestOfLudiiSimulationService :
         }
 
         test("forwards executor failures through the RPC future") {
-            val failure = AssertionError("The Trial executor failed unexpectedly.")
+            val failure = AssertionError("The trial executor failed unexpectedly.")
             val service = service { _, _ -> throw failure }
 
             try {

@@ -102,7 +102,7 @@ async fn find_existing_variant_id(
     .map(|(id_of_option, id_of_item)| {
         Ok(OptionSelection {
             id_of_option: parse_id::<IdOfOption>(&id_of_option, "Option")?,
-            id_of_option_item: parse_id::<IdOfOptionItem>(&id_of_item, "Option Item")?,
+            id_of_option_item: parse_id::<IdOfOptionItem>(&id_of_item, "Option item")?,
         })
     })
     .collect::<Result<Vec<_>, ErrorOfVariantPersistence>>()?;
@@ -129,7 +129,7 @@ pub async fn variant_configuration_exists(
     Ok(exists)
 }
 
-/// Reuses an exact configuration when present, reconciling its complete Origin set.
+/// Reuses an exact configuration when present, reconciling its complete origin set.
 pub async fn insert_or_reuse_variant(
     database: &SqlitePool,
     variant: &Variant,
@@ -138,7 +138,7 @@ pub async fn insert_or_reuse_variant(
     let matching_origins = inspection.all_matching_origins(variant.option_selections());
     if matching_origins != variant.origins() {
         return Err(ErrorOfVariantPersistence::InvalidStoredData(
-            "Variant creation must supply all matching Origin definitions".to_owned(),
+            "Variant creation must supply all matching origin definitions".to_owned(),
         ));
     }
 
@@ -162,7 +162,7 @@ pub async fn insert_or_reuse_variant(
             .any(|id| !expected_origin_ids.contains(id))
         {
             return Err(ErrorOfVariantPersistence::InvalidStoredData(
-                "an existing Variant has an Origin attribution that does not match its Option–Item selections".to_owned(),
+                "an existing variant has an origin attribution that does not match its option–item selections".to_owned(),
             ));
         }
         let missing_origins = matching_origins
@@ -208,7 +208,7 @@ pub async fn get_prototype_source(
         .ok_or(ErrorOfVariantPersistence::PrototypeNotFound)
 }
 
-/// Deletes a Variant and its dependent Simulation history through foreign-key cascades.
+/// Deletes a variant and its dependent simulation history through foreign-key cascades.
 pub async fn delete_variant(
     database: &SqlitePool,
     id_of_prototype: IdOfPrototype,

@@ -27,7 +27,7 @@ pub fn fingerprint_of_ludii_source(content: &str) -> String {
     format!("sha256:{hexadecimal_digest}")
 }
 
-/// A stable participant in a Simulation. This identity is independent of Ludii Player roles.
+/// A stable participant in a simulation. This identity is independent of Ludii player roles.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Participant {

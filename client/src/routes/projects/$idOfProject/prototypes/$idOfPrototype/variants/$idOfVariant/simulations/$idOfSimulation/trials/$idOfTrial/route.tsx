@@ -26,7 +26,7 @@ const ErrorStateOfTrialDetails = ({ error }: ErrorComponentProps) => {
   return (
     <Page contentLayout="centered">
       <StateOfDataLoadingError
-        description="The complete result for this Trial could not be loaded."
+        description="The complete result for this trial could not be loaded."
         error={error}
         onRetry={handleRetry}
         returnToParent={{

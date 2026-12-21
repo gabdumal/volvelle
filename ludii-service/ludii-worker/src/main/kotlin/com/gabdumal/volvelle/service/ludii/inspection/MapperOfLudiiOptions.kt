@@ -4,7 +4,7 @@ import com.gabdumal.volvelle.transport.games.dto.ItemOfLudiiOption
 import com.gabdumal.volvelle.transport.games.dto.OptionOfLudiiGameInspection
 import game.Game
 
-/** Adapts Ludii's option declaration API to Volvelle's Option and Item vocabulary. */
+/** Adapts Ludii's option declaration API to Volvelle's option and item vocabulary. */
 class MapperOfLudiiOptions {
     fun map(game: Game): List<OptionOfLudiiGameInspection> =
         mapDefinitions(game).mapIndexed { indexOfDeclaration, option ->
@@ -21,13 +21,13 @@ class MapperOfLudiiOptions {
         val options =
             optionDeclarations.map { optionDeclaration ->
                 val nameOfOption = optionDeclaration.heading()
-                require(nameOfOption.isNotBlank()) { "Ludii declared an Option without a name." }
+                require(nameOfOption.isNotBlank()) { "Ludii declared an option without a name." }
                 val items =
                     optionDeclaration.options().map { ludiiOption ->
                         val headingsOfMenu = ludiiOption.menuHeadings().toList()
                         val nameOfItem =
                             headingsOfMenu.lastOrNull()?.takeIf(String::isNotBlank)
-                                ?: error("Ludii Option '$nameOfOption' contains an Item without a name.")
+                                ?: error("Ludii option '$nameOfOption' contains an item without a name.")
                         val headingsOfSelection =
                             if (headingsOfMenu.firstOrNull() == nameOfOption) {
                                 headingsOfMenu
@@ -42,9 +42,9 @@ class MapperOfLudiiOptions {
                         )
                     }
 
-                require(items.isNotEmpty()) { "Ludii Option '$nameOfOption' does not declare any Items." }
+                require(items.isNotEmpty()) { "Ludii option '$nameOfOption' does not declare any items." }
                 require(items.map(DefinitionOfLudiiItem::name).distinct().size == items.size) {
-                    "Ludii Option '$nameOfOption' contains duplicate Item names, which cannot be represented " +
+                    "Ludii option '$nameOfOption' contains duplicate item names, which cannot be represented " +
                         "unambiguously."
                 }
 
@@ -52,7 +52,7 @@ class MapperOfLudiiOptions {
             }
 
         require(options.map(DefinitionOfLudiiOption::name).distinct().size == options.size) {
-            "Ludii declared duplicate Option names, which cannot be represented unambiguously."
+            "Ludii declared duplicate option names, which cannot be represented unambiguously."
         }
         return options
     }

@@ -15,11 +15,11 @@ pub enum ErrorOfSimulation {
     InvalidMaximumTurnLimit,
     #[error("The variant snapshot is invalid.")]
     InvalidVariantSnapshot,
-    #[error("At least one Participant is required.")]
+    #[error("At least one participant is required.")]
     InvalidParticipantCount,
     #[error("Participant numbers must cover 1 through N exactly once.")]
     InvalidParticipantNumbers,
-    #[error("A registered Agent strategy name cannot be blank.")]
+    #[error("A registered agent strategy name cannot be blank.")]
     MissingRegisteredAgentStrategyName,
     #[error("Ludii and Java runtime versions are required.")]
     MissingRuntimeVersion,
@@ -45,7 +45,7 @@ pub enum ErrorOfSimulation {
     )]
     InvalidTrialTurnCounts,
     #[error(
-        "The Trial result contains an invalid or incomplete Player-to-Participant mapping or participant timing entry."
+        "The trial result contains an invalid or incomplete player-to-participant mapping or participant timing entry."
     )]
     InvalidTrialResultMapping,
     #[error("The stored trial state and result are inconsistent.")]

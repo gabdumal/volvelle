@@ -73,7 +73,7 @@ pub struct TimingOfParticipant {
     pub total_thinking_time_in_milliseconds: u64,
 }
 
-/// Counts completed Player turns observed from Ludii's native model-step history.
+/// Counts completed player turns observed from Ludii's native model-step history.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TurnsOfPlayer {

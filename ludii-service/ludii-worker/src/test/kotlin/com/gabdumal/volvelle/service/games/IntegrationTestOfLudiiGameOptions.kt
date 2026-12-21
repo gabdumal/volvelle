@@ -13,7 +13,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 
-/** Integration coverage for the Option and Item shapes found in the checked-in Ludii fixtures. */
+/** Integration coverage for the option and item shapes found in the checked-in Ludii fixtures. */
 class IntegrationTestOfLudiiGameOptions :
     FunSpec({
         val expectationsOfFixtures =
@@ -37,7 +37,7 @@ class IntegrationTestOfLudiiGameOptions :
                 .options
                 .map { option -> SelectionOfOption(option.nameOfOption, option.nameOfBaseItem) }
 
-        test("every inspected Item can be selected as part of a complete configuration") {
+        test("every inspected item can be selected as part of a complete configuration") {
             val loader = LoaderOfLudiiGame()
             val inspector = InspectorOfLudiiGame()
             val compiler = CompilerOfLudiiGame(loader)
@@ -113,12 +113,12 @@ class IntegrationTestOfLudiiGameOptions :
                 }
             }
 
-            withClue("Ludii Option–Item selection failures:\n${failures.joinToString("\n")}") {
+            withClue("Ludii option–item selection failures:\n${failures.joinToString("\n")}") {
                 failures.shouldBeEmpty()
             }
         }
 
-        test("reuses Option metadata but compiles a fresh Game for every preparation") {
+        test("reuses option metadata but compiles a fresh game for every preparation") {
             val source = loadSourceOfFixture("Hex.lud")
             val loader = LoaderOfLudiiGame()
             val inspection =
@@ -138,7 +138,7 @@ class IntegrationTestOfLudiiGameOptions :
             first.name() shouldBe second.name()
         }
 
-        test("Adugo exposes both End Rules Items by name") {
+        test("Adugo exposes both End Rules items by name") {
             val source = loadSourceOfFixture("Adugo.lud")
             val inspection =
                 HandlerOfGameInspection(LoaderOfLudiiGame(), InspectorOfLudiiGame())
@@ -152,7 +152,7 @@ class IntegrationTestOfLudiiGameOptions :
                 )
         }
 
-        test("a configuration must select exactly one Item for every Option") {
+        test("a configuration must select exactly one item for every option") {
             val source = loadSourceOfFixture("Hex.lud")
             val loader = LoaderOfLudiiGame()
             val handlerOfInspection = HandlerOfGameInspection(loader, InspectorOfLudiiGame())
@@ -170,7 +170,7 @@ class IntegrationTestOfLudiiGameOptions :
             compilation.diagnostics.isNotEmpty() shouldBe true
         }
 
-        test("an empty selection set compiles a game that declares no Options") {
+        test("an empty selection set compiles a game that declares no options") {
             val source = loadSourceOfFixture("Tic-Tac-Toe.lud")
             val loader = LoaderOfLudiiGame()
             val handlerOfInspection = HandlerOfGameInspection(loader, InspectorOfLudiiGame())

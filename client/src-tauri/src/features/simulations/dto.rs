@@ -193,6 +193,7 @@ pub struct TrialInSimulationList {
     pub number: u32,
     pub status: String,
     pub termination_reason: Option<String>,
+    pub number_of_winning_player: Option<u32>,
     pub number_of_winning_participant: Option<u32>,
     /// Decimal strings preserve the full u64 range across the JavaScript boundary.
     pub duration_in_milliseconds: Option<String>,
@@ -213,6 +214,7 @@ impl From<TrialSummary> for TrialInSimulationList {
             termination_reason: trial
                 .termination_reason
                 .map(|reason| format!("{reason:?}").to_lower_camel_case()),
+            number_of_winning_player: trial.number_of_winning_player,
             number_of_winning_participant: trial.number_of_winning_participant,
             duration_in_milliseconds: trial
                 .duration_in_milliseconds
@@ -328,7 +330,7 @@ impl From<super::operations::SummaryOfSimulation> for ResponseOfSimulationSummar
     }
 }
 
-/// Serializes the immutable Simulation configuration for UI diagnostics.
+/// Serializes the immutable simulation configuration for UI diagnostics.
 fn serialize_configuration_for_frontend(
     configuration: &ConfigurationOfSimulation,
 ) -> Result<String, serde_json::Error> {
@@ -418,6 +420,7 @@ mod tests {
             number: 1,
             status: StatusOfTrial::Completed,
             termination_reason: Some(TerminationReasonOfTrial::GameEnded),
+            number_of_winning_player: Some(1),
             number_of_winning_participant: Some(2),
             duration_in_milliseconds: Some(u64::MAX),
             count_of_moves: Some(u64::MAX),
@@ -440,6 +443,7 @@ mod tests {
             serialized["numberOfWinningParticipant"],
             serde_json::json!(2)
         );
+        assert_eq!(serialized["numberOfWinningPlayer"], serde_json::json!(1));
     }
 
     #[test]

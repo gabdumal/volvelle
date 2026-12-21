@@ -29,7 +29,7 @@ pub trait ServiceForLudiiGame {
     ) -> Result<ResponseOfLudiiGameCompilation, String>;
 }
 
-/// Inspection and successfully compiled automatic base Variants persisted with a Prototype.
+/// Inspection and successfully compiled automatic base variants persisted with a prototype.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartsOfAutomaticVariantMaterialization {
     pub id_of_prototype: IdOfPrototype,
@@ -43,7 +43,7 @@ struct CandidateForBaseConfiguration {
     selections_for_ludii: Vec<SelectionOfOption>,
 }
 
-/// Compiles only each Origin's base configuration. Variation products are never expanded.
+/// Compiles only each origin's base configuration. Variation products are never expanded.
 pub fn materialize_automatic_variants(
     ludii_service: &impl ServiceForLudiiGame,
     id_of_prototype: IdOfPrototype,
@@ -199,7 +199,7 @@ fn warn_of_failed_base_configuration(
         details = details.as_deref().unwrap_or_default(),
         selections = ?selections,
         origins = ?origins,
-        "Automatic base-Variant compilation did not produce a Variant"
+        "Automatic base-variant compilation did not produce a variant"
     );
 }
 

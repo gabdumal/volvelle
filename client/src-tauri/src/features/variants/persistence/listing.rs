@@ -88,7 +88,7 @@ async fn load_variants(
                 id_of_option: parse_id::<IdOfOption>(&row.id_of_option, "Option")?,
                 id_of_option_item: parse_id::<IdOfOptionItem>(
                     &row.id_of_option_item,
-                    "Option Item",
+                    "Option item",
                 )?,
             });
     }

@@ -184,8 +184,8 @@ impl CoordinatorOfSimulations {
         self.scheduler.activation_lock.lock().await
     }
 
-    /// Tears down every Simulation belonging to a Project and keeps the scheduler
-    /// from activating another one until the caller finishes deleting the Project.
+    /// Tears down every simulation belonging to a project and keeps the scheduler
+    /// from activating another one until the caller finishes deleting the project.
     pub async fn teardown_simulations_of_project(
         &self,
         id_of_project: IdOfProject,
@@ -204,7 +204,7 @@ impl CoordinatorOfSimulations {
         Ok(activation_guard)
     }
 
-    /// Tears down every Simulation belonging to a Prototype before its rows are removed.
+    /// Tears down every simulation belonging to a prototype before its rows are removed.
     pub async fn teardown_simulations_of_prototype(
         &self,
         id_of_prototype: IdOfPrototype,
@@ -223,7 +223,7 @@ impl CoordinatorOfSimulations {
         Ok(activation_guard)
     }
 
-    /// Stops a Variant's Simulations before its rows are deleted.
+    /// Stops a variant's simulations before its rows are deleted.
     pub async fn teardown_simulations_of_variant(
         &self,
         id_of_variant: IdOfVariant,

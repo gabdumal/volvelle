@@ -81,7 +81,7 @@ impl CoordinatorOfSimulations {
                 };
                 let id_of_runtime_instance = lease.id().to_owned();
                 let worker = lease.worker();
-                // The claim transaction rechecks the persisted Simulation status while
+                // The claim transaction rechecks the persisted simulation status while
                 // holding SQLite's writer reservation. A pause committed during worker
                 // acquisition therefore prevents a new claim without a second status read.
                 let claim = match self

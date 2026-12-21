@@ -35,9 +35,9 @@ pub async fn delete_simulation(
     Ok(())
 }
 
-/// Creates a Simulation from the exact Variant snapshot inspected by the Ludii runtime.
-/// The Variant reference is protected by a foreign key in the same SQLite transaction
-/// that inserts the Simulation and its initial Trials.
+/// Creates a simulation from the exact variant snapshot inspected by the Ludii runtime.
+/// The variant reference is protected by a foreign key in the same SQLite transaction
+/// that inserts the simulation and its initial trials.
 pub async fn create_simulation_from_snapshot(
     database: &SqlitePool,
     request: RequestToCreateSimulation,

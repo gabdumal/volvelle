@@ -11,7 +11,7 @@ import other.context.Context
 import other.trial.Trial
 import utils.AIRegistry
 
-/** Loads and executes one Ludii Trial. Scheduling, persistence, and concurrency belong to Rust. */
+/** Loads and executes one Ludii trial. Scheduling, persistence, and concurrency belong to Rust. */
 class ExecutorOfLudiiTrial(
     private val loaderOfLudiiGame: LoaderOfLudiiGame,
     createAIInstanceOfRegisteredAgentStrategy: (String) -> AI? = { registeredAgentStrategyName ->
@@ -33,7 +33,7 @@ class ExecutorOfLudiiTrial(
         checkpoint: () -> Unit = {},
     ): ResponseOfLudiiTrialExecution =
         try {
-            executeLudiiOperation("execute a Trial") {
+            executeLudiiOperation("execute a trial") {
                 executeTrial(requestOfLudiiTrial, checkpoint)
             }
         } catch (failure: ExceptionOfLudiiOperation) {

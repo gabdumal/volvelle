@@ -106,7 +106,7 @@ const SectionOfSimulationConfiguration = ({
       <EntryOfDescriptionList term="Trials">
         <span className="tabular-nums">{countOfTrialsRequested.toLocaleString()}</span>
       </EntryOfDescriptionList>
-      <EntryOfDescriptionList term="Max. turns per Player role">
+      <EntryOfDescriptionList term="Max. turns per player role">
         <span className="tabular-nums">{getValueOfMaximumTurnsPerPlayer(configuration)}</span>
       </EntryOfDescriptionList>
       <EntryOfDescriptionList term="Options">

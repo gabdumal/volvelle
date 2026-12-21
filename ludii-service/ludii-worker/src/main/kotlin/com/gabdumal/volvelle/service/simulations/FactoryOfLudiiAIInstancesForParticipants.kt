@@ -90,7 +90,7 @@ internal class FactoryOfLudiiAIInstancesForParticipants(
             }
         } else {
             throw IllegalStateException(
-                "Ludii could not close all AI instances for Participants.",
+                "Ludii could not close all AI instances for participants.",
                 finalFailureOfAICleanup,
             )
         }
@@ -114,7 +114,7 @@ internal class FactoryOfLudiiAIInstancesForParticipants(
     }
 }
 
-/** Metrics and decision history belong to one Participant in one Trial. */
+/** Metrics and decision history belong to one participant in one trial. */
 internal class MetricsOfParticipantInTrial {
     val totalThinkingTimeInNanoseconds = AtomicLong(0L)
     val decisionsOfParticipant = ConcurrentLinkedQueue<DecisionOfParticipant>()
@@ -142,7 +142,7 @@ internal class RuntimeOfAIInstancesForLudiiTrial(
         val decisionIndex = nextDecisionIndexOfTrial.getAndIncrement()
         val metricsOfParticipant =
             requireNotNull(metricsByParticipantNumber[numberOfParticipant]) {
-                "Ludii requested an unconfigured Participant: $numberOfParticipant."
+                "Ludii requested an unconfigured participant: $numberOfParticipant."
             }
         metricsOfParticipant.decisionsOfParticipant.add(
             DecisionOfParticipant(
