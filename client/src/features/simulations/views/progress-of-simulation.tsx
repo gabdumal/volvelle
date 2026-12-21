@@ -1,11 +1,11 @@
 import type { ResponseOfSimulationProgress } from "@/shared/api/generated/simulations/commands";
 
 import { countOfResolvedTrials } from "@/features/simulations/model/utilities-of-simulation";
+import { StatusOfProgress } from "@/shared/components/status-of-progress";
 import {
   EntryOfDescriptionList,
   ListOfDescriptionEntries,
 } from "@/shared/components/resources/list-of-description-entries";
-import { StatusOfProgress } from "@/shared/components/status-of-progress";
 
 interface PropsOfProgressOfSimulation {
   countOfTrialsRequested: number;
@@ -38,7 +38,8 @@ const ProgressOfSimulation = ({
       />
 
       <ListOfDescriptionEntries
-        className="grid-cols-[repeat(auto-fit,minmax(min(100%,6rem),1fr))]"
+        className="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4"
+        emphasis="value"
         size="sm"
       >
         {statuses.map(({ label, value }) => (

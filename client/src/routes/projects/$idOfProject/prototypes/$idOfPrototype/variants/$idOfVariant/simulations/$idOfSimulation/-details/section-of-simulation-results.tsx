@@ -23,6 +23,61 @@ import { formatDurationValueInSeconds } from "@/shared/lib/time";
 const DECIMAL_PLACES_FOR_AVERAGE_MOVES = 1;
 const DECIMAL_PLACES_FOR_AVERAGE_RANK = 2;
 
+type StatisticsInSimulationSummary =
+  | SummaryOfSimulationForDisplay["participants"][number]
+  | SummaryOfSimulationForDisplay["players"][number];
+
+interface PropsOfTableOfSimulationStatistics<TStatistics extends StatisticsInSimulationSummary> {
+  ariaLabel: string;
+  getNumber: (statistics: TStatistics) => number;
+  headerOfEntity: string;
+  nameOfEntity: string;
+  statistics: readonly TStatistics[];
+}
+
+const TableOfSimulationStatistics = <
+  TStatistics extends StatisticsInSimulationSummary,
+>({
+  ariaLabel,
+  getNumber,
+  headerOfEntity,
+  nameOfEntity,
+  statistics,
+}: PropsOfTableOfSimulationStatistics<TStatistics>) => (
+  <Table aria-label={ariaLabel}>
+    <TableHeader>
+      <TableRow>
+        <TableHead>{headerOfEntity}</TableHead>
+        <TableHead className="text-right">Wins</TableHead>
+        <TableHead className="text-right">First places</TableHead>
+        <TableHead className="text-right">Average rank</TableHead>
+      </TableRow>
+    </TableHeader>
+    <TableBody>
+      {statistics.map((statisticsOfEntity) => {
+        const numberOfEntity = getNumber(statisticsOfEntity);
+
+        return (
+          <TableRow key={numberOfEntity}>
+            <TableCell className="font-medium whitespace-nowrap">
+              {nameOfEntity} <span className="tabular-nums">{numberOfEntity}</span>
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {statisticsOfEntity.countOfWins.toLocaleString()}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {statisticsOfEntity.countOfFirstPlaces.toLocaleString()}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {statisticsOfEntity.averageRank?.toFixed(DECIMAL_PLACES_FOR_AVERAGE_RANK) ?? "—"}
+            </TableCell>
+          </TableRow>
+        );
+      })}
+    </TableBody>
+  </Table>
+);
+
 interface PropsOfSectionOfSimulationResults {
   onRetry: () => Promise<void>;
   query: UseQueryResult<SummaryOfSimulationForDisplay>;
@@ -42,93 +97,59 @@ const SectionOfSimulationResults = ({ onRetry, query }: PropsOfSectionOfSimulati
               onRetry={onRetry}
             />
           ) : null}
-          <div className="flex min-w-0 flex-col gap-4">
-            <ListOfDescriptionEntries className="grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))]">
-              <EntryOfDescriptionList orientation="vertical" term="Average duration">
-                {typeof summary.averageDurationInMilliseconds === "number" ? (
-                  <>
-                    <span className="tabular-nums">
-                      {formatDurationValueInSeconds(summary.averageDurationInMilliseconds)}
-                    </span>
-                    {" s"}
-                  </>
-                ) : (
-                  "—"
-                )}
+          <Section headingLevel="h3" title="By Participant">
+            <TableOfSimulationStatistics
+              ariaLabel="Simulation results by Participant"
+              getNumber={(participant) => participant.numberOfParticipant}
+              headerOfEntity="Participant"
+              nameOfEntity="Participant"
+              statistics={summary.participants}
+            />
+          </Section>
+
+          <Section headingLevel="h3" title="By Player role">
+            <TableOfSimulationStatistics
+              ariaLabel="Simulation results by Player role"
+              getNumber={(player) => player.numberOfPlayer}
+              headerOfEntity="Player role"
+              nameOfEntity="Player"
+              statistics={summary.players}
+            />
+          </Section>
+
+          <Section headingLevel="h3" title="Overall">
+            <ListOfDescriptionEntries className="flex flex-wrap gap-x-8 gap-y-4" emphasis="value">
+              <EntryOfDescriptionList
+                className="flex-1 basis-48"
+                orientation="vertical"
+                term="Average duration"
+              >
+                <span className="tabular-nums">
+                  {typeof summary.averageDurationInMilliseconds === "number"
+                    ? `${formatDurationValueInSeconds(summary.averageDurationInMilliseconds)} s`
+                    : "—"}
+                </span>
               </EntryOfDescriptionList>
-              <EntryOfDescriptionList orientation="vertical" term="Average moves">
+              <EntryOfDescriptionList
+                className="flex-1 basis-48"
+                orientation="vertical"
+                term="Average moves"
+              >
                 <span className="tabular-nums">
                   {summary.averageCountOfMoves?.toFixed(DECIMAL_PLACES_FOR_AVERAGE_MOVES) ?? "—"}
                 </span>
               </EntryOfDescriptionList>
-              <EntryOfDescriptionList orientation="vertical" term="Trials without unique winner">
+              <EntryOfDescriptionList
+                className="flex-1 basis-48"
+                orientation="vertical"
+                term="Trials without unique winner"
+              >
                 <span className="tabular-nums">
                   {summary.countOfTrialsWithoutUniqueWinner.toLocaleString()}
                 </span>
               </EntryOfDescriptionList>
             </ListOfDescriptionEntries>
-            <div className="min-w-0">
-              <Table aria-label="Simulation results by player">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Player</TableHead>
-                    <TableHead>Wins</TableHead>
-                    <TableHead>First places</TableHead>
-                    <TableHead>Average rank</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {summary.players.map((player) => (
-                    <TableRow key={player.numberOfPlayer}>
-                      <TableCell>
-                        Player <span className="tabular-nums">{player.numberOfPlayer}</span>
-                      </TableCell>
-                      <TableCell className="tabular-nums">
-                        {player.countOfWins.toLocaleString()}
-                      </TableCell>
-                      <TableCell className="tabular-nums">
-                        {player.countOfFirstPlaces.toLocaleString()}
-                      </TableCell>
-                      <TableCell className="tabular-nums">
-                        {player.averageRank?.toFixed(DECIMAL_PLACES_FOR_AVERAGE_RANK) ?? "—"}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-            <div className="min-w-0">
-              <Table aria-label="Simulation results by Participant">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Participant</TableHead>
-                    <TableHead>Wins</TableHead>
-                    <TableHead>First places</TableHead>
-                    <TableHead>Average rank</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {summary.participants.map((participant) => (
-                    <TableRow key={participant.numberOfParticipant}>
-                      <TableCell>
-                        Participant{" "}
-                        <span className="tabular-nums">{participant.numberOfParticipant}</span>
-                      </TableCell>
-                      <TableCell className="tabular-nums">
-                        {participant.countOfWins.toLocaleString()}
-                      </TableCell>
-                      <TableCell className="tabular-nums">
-                        {participant.countOfFirstPlaces.toLocaleString()}
-                      </TableCell>
-                      <TableCell className="tabular-nums">
-                        {participant.averageRank?.toFixed(DECIMAL_PLACES_FOR_AVERAGE_RANK) ?? "—"}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </div>
+          </Section>
         </>
       );
     }

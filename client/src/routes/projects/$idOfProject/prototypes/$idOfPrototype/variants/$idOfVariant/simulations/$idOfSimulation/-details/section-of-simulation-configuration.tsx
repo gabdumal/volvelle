@@ -18,6 +18,20 @@ import { EMPTY, INDEX_OF_FIRST } from "@/shared/lib/utils";
 
 const MAXIMUM_VISIBLE_SELECTIONS = 6;
 
+const getValueOfMaximumTurnsPerPlayer = (
+  configuration: ConfigurationOfSimulationForDisplay | null,
+) => {
+  if (configuration === null) {
+    return "Unavailable";
+  }
+
+  if (typeof configuration.maxTurnsPerPlayer === "number") {
+    return configuration.maxTurnsPerPlayer.toLocaleString();
+  }
+
+  return "No limit";
+};
+
 type SelectionOfOptionForDisplay =
   ConfigurationOfSimulationForDisplay["variant"]["selections"][number];
 
@@ -92,25 +106,9 @@ const SectionOfSimulationConfiguration = ({
       <EntryOfDescriptionList term="Trials">
         <span className="tabular-nums">{countOfTrialsRequested.toLocaleString()}</span>
       </EntryOfDescriptionList>
-
-      <EntryOfDescriptionList term="Max. turns per player">
-        {(() => {
-          if (configuration === null) {
-            return "Unavailable";
-          }
-
-          if (typeof configuration.maxTurnsPerPlayer === "number") {
-            return (
-              <span className="tabular-nums">
-                {configuration.maxTurnsPerPlayer.toLocaleString()}
-              </span>
-            );
-          }
-
-          return "No limit";
-        })()}
+      <EntryOfDescriptionList term="Max. turns per Player role">
+        <span className="tabular-nums">{getValueOfMaximumTurnsPerPlayer(configuration)}</span>
       </EntryOfDescriptionList>
-
       <EntryOfDescriptionList term="Options">
         {configuration === null ? (
           "Unavailable"
@@ -118,11 +116,9 @@ const SectionOfSimulationConfiguration = ({
           <OptionSelectionSnapshot selections={configuration.variant.selections} />
         )}
       </EntryOfDescriptionList>
-
       <EntryOfDescriptionList term="Ludii version">
         {configuration?.versionOfLudii ?? "Unavailable"}
       </EntryOfDescriptionList>
-
       <EntryOfDescriptionList term="Java version">
         {configuration?.versionOfJava ?? "Unavailable"}
       </EntryOfDescriptionList>

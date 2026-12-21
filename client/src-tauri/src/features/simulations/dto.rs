@@ -193,7 +193,7 @@ pub struct TrialInSimulationList {
     pub number: u32,
     pub status: String,
     pub termination_reason: Option<String>,
-    pub number_of_winning_player: Option<u32>,
+    pub number_of_winning_participant: Option<u32>,
     /// Decimal strings preserve the full u64 range across the JavaScript boundary.
     pub duration_in_milliseconds: Option<String>,
     pub count_of_moves: Option<String>,
@@ -213,7 +213,7 @@ impl From<TrialSummary> for TrialInSimulationList {
             termination_reason: trial
                 .termination_reason
                 .map(|reason| format!("{reason:?}").to_lower_camel_case()),
-            number_of_winning_player: trial.number_of_winning_player,
+            number_of_winning_participant: trial.number_of_winning_participant,
             duration_in_milliseconds: trial
                 .duration_in_milliseconds
                 .map(|value| value.to_string()),
@@ -418,7 +418,7 @@ mod tests {
             number: 1,
             status: StatusOfTrial::Completed,
             termination_reason: Some(TerminationReasonOfTrial::GameEnded),
-            number_of_winning_player: Some(1),
+            number_of_winning_participant: Some(2),
             duration_in_milliseconds: Some(u64::MAX),
             count_of_moves: Some(u64::MAX),
             message_of_failure: None,
@@ -435,6 +435,10 @@ mod tests {
         assert_eq!(
             serialized["countOfMoves"],
             serde_json::json!(u64::MAX.to_string())
+        );
+        assert_eq!(
+            serialized["numberOfWinningParticipant"],
+            serde_json::json!(2)
         );
     }
 

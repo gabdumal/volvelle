@@ -72,13 +72,13 @@ const columnForStatus = helperOfTrialColumns.accessor((trial) => trial.status, {
 });
 
 const columnForWinner = helperOfTrialColumns.accessor(
-  (trial) => trial.numberOfWinningPlayer ?? null,
+  (trial) => trial.numberOfWinningParticipant ?? null,
   {
     cell: ({ row }) => {
-      const { numberOfWinningPlayer } = row.original;
-      return typeof numberOfWinningPlayer === "number" ? (
+      const { numberOfWinningParticipant } = row.original;
+      return typeof numberOfWinningParticipant === "number" ? (
         <span>
-          Player <span className="tabular-nums">{numberOfWinningPlayer}</span>
+          Participant <span className="tabular-nums">{numberOfWinningParticipant}</span>
         </span>
       ) : (
         "—"
@@ -136,7 +136,9 @@ const columnForSearch = helperOfTrialColumns.accessor(
     [
       trial.number,
       trial.status,
-      trial.numberOfWinningPlayer === null ? null : `Player ${trial.numberOfWinningPlayer}`,
+      trial.numberOfWinningParticipant === null
+        ? null
+        : `Participant ${trial.numberOfWinningParticipant}`,
       trial.durationInMilliseconds,
       trial.countOfMoves,
       trial.messageOfFailure,
@@ -187,8 +189,8 @@ const createColumnsOfTrial = (paramsOfTrial: {
 
   return helperOfTrialColumns.columns([
     columnForNumber,
-    columnForStatus,
     columnForWinner,
+    columnForStatus,
     columnForDuration,
     columnForDetails,
     columnForStatusFilter,
@@ -201,7 +203,7 @@ const CLASS_OF_TRIAL_COLUMN: Readonly<Record<string, string>> = {
   duration: "w-32 whitespace-nowrap text-right",
   number: "w-24 whitespace-nowrap",
   status: "w-32",
-  winner: "w-36 whitespace-nowrap",
+  winner: "w-44 whitespace-nowrap",
 };
 
 const OPTIONS_OF_TRIAL_STATUS_FILTER: readonly OptionOfSelectWithLabel[] = [

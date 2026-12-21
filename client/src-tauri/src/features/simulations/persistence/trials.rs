@@ -11,7 +11,7 @@ struct RowOfTrialSummary {
     number_of_trial: i64,
     status: String,
     termination_reason: Option<String>,
-    number_of_winning_player: Option<i64>,
+    number_of_winning_participant: Option<i64>,
     duration_in_milliseconds: Option<i64>,
     count_of_moves: Option<i64>,
     message_of_failure: Option<String>,
@@ -26,11 +26,16 @@ pub async fn get_trial_summaries(
     id_of_simulation: IdOfSimulation,
 ) -> Result<Vec<TrialSummary>, ErrorOfSimulationPersistence> {
     let rows = sqlx::query_as::<_, RowOfTrialSummary>(
-        "SELECT id, id_of_simulation, number_of_trial, status, termination_reason, \
-         number_of_winning_player, duration_in_milliseconds, count_of_moves, \
-         message_of_failure, created_at, started_at, finished_at \
-         FROM trials_of_simulation WHERE id_of_simulation = ? \
-         ORDER BY number_of_trial",
+        "SELECT trial.id, trial.id_of_simulation, trial.number_of_trial, trial.status, \
+         trial.termination_reason, \
+         (SELECT outcome.number_of_participant \
+          FROM trial_participant_outcomes AS outcome \
+          WHERE outcome.id_of_trial = trial.id AND outcome.is_winner = 1 \
+          LIMIT 1) AS number_of_winning_participant, \
+         trial.duration_in_milliseconds, trial.count_of_moves, trial.message_of_failure, \
+         trial.created_at, trial.started_at, trial.finished_at \
+         FROM trials_of_simulation AS trial WHERE trial.id_of_simulation = ? \
+         ORDER BY trial.number_of_trial",
     )
     .bind(id_of_simulation.to_string())
     .fetch_all(database)
@@ -56,13 +61,13 @@ pub async fn get_trial_summaries(
                     "Trial number is outside the supported range".to_owned(),
                 )
             })?;
-            let number_of_winning_player = row
-                .number_of_winning_player
+            let number_of_winning_participant = row
+                .number_of_winning_participant
                 .map(u32::try_from)
                 .transpose()
                 .map_err(|_| {
                     ErrorOfSimulationPersistence::InvalidStoredData(
-                        "Winning player number is outside the supported range".to_owned(),
+                        "Winning Participant number is outside the supported range".to_owned(),
                     )
                 })?;
             let duration_in_milliseconds = row
@@ -93,7 +98,7 @@ pub async fn get_trial_summaries(
                     .as_deref()
                     .map(parse_termination_reason)
                     .transpose()?,
-                number_of_winning_player,
+                number_of_winning_participant,
                 duration_in_milliseconds,
                 count_of_moves,
                 message_of_failure: row.message_of_failure,

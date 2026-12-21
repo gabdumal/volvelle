@@ -25,7 +25,7 @@ pub struct TrialSummary {
     pub number: u32,
     pub status: StatusOfTrial,
     pub termination_reason: Option<TerminationReasonOfTrial>,
-    pub number_of_winning_player: Option<u32>,
+    pub number_of_winning_participant: Option<u32>,
     pub duration_in_milliseconds: Option<u64>,
     pub count_of_moves: Option<u64>,
     pub message_of_failure: Option<String>,
